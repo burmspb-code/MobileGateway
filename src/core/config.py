@@ -22,6 +22,7 @@ class ConnectionSettings:
     timeout: float = 10.0
 
     def normalized(self) -> "ConnectionSettings":
+        """Приводит настройки к единому виду: обрезает пробелы и нормализует endpoint."""
         endpoint = self.health_endpoint.strip() or "/health"
         if not endpoint.startswith("/"):
             endpoint = "/" + endpoint
@@ -33,6 +34,7 @@ class ConnectionSettings:
         )
 
     def validate(self) -> list[str]:
+        """Возвращает список ошибок в настройках подключения."""
         errors: list[str] = []
         url = self.api_url.strip()
         if not url:
@@ -55,6 +57,7 @@ class ConnectionSettings:
 
     @property
     def health_check_url(self) -> str:
+        """Возвращает полный URL проверки соединения."""
         normalized = self.normalized()
         if not normalized.api_url:
             return ""
@@ -63,6 +66,8 @@ class ConnectionSettings:
 
 @dataclass(frozen=True)
 class Settings:
+    """Конфигурация приложения, читаемая из переменных окружения."""
+
     # Основная информация о приложении
     app_title: str = "Mobile Gateway"
     app_version: str = "0.1.0"

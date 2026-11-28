@@ -9,6 +9,7 @@ from src.ui.app_shell import AppShell
 
 
 async def main(page: ft.Page):
+    """Точка входа: настраивает страницу и собирает каркас приложения."""
     page.title = settings.app_title
     page.theme_mode = ft.ThemeMode.SYSTEM
     page.bgcolor = ft.Colors.SURFACE_CONTAINER_LOW

@@ -12,6 +12,8 @@ from src.core.config import ConnectionSettings
 
 
 class SettingsStore:
+    """Хранит настройки подключения: client_storage с fallback на JSON-файл."""
+
     KEYS = {
         "api_url": "mg.api_url",
         "api_token": "mg.api_token",
@@ -20,11 +22,13 @@ class SettingsStore:
     }
 
     def __init__(self, page: ft.Page):
+        """Инициализирует хранилище для страницы и путь к резервному файлу."""
         self.page = page
         storage_dir = os.getenv("FLET_APP_STORAGE_DATA") or "."
         self._fallback_path = Path(storage_dir) / "connection_settings.json"
 
     def load(self) -> ConnectionSettings:
+        """Загружает настройки подключения, подставляя значения по умолчанию."""
         data = self._read_all()
         timeout_raw = data.get(self.KEYS["timeout"], 10.0)
         try:
@@ -41,6 +45,7 @@ class SettingsStore:
         return settings.normalized()
 
     def save(self, settings: ConnectionSettings) -> None:
+        """Сохраняет нормализованные настройки подключения."""
         normalized = settings.normalized()
         data = {
             self.KEYS["api_url"]: normalized.api_url,
@@ -51,6 +56,7 @@ class SettingsStore:
         self._write_all(data)
 
     def _read_all(self) -> dict:
+        """Читает все ключи из client_storage или резервного JSON-файла."""
         # 1) Пытаемся client_storage (если доступен в этой версии Flet)
         storage = getattr(self.page, "client_storage", None)
         if storage is not None:
@@ -74,6 +80,7 @@ class SettingsStore:
         return {}
 
     def _write_all(self, data: dict) -> None:
+        """Записывает все ключи в client_storage или резервный JSON-файл."""
         # 1) Пытаемся client_storage
         storage = getattr(self.page, "client_storage", None)
         if storage is not None:

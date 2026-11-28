@@ -4,7 +4,10 @@ import flet as ft
 
 
 class HomeView(ft.Column):
+    """Главный экран: статус подключения и действия сервера."""
+
     def __init__(self, on_open_settings):
+        """Собирает карточки статуса подключения и действий сервера."""
         super().__init__()
         self.on_open_settings = on_open_settings
         self.expand = True
@@ -31,6 +34,21 @@ class HomeView(ft.Column):
             color=ft.Colors.ON_SURFACE_VARIANT,
         )
 
+        self.camera_button = ft.FilledButton(
+            "Камера",
+            icon=ft.Icons.PHOTO_CAMERA,
+            on_click=self._on_camera,
+            style=ft.ButtonStyle(
+                shape=ft.RoundedRectangleBorder(radius=10),
+                padding=ft.Padding.symmetric(vertical=14),
+            ),
+        )
+        self.camera_hint = ft.Text(
+            "",
+            size=13,
+            color=ft.Colors.ON_SURFACE_VARIANT,
+        )
+
         self.actions_card = ft.Card(
             elevation=0,
             bgcolor=ft.Colors.SURFACE,
@@ -42,6 +60,7 @@ class HomeView(ft.Column):
                 padding=16,
                 content=ft.Column(
                     spacing=8,
+                    horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
                     controls=[
                         ft.Text("Действия сервера", size=18, weight=ft.FontWeight.W_600),
                         ft.Text(
@@ -49,6 +68,8 @@ class HomeView(ft.Column):
                             size=14,
                             color=ft.Colors.ON_SURFACE_VARIANT,
                         ),
+                        self.camera_button,
+                        self.camera_hint,
                     ],
                 ),
             ),
@@ -100,14 +121,25 @@ class HomeView(ft.Column):
         ]
 
     def _open_settings(self, e):
+        """Открывает экран настроек по нажатию кнопки."""
         self.on_open_settings()
 
+    def _on_camera(self, e):
+        """Заглушка: реальная работа с камерой появится на следующих шагах."""
+        self.camera_hint.value = "Камера: заглушка, функционал появится на следующих шагах."
+        try:
+            self.update()
+        except RuntimeError:
+            pass
+
     def set_connection_summary(self, status: str, details: str, is_configured: bool = False):
-        """Обновляет статус подключения: зелёный при 200, иначе красный."""
+        """Обновляет статус подключения: зелёный при 200, иначе красный."""
+
         self.connection_details.value = details
         self.status_dot.tooltip = status
 
-        if status == "Подключено":
+        if status == "Подключено":
+
             self.status_dot.bgcolor = ft.Colors.GREEN_500
         else:
             self.status_dot.bgcolor = ft.Colors.RED_500

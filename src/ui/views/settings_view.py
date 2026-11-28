@@ -6,7 +6,10 @@ from src.core.config import ConnectionSettings
 
 
 class SettingsView(ft.Column):
+    """Экран настроек подключения: ввод, валидация и сохранение."""
+
     def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_check=None):
+        """Создаёт форму настроек и карточку результата проверки."""
         super().__init__()
         self.on_save = on_save
         self.on_check = on_check
@@ -131,6 +134,7 @@ class SettingsView(ft.Column):
         self.controls = [form_card, self.result_card]
 
     def has_unsaved_changes(self) -> bool:
+        """Возвращает True, если форма отличается от сохранённых настроек."""
         current = ConnectionSettings(
             api_url=self.api_url.value or "",
             api_token=self.api_token.value or "",
@@ -140,11 +144,11 @@ class SettingsView(ft.Column):
         return current != self._saved
 
     def revert(self):
+        """Возвращает поля формы к сохранённым значениям."""
         self._apply_normalized(self._saved)
-        self._show_message("????????? ?? ?????????.", error=False)
-        self.update()
 
     def _parse_timeout(self) -> float:
+        """Разбирает таймаут из поля ввода, при ошибке возвращает сохранённый."""
         timeout_raw = (self.timeout.value or "").strip()
         try:
             return float(timeout_raw)
@@ -152,6 +156,7 @@ class SettingsView(ft.Column):
             return self._saved.timeout
 
     def _read_form(self) -> tuple[ConnectionSettings | None, list[str]]:
+        """Читает форму и возвращает настройки вместе со списком ошибок."""
         errors: list[str] = []
         timeout_raw = (self.timeout.value or "").strip()
         try:
@@ -172,14 +177,17 @@ class SettingsView(ft.Column):
         return settings.normalized(), []
 
     def _show_message(self, message: str, *, error: bool = False):
+        """Показывает сообщение в карточке результата проверки."""
         self.result_text.value = message
         self.result_text.color = ft.Colors.ERROR if error else ft.Colors.ON_SURFACE
         self.update()
 
     def _show_errors(self, errors: list[str]):
+        """Показывает список ошибок ввода в карточке результата."""
         self._show_message("Ошибка ввода:\n- " + "\n- ".join(errors), error=True)
 
     def _apply_normalized(self, settings: ConnectionSettings):
+        """Заполняет поля формы нормализованными значениями."""
         self.api_url.value = settings.api_url
         self.api_token.value = settings.api_token
         self.health_endpoint.value = settings.health_endpoint
@@ -202,9 +210,11 @@ class SettingsView(ft.Column):
         return True
 
     def _save(self, e):
+        """Обработчик кнопки сохранения настроек."""
         self.save_settings()
 
     async def _check(self, e):
+        """Проверяет соединение с введёнными параметрами и показывает результат."""
         settings, errors = self._read_form()
         if errors:
             self._show_errors(errors)

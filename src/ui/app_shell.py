@@ -10,6 +10,8 @@ from src.ui.views.settings_view import SettingsView
 
 
 class AppShell(ft.Column):
+    """Каркас приложения: навигация, шапка и переключение экранов."""
+
     def __init__(
         self,
         page: ft.Page,
@@ -17,6 +19,7 @@ class AppShell(ft.Column):
         settings_store: SettingsStore | None = None,
         api_client: ApiClient | None = None,
     ):
+        """Создаёт вью, кнопки шапки и восстанавливает настройки подключения."""
         super().__init__()
         self._page = page
         self.app_title = app_title
@@ -70,22 +73,26 @@ class AppShell(ft.Column):
             self._page.run_task(self._refresh_connection_status)
 
     def open_settings(self):
+        """Открывает экран настроек."""
         self.current_view = "settings"
         self._render()
 
     def _go_back(self, e):
+        """Возвращает на основной экран, проверяя несохранённые настройки."""
         if self.current_view == "settings" and self.settings_view.has_unsaved_changes():
             self._confirm_leave_settings()
             return
         self._navigate_home()
 
     def _navigate_home(self):
+        """Возвращает к основному экрану и обновляет статус подключения."""
         self.current_view = self.current_primary
         self._render()
         if self.current_view == "home" and self.connection_settings.api_url:
             self._page.run_task(self._refresh_connection_status)
 
     def _confirm_leave_settings(self):
+        """Показывает диалог подтверждения при несохранённых настройках."""
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text("Несохранённые изменения"),
@@ -100,14 +107,17 @@ class AppShell(ft.Column):
         self._page.show_dialog(dialog)
 
     def _discard_settings(self, dialog):
+        """Отбрасывает изменения и возвращает на основной экран."""
         self.settings_view.revert()
         self._page.pop_dialog()
         self._navigate_home()
 
     def _cancel_leave(self, dialog):
+        """Закрывает диалог подтверждения без действий."""
         self._page.pop_dialog()
 
     def _save_and_leave(self, dialog):
+        """Сохраняет настройки и возвращает на основной экран."""
         if self.settings_view.save_settings():
             self._page.pop_dialog()
             self._navigate_home()
@@ -115,6 +125,7 @@ class AppShell(ft.Column):
             self._page.pop_dialog()
 
     def _on_settings_saved(self, settings: ConnectionSettings):
+        """Применяет сохранённые настройки и обновляет статус подключения."""
         self.connection_settings = settings
         if self.settings_store:
             self.settings_store.save(settings)
@@ -123,6 +134,7 @@ class AppShell(ft.Column):
             self._page.run_task(self._refresh_connection_status)
 
     async def _on_check_connection(self, settings: ConnectionSettings):
+        """Проверяет соединение и отображает результат на главном экране."""
         if self.api_client is None:
             from src.core.api_client import HealthCheckResult
             return HealthCheckResult(False, None, "Клиент API не настроен.")
@@ -143,6 +155,7 @@ class AppShell(ft.Column):
         return result
 
     def _sync_home_summary(self):
+        """Показывает текущий статус подключения на главном экране."""
         settings = self.connection_settings
         if settings.api_url:
             self.home_view.set_connection_summary(
@@ -162,6 +175,7 @@ class AppShell(ft.Column):
             )
 
     async def _refresh_connection_status(self):
+        """Фоново обновляет статус соединения с сервером."""
         if self._checking_connection or not self.connection_settings.api_url:
             return
         if self.api_client is None:
@@ -197,6 +211,7 @@ class AppShell(ft.Column):
             self._checking_connection = False
 
     def _render(self):
+        """Перерисовывает шапку и содержимое под текущий экран."""
         if self.current_view == "settings":
             self.back_button.visible = True
             self.settings_button.visible = False

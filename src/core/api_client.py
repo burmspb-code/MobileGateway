@@ -9,13 +9,18 @@ from src.core.config import ConnectionSettings
 
 @dataclass
 class HealthCheckResult:
+    """Результат проверки доступности сервера."""
+
     ok: bool
     status_code: int | None
     message: str
 
 
 class ApiClient:
+    """HTTP-клиент для взаимодействия с сервером."""
+
     async def check_health(self, settings: ConnectionSettings) -> HealthCheckResult:
+        """Проверяет доступность сервера по endpoint здоровья из настроек."""
         normalized = settings.normalized()
         errors = normalized.validate()
         if errors:

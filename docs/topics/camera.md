@@ -45,5 +45,5 @@ created: 2026-11-28
 - [Старт](closed/start.md) — 2026-11-28 уточнены правила проекта и решение в `docs/INDEX.md`, `docs/decisions.md`; проверить при возобновлении.
 
 ## Связи
-- [Подключение к mib_server](mib_server.md) — 2026-12-01 обновлены `docs/topics/INDEX.md`, `docs/handoff.md` и карточки; проверить при возобновлении.
+- [Подключение к mib_server](mib_server.md) — 2026-12-01 затронуты общие файлы UI/core (`home_view.py`, `settings_view.py`, `app_shell.py`, `config.py`, `settings_store.py`); проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

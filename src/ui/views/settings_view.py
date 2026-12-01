@@ -1,18 +1,18 @@
-"""Экран настроек подключения: ввод, валидация, сохранение и проверка."""
+"""Экран настроек подключения: ввод, валидация, сохранение и вход."""
 
 import flet as ft
 
-from src.core.config import ConnectionSettings
+from src.core.config import LOGIN_ENDPOINT, ConnectionSettings
 
 
 class SettingsView(ft.Column):
     """Экран настроек подключения: ввод, валидация и сохранение."""
 
-    def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_check=None):
-        """Создаёт форму настроек и карточку результата проверки."""
+    def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_login=None):
+        """Создаёт форму настроек и карточку результата действий."""
         super().__init__()
         self.on_save = on_save
-        self.on_check = on_check
+        self.on_login = on_login
         self.expand = True
         self.spacing = 16
         self.scroll = ft.ScrollMode.AUTO
@@ -23,34 +23,64 @@ class SettingsView(ft.Column):
 
         self.api_url = ft.TextField(
             label="Адрес сервера",
-            hint_text="http://192.168.1.100:8000",
+            hint_text="https://entry.mibdev.crazedns.ru",
             value=initial.api_url,
             keyboard_type=ft.KeyboardType.URL,
+            on_change=self._on_api_url_changed,
+            border_radius=10,
+        )
+        self.login_url_hint = ft.Text(
+            "",
+            size=12,
+            color=ft.Colors.ON_SURFACE_VARIANT,
+        )
+        self.username_field = ft.TextField(
+            label="Логин",
+            hint_text="Логин для входа в API",
+            border_radius=10,
+        )
+        self.password_field = ft.TextField(
+            label="Пароль",
+            password=True,
+            can_reveal_password=True,
             border_radius=10,
         )
         self.api_token = ft.TextField(
             label="Токен",
+            hint_text="Если токен получен вне приложения",
             value=initial.api_token,
             password=True,
             can_reveal_password=True,
             border_radius=10,
         )
-        self.health_endpoint = ft.TextField(
-            label="Endpoint проверки",
-            value=initial.health_endpoint,
-            border_radius=10,
-            expand=2,
-        )
         self.timeout = ft.TextField(
-            label="Таймаут, сек",
+            label="Таймаут",
             value=str(int(initial.timeout)) if initial.timeout.is_integer() else str(initial.timeout),
+            suffix=ft.Text("сек"),
             keyboard_type=ft.KeyboardType.NUMBER,
             border_radius=10,
-            expand=1,
+        )
+        self.advanced_tile = ft.ExpansionTile(
+            title=ft.Text("Дополнительно", size=14),
+            subtitle=ft.Text("Токен и таймаут", size=12),
+            controls=[
+                ft.Column(
+                    spacing=16,
+                    horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                    controls=[self.api_token, self.timeout],
+                )
+            ],
+            controls_padding=ft.Padding.symmetric(horizontal=16, vertical=12),
+        )
+
+        self.token_status_text = ft.Text(
+            "Токен не получен — нажмите «Войти и получить токен».",
+            size=13,
+            color=ft.Colors.ON_SURFACE_VARIANT,
         )
 
         self.result_text = ft.Text(
-            "Проверка соединения ещё не выполнялась.",
+            "Действия с подключением пока не выполнялись.",
             size=14,
             color=ft.Colors.ON_SURFACE_VARIANT,
         )
@@ -64,10 +94,10 @@ class SettingsView(ft.Column):
                 padding=ft.Padding.symmetric(vertical=14),
             ),
         )
-        self.check_button = ft.OutlinedButton(
-            "Проверить соединение",
-            icon=ft.Icons.WIFI_FIND,
-            on_click=self._check,
+        self.login_button = ft.FilledTonalButton(
+            "Войти и получить токен",
+            icon=ft.Icons.LOGIN,
+            on_click=self._login,
             style=ft.ButtonStyle(
                 shape=ft.RoundedRectangleBorder(radius=10),
                 padding=ft.Padding.symmetric(vertical=14),
@@ -88,21 +118,19 @@ class SettingsView(ft.Column):
                     horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
                     controls=[
                         ft.Text(
-                            "Параметры сервера",
+                            "Параметры подключения",
                             size=18,
                             weight=ft.FontWeight.W_600,
                         ),
                         self.api_url,
-                        self.api_token,
-                        ft.Row(
-                            spacing=12,
-                            controls=[
-                                self.health_endpoint,
-                                self.timeout,
-                            ],
-                        ),
+                        self.login_url_hint,
+                        ft.Text("Данные для входа", size=14, color=ft.Colors.ON_SURFACE_VARIANT),
+                        self.username_field,
+                        self.password_field,
                         self.save_button,
-                        self.check_button,
+                        self.login_button,
+                        self.token_status_text,
+                        self.advanced_tile,
                     ],
                 ),
             ),
@@ -121,7 +149,7 @@ class SettingsView(ft.Column):
                     spacing=8,
                     controls=[
                         ft.Text(
-                            "Результат проверки",
+                            "Результат",
                             size=16,
                             weight=ft.FontWeight.W_600,
                         ),
@@ -132,13 +160,14 @@ class SettingsView(ft.Column):
         )
 
         self.controls = [form_card, self.result_card]
+        self._update_login_hint()
+        self._update_token_status()
 
     def has_unsaved_changes(self) -> bool:
         """Возвращает True, если форма отличается от сохранённых настроек."""
         current = ConnectionSettings(
             api_url=self.api_url.value or "",
             api_token=self.api_token.value or "",
-            health_endpoint=self.health_endpoint.value or "/health",
             timeout=self._parse_timeout(),
         ).normalized()
         return current != self._saved
@@ -168,7 +197,6 @@ class SettingsView(ft.Column):
         settings = ConnectionSettings(
             api_url=self.api_url.value or "",
             api_token=self.api_token.value or "",
-            health_endpoint=self.health_endpoint.value or "/health",
             timeout=timeout,
         )
         errors.extend(settings.validate())
@@ -177,7 +205,7 @@ class SettingsView(ft.Column):
         return settings.normalized(), []
 
     def _show_message(self, message: str, *, error: bool = False):
-        """Показывает сообщение в карточке результата проверки."""
+        """Показывает сообщение в карточке результата действий."""
         self.result_text.value = message
         self.result_text.color = ft.Colors.ERROR if error else ft.Colors.ON_SURFACE
         self.update()
@@ -189,11 +217,39 @@ class SettingsView(ft.Column):
     def _apply_normalized(self, settings: ConnectionSettings):
         """Заполняет поля формы нормализованными значениями."""
         self.api_url.value = settings.api_url
+        self._update_login_hint()
         self.api_token.value = settings.api_token
-        self.health_endpoint.value = settings.health_endpoint
         self.timeout.value = (
             str(int(settings.timeout)) if settings.timeout.is_integer() else str(settings.timeout)
         )
+        self._update_token_status()
+
+    def _update_token_status(self):
+        """Показывает факт наличия токена, не выводя само его значение."""
+        if (self.api_token.value or "").strip():
+            self.token_status_text.value = "Токен получен, действует 30 дней."
+            self.token_status_text.color = ft.Colors.ON_SURFACE
+        else:
+            self.token_status_text.value = "Токен не получен — нажмите «Войти и получить токен»."
+            self.token_status_text.color = ft.Colors.ON_SURFACE_VARIANT
+
+    def _on_api_url_changed(self, e):
+        """Обновляет подсказку с адресом входа при изменении адреса сервера."""
+        self._update_login_hint()
+        try:
+            self.update()
+        except RuntimeError:
+            pass
+
+    def _update_login_hint(self):
+        """Показывает итоговый адрес входа, который получится из адреса сервера."""
+        base = ConnectionSettings(api_url=self.api_url.value or "").normalized().api_url
+        if base:
+            self.login_url_hint.value = f"Адрес входа: {base}{LOGIN_ENDPOINT}"
+        else:
+            self.login_url_hint.value = (
+                "Укажите адрес сервера без пути API — путь входа добавится автоматически."
+            )
 
     def save_settings(self) -> bool:
         """Валидирует и сохраняет настройки. Возвращает True при успехе."""
@@ -213,24 +269,39 @@ class SettingsView(ft.Column):
         """Обработчик кнопки сохранения настроек."""
         self.save_settings()
 
-    async def _check(self, e):
-        """Проверяет соединение с введёнными параметрами и показывает результат."""
+    async def _login(self, e):
+        """Получает токен по логину и паролю и сохраняет его в настройках."""
         settings, errors = self._read_form()
         if errors:
             self._show_errors(errors)
             return
 
-        self._apply_normalized(settings)
-        self.check_button.disabled = True
-        self._show_message(f"Проверяем соединение: {settings.health_check_url}")
+        username = (self.username_field.value or "").strip()
+        password = self.password_field.value or ""
+        if not username or not password:
+            self._show_message("Укажите логин и пароль.", error=True)
+            return
+        if self.on_login is None:
+            self._show_message("Вход пока не подключён.", error=True)
+            return
+
+        self.login_button.disabled = True
+        self._show_message("Выполняем вход...")
 
         try:
-            if self.on_check is None:
-                self._show_message("Проверка соединения пока не подключена.", error=True)
-                return
-
-            result = await self.on_check(settings)
-            self._show_message(result.message, error=not result.ok)
+            result = await self.on_login(settings, username, password)
+        except Exception:
+            self._show_message("Неожиданная ошибка при входе.", error=True)
+            return
         finally:
-            self.check_button.disabled = False
+            self.login_button.disabled = False
             self.update()
+
+        if not result.ok:
+            self._show_message(result.message, error=True)
+            return
+
+        self.api_token.value = result.access_token
+        self.password_field.value = ""
+        self.save_settings()
+        self._show_message(result.message)

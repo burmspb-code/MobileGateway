@@ -17,7 +17,6 @@ class SettingsStore:
     KEYS = {
         "api_url": "mg.api_url",
         "api_token": "mg.api_token",
-        "health_endpoint": "mg.health_endpoint",
         "timeout": "mg.timeout",
     }
 
@@ -39,7 +38,6 @@ class SettingsStore:
         settings = ConnectionSettings(
             api_url=str(data.get(self.KEYS["api_url"], "") or ""),
             api_token=str(data.get(self.KEYS["api_token"], "") or ""),
-            health_endpoint=str(data.get(self.KEYS["health_endpoint"], "/health") or "/health"),
             timeout=timeout,
         )
         return settings.normalized()
@@ -50,7 +48,6 @@ class SettingsStore:
         data = {
             self.KEYS["api_url"]: normalized.api_url,
             self.KEYS["api_token"]: normalized.api_token,
-            self.KEYS["health_endpoint"]: normalized.health_endpoint,
             self.KEYS["timeout"]: normalized.timeout,
         }
         self._write_all(data)

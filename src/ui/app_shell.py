@@ -2,7 +2,7 @@
 
 import flet as ft
 
-from src.core.api_client import ApiClient
+from src.core.api_client import ApiClient, HealthCheckResult, LoginResult
 from src.core.config import ConnectionSettings
 from src.core.settings_store import SettingsStore
 from src.ui.views.home_view import HomeView
@@ -32,11 +32,14 @@ class AppShell(ft.Column):
         self.current_view = "home"
         self.connection_settings = self.settings_store.load() if self.settings_store else ConnectionSettings()
 
-        self.home_view = HomeView(on_open_settings=self.open_settings)
+        self.home_view = HomeView(
+            on_open_settings=self.open_settings,
+            on_check_health=self._on_check_health,
+        )
         self.settings_view = SettingsView(
             initial=self.connection_settings,
             on_save=self._on_settings_saved,
-            on_check=self._on_check_connection,
+            on_login=self._on_login,
         )
 
         self.back_button = ft.IconButton(
@@ -67,10 +70,7 @@ class AppShell(ft.Column):
         )
         self.controls = [self.content_host]
 
-        self._checking_connection = False
         self._sync_home_summary()
-        if self.connection_settings.api_url:
-            self._page.run_task(self._refresh_connection_status)
 
     def open_settings(self):
         """Открывает экран настроек."""
@@ -85,11 +85,9 @@ class AppShell(ft.Column):
         self._navigate_home()
 
     def _navigate_home(self):
-        """Возвращает к основному экрану и обновляет статус подключения."""
+        """Возвращает к основному экрану."""
         self.current_view = self.current_primary
         self._render()
-        if self.current_view == "home" and self.connection_settings.api_url:
-            self._page.run_task(self._refresh_connection_status)
 
     def _confirm_leave_settings(self):
         """Показывает диалог подтверждения при несохранённых настройках."""
@@ -125,32 +123,37 @@ class AppShell(ft.Column):
             self._page.pop_dialog()
 
     def _on_settings_saved(self, settings: ConnectionSettings):
-        """Применяет сохранённые настройки и обновляет статус подключения."""
+        """Применяет сохранённые настройки и сбрасывает статус проверки."""
         self.connection_settings = settings
         if self.settings_store:
             self.settings_store.save(settings)
         self._sync_home_summary()
-        if self.connection_settings.api_url:
-            self._page.run_task(self._refresh_connection_status)
 
-    async def _on_check_connection(self, settings: ConnectionSettings):
-        """Проверяет соединение и отображает результат на главном экране."""
+    async def _on_login(self, settings: ConnectionSettings, username: str, password: str):
+        """Запрашивает токен доступа у API-приложения mib_server."""
         if self.api_client is None:
-            from src.core.api_client import HealthCheckResult
-            return HealthCheckResult(False, None, "Клиент API не настроен.")
+            return LoginResult(False, "", 0, "Клиент API не настроен.")
+        return await self.api_client.login(settings, username, password)
 
-        result = await self.api_client.check_health(settings)
+    async def _on_check_health(self):
+        """Проверяет здоровье сервера и обновляет статус подключения."""
+        if self.api_client is None:
+            result = HealthCheckResult(False, None, "Клиент API не настроен.")
+        else:
+            result = await self.api_client.check_health(self.connection_settings)
+
+        details = f"Адрес: {self.connection_settings.api_url}\n{result.message}"
         if result.ok:
             self.home_view.set_connection_summary(
                 status="Подключено",
-                details=f"Адрес: {settings.api_url}\n{result.message}",
+                details=details,
                 is_configured=True,
             )
         else:
             self.home_view.set_connection_summary(
                 status="Ошибка подключения",
-                details=f"Адрес: {settings.api_url}\n{result.message}",
-                is_configured=bool(settings.api_url),
+                details=details,
+                is_configured=True,
             )
         return result
 
@@ -159,56 +162,19 @@ class AppShell(ft.Column):
         settings = self.connection_settings
         if settings.api_url:
             self.home_view.set_connection_summary(
-                status="Не подключено",
-
-                details=f"Адрес: {settings.api_url}\nПроверяем подключение...",
-
+                status="Не проверено",
+                details=(
+                    f"Адрес: {settings.api_url}\n"
+                    "Нажмите «Проверить здоровье» в разделе «Тестирование сервера»."
+                ),
                 is_configured=True,
             )
         else:
             self.home_view.set_connection_summary(
                 status="Не настроено",
-
                 details="Адрес сервера не задан. Откройте настройки для подключения.",
-
                 is_configured=False,
             )
-
-    async def _refresh_connection_status(self):
-        """Фоново обновляет статус соединения с сервером."""
-        if self._checking_connection or not self.connection_settings.api_url:
-            return
-        if self.api_client is None:
-            return
-
-        self._checking_connection = True
-        try:
-            self.home_view.set_connection_summary(
-                status="Не подключено",
-
-                details=f"Адрес: {self.connection_settings.api_url}\nПроверяем подключение...",
-
-                is_configured=True,
-            )
-            result = await self.api_client.check_health(self.connection_settings)
-            if result.ok:
-                self.home_view.set_connection_summary(
-                    status="Подключено",
-
-                    details=f"Адрес: {self.connection_settings.api_url}\n{result.message}",
-
-                    is_configured=True,
-                )
-            else:
-                self.home_view.set_connection_summary(
-                    status="Ошибка подключения",
-
-                    details=f"Адрес: {self.connection_settings.api_url}\n{result.message}",
-
-                    is_configured=True,
-                )
-        finally:
-            self._checking_connection = False
 
     def _render(self):
         """Перерисовывает шапку и содержимое под текущий экран."""

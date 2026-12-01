@@ -1,7 +1,12 @@
 import os
 from dataclasses import dataclass
+from urllib.parse import urlsplit, urlunsplit
 
 from dotenv import load_dotenv
+
+# Публичные эндпоинты API-приложения mib_server.
+DEFAULT_HEALTH_ENDPOINT = "/api/mib/health"
+LOGIN_ENDPOINT = "/api/mib/auth/login"
 
 # Загружаем переменные из локального файла .env (если он существует в корне проекта).
 # В упакованном мобильном приложении find_dotenv() может выбросить AssertionError,
@@ -18,18 +23,21 @@ class ConnectionSettings:
 
     api_url: str = ""
     api_token: str = ""
-    health_endpoint: str = "/health"
     timeout: float = 10.0
 
     def normalized(self) -> "ConnectionSettings":
-        """Приводит настройки к единому виду: обрезает пробелы и нормализует endpoint."""
-        endpoint = self.health_endpoint.strip() or "/health"
-        if not endpoint.startswith("/"):
-            endpoint = "/" + endpoint
+        """Приводит настройки к базовому адресу без случайно вставленного пути API."""
+        api_url = self.api_url.strip().rstrip("/")
+        parts = urlsplit(api_url)
+        if parts.scheme and parts.netloc and parts.path:
+            marker = parts.path.find("/api/mib")
+            if marker >= 0:
+                prefix = parts.path[:marker].rstrip("/")
+                api_url = urlunsplit((parts.scheme, parts.netloc, prefix, "", ""))
+
         return ConnectionSettings(
-            api_url=self.api_url.strip().rstrip("/"),
+            api_url=api_url,
             api_token=self.api_token.strip(),
-            health_endpoint=endpoint,
             timeout=self.timeout,
         )
 
@@ -41,12 +49,6 @@ class ConnectionSettings:
             errors.append("Укажите адрес сервера.")
         elif not (url.startswith("http://") or url.startswith("https://")):
             errors.append("Адрес сервера должен начинаться с http:// или https://.")
-
-        endpoint = self.health_endpoint.strip() or "/health"
-        if not endpoint.startswith("/"):
-            endpoint = "/" + endpoint
-        if " " in endpoint:
-            errors.append("Endpoint проверки не должен содержать пробелы.")
 
         if self.timeout <= 0:
             errors.append("Таймаут должен быть больше 0.")
@@ -61,7 +63,7 @@ class ConnectionSettings:
         normalized = self.normalized()
         if not normalized.api_url:
             return ""
-        return f"{normalized.api_url}{normalized.health_endpoint}"
+        return f"{normalized.api_url}{DEFAULT_HEALTH_ENDPOINT}"
 
 
 @dataclass(frozen=True)

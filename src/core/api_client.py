@@ -1,5 +1,8 @@
 """HTTP-клиент для взаимодействия с API mib_server."""
 
+import base64
+import json
+import time
 from dataclasses import dataclass
 
 import httpx
@@ -41,6 +44,28 @@ class LoginResult:
     access_token: str
     expires_in: int
     message: str
+
+
+@dataclass
+class TokenCheckResult:
+    """Результат локальной проверки срока действия токена."""
+
+    ok: bool
+    message: str
+
+
+def _token_expiry(token: str) -> int | None:
+    """Достаёт exp из JWT без проверки подписи; None, если токен не JWT."""
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        encoded = parts[1] + "=" * (-len(parts[1]) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(encoded).decode("utf-8"))
+        exp = payload.get("exp")
+        return int(exp) if exp is not None else None
+    except (ValueError, TypeError, UnicodeDecodeError):
+        return None
 
 
 class ApiClient:
@@ -122,6 +147,29 @@ class ApiClient:
             lifetime = "срок действия не сообщён сервером"
 
         return LoginResult(True, token, expires_in, f"Токен получен, {lifetime}.")
+
+    async def check_token(self, settings: ConnectionSettings) -> TokenCheckResult:
+        """Проверяет срок действия JWT локально, без запроса к другим модулям."""
+        normalized = settings.normalized()
+        if not normalized.api_token:
+            return TokenCheckResult(False, "Токен не получен — выполните вход.")
+
+        exp = _token_expiry(normalized.api_token)
+        if exp is None:
+            return TokenCheckResult(
+                True,
+                "Токен загружен; точную проверку выполнит сервер при первом запросе.",
+            )
+
+        remaining = exp - int(time.time())
+        if remaining <= 0:
+            return TokenCheckResult(False, "Токен истёк — выполните вход заново.")
+
+        if remaining >= 86400 and remaining % 86400 == 0:
+            lifetime = f"{remaining // 86400} дн."
+        else:
+            lifetime = f"{remaining} сек"
+        return TokenCheckResult(True, f"Токен действителен ещё {lifetime}.")
 
     async def check_health(self, settings: ConnectionSettings) -> HealthCheckResult:
         """Проверяет доступность сервера по endpoint здоровья из настроек."""

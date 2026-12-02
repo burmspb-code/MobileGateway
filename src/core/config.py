@@ -24,6 +24,9 @@ class ConnectionSettings:
     api_url: str = ""
     api_token: str = ""
     timeout: float = 10.0
+    username: str = ""
+    password: str = ""
+    save_session: bool = True
 
     def normalized(self) -> "ConnectionSettings":
         """Приводит настройки к базовому адресу без случайно вставленного пути API."""
@@ -39,6 +42,9 @@ class ConnectionSettings:
             api_url=api_url,
             api_token=self.api_token.strip(),
             timeout=self.timeout,
+            username=self.username.strip(),
+            password=self.password,
+            save_session=self.save_session,
         )
 
     def validate(self) -> list[str]:

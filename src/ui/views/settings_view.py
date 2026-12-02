@@ -60,6 +60,10 @@ class SettingsView(ft.Column):
             keyboard_type=ft.KeyboardType.NUMBER,
             border_radius=10,
         )
+        self.save_session_checkbox = ft.Checkbox(
+            label="Сохранить настройки сессии",
+            value=initial.save_session,
+        )
         self.advanced_tile = ft.ExpansionTile(
             title=ft.Text("Дополнительно", size=14),
             subtitle=ft.Text("Токен и таймаут", size=12),
@@ -67,7 +71,7 @@ class SettingsView(ft.Column):
                 ft.Column(
                     spacing=16,
                     horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-                    controls=[self.api_token, self.timeout],
+                    controls=[self.api_token, self.timeout, self.save_session_checkbox],
                 )
             ],
             controls_padding=ft.Padding.symmetric(horizontal=16, vertical=12),
@@ -169,6 +173,9 @@ class SettingsView(ft.Column):
             api_url=self.api_url.value or "",
             api_token=self.api_token.value or "",
             timeout=self._parse_timeout(),
+            username=self.username_field.value or "",
+            password=self.password_field.value or "",
+            save_session=self.save_session_checkbox.value,
         ).normalized()
         return current != self._saved
 
@@ -198,6 +205,9 @@ class SettingsView(ft.Column):
             api_url=self.api_url.value or "",
             api_token=self.api_token.value or "",
             timeout=timeout,
+            username=(self.username_field.value or "").strip(),
+            password=self.password_field.value or "",
+            save_session=bool(self.save_session_checkbox.value),
         )
         errors.extend(settings.validate())
         if errors:
@@ -222,6 +232,9 @@ class SettingsView(ft.Column):
         self.timeout.value = (
             str(int(settings.timeout)) if settings.timeout.is_integer() else str(settings.timeout)
         )
+        self.username_field.value = settings.username
+        self.password_field.value = settings.password
+        self.save_session_checkbox.value = settings.save_session
         self._update_token_status()
 
     def _update_token_status(self):
@@ -302,6 +315,5 @@ class SettingsView(ft.Column):
             return
 
         self.api_token.value = result.access_token
-        self.password_field.value = ""
         self.save_settings()
         self._show_message(result.message)

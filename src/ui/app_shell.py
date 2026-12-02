@@ -70,7 +70,10 @@ class AppShell(ft.Column):
         )
         self.controls = [self.content_host]
 
+        self._validating_session = False
         self._sync_home_summary()
+        if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
+            self._page.run_task(self._validate_session)
 
     def open_settings(self):
         """Открывает экран настроек."""
@@ -135,10 +138,48 @@ class AppShell(ft.Column):
             return LoginResult(False, "", 0, "Клиент API не настроен.")
         return await self.api_client.login(settings, username, password)
 
+    async def _validate_session(self):
+        """Проверяет токен на сервере при запуске и обновляет статус."""
+        if (
+            self._validating_session
+            or self.api_client is None
+            or not self.connection_settings.api_token
+        ):
+            return
+
+        self._validating_session = True
+        try:
+            result = await self.api_client.check_token(self.connection_settings)
+        finally:
+            self._validating_session = False
+
+        details = f"Адрес: {self.connection_settings.api_url}\n{result.message}"
+        if result.ok:
+            self.home_view.set_connection_summary(
+                status="Подключено",
+                details=details,
+                is_configured=True,
+            )
+        else:
+            self.home_view.set_connection_summary(
+                status="Ошибка подключения",
+                details=details,
+                is_configured=True,
+            )
+        self.home_view.set_health_result(result.message, error=not result.ok)
+        return result
+
     async def _on_check_health(self):
         """Проверяет здоровье сервера и обновляет статус подключения."""
         if self.api_client is None:
             result = HealthCheckResult(False, None, "Клиент API не настроен.")
+        elif self.connection_settings.api_token:
+            token_result = await self.api_client.check_token(self.connection_settings)
+            result = (
+                HealthCheckResult(False, None, token_result.message)
+                if not token_result.ok
+                else await self.api_client.check_health(self.connection_settings)
+            )
         else:
             result = await self.api_client.check_health(self.connection_settings)
 
@@ -158,22 +199,28 @@ class AppShell(ft.Column):
         return result
 
     def _sync_home_summary(self):
-        """Показывает текущий статус подключения на главном экране."""
+        """Показывает статус: зелёный при токене, красный без него, серый без адреса."""
         settings = self.connection_settings
-        if settings.api_url:
-            self.home_view.set_connection_summary(
-                status="Не проверено",
-                details=(
-                    f"Адрес: {settings.api_url}\n"
-                    "Нажмите «Проверить здоровье» в разделе «Тестирование сервера»."
-                ),
-                is_configured=True,
-            )
-        else:
+        if not settings.api_url:
             self.home_view.set_connection_summary(
                 status="Не настроено",
                 details="Адрес сервера не задан. Откройте настройки для подключения.",
                 is_configured=False,
+            )
+        elif settings.api_token:
+            self.home_view.set_connection_summary(
+                status="Подключено",
+                details=f"Адрес: {settings.api_url}\nТокен получен, можно работать.",
+                is_configured=True,
+            )
+        else:
+            self.home_view.set_connection_summary(
+                status="Не авторизован",
+                details=(
+                    f"Адрес: {settings.api_url}\n"
+                    "Токен не получен — откройте настройки и выполните вход."
+                ),
+                is_configured=True,
             )
 
     def _render(self):

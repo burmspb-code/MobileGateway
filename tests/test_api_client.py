@@ -1,7 +1,9 @@
 """Тесты HTTP-клиента для API mib_server."""
 
 import asyncio
+import base64
 import json
+import time
 
 import httpx
 
@@ -81,6 +83,41 @@ def test_request_error_explains_dns_failure():
     assert not result.ok
     assert "Не найден адрес сервера" in result.message
     assert "getaddrinfo failed" in result.message
+
+
+def _jwt(exp: int) -> str:
+    """Собирает тестовый JWT с заданным сроком действия."""
+    header = base64.urlsafe_b64encode(
+        json.dumps({"alg": "HS256", "typ": "JWT"}).encode()
+    ).decode().rstrip("=")
+    payload = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=")
+    return f"{header}.{payload}.signature"
+
+
+def test_token_check_accepts_valid_token():
+    """Действующий JWT считается валидным локально."""
+    token = _jwt(int(time.time()) + 3600)
+    result = asyncio.run(ApiClient().check_token(_settings(token)))
+
+    assert result.ok
+    assert "действителен" in result.message
+
+
+def test_token_check_reports_expired_token():
+    """Просроченный JWT вызывает предупреждение без запроса к серверу."""
+    token = _jwt(int(time.time()) - 10)
+    result = asyncio.run(ApiClient().check_token(_settings(token)))
+
+    assert not result.ok
+    assert "истёк" in result.message
+
+
+def test_token_check_handles_non_jwt():
+    """Ручной токен без exp не объявляется истёкшим."""
+    result = asyncio.run(ApiClient().check_token(_settings("opaque-token")))
+
+    assert result.ok
+    assert "сервер" in result.message
 
 
 def test_health_check_sends_bearer_token():

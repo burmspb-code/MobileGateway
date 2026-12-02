@@ -107,6 +107,9 @@ class HomeView(ft.Column):
             ),
         )
 
+        self.testing_card.visible = True
+        self.camera_card.visible = True
+
         self.controls = [
             ft.Card(
                 elevation=0,
@@ -153,8 +156,6 @@ class HomeView(ft.Column):
             self.camera_card,
         ]
 
-        self.testing_card.visible = False
-        self.camera_card.visible = False
 
     def _open_settings(self, e):
         """Открывает экран настроек по нажатию кнопки."""
@@ -198,13 +199,24 @@ class HomeView(ft.Column):
 
         if status == "Подключено":
             self.status_dot.bgcolor = ft.Colors.GREEN_500
-        elif status == "Ошибка подключения":
+        elif status in ("Ошибка подключения", "Не авторизован"):
             self.status_dot.bgcolor = ft.Colors.RED_500
         else:
             self.status_dot.bgcolor = ft.Colors.GREY_400
 
-        self.testing_card.visible = is_configured
-        self.camera_card.visible = is_configured
+        # Карточки всегда на месте: до подключения только блокируем действия.
+        self.testing_card.visible = True
+        self.camera_card.visible = True
+        self.health_check_button.disabled = not is_configured
+        self.camera_button.disabled = not is_configured
+        if not is_configured:
+            self.health_result_text.value = "Укажите адрес сервера в настройках."
+            self.camera_hint.value = "Доступно после подключения к серверу."
+        else:
+            if self.health_result_text.value == "Укажите адрес сервера в настройках.":
+                self.health_result_text.value = "Проверка здоровья ещё не выполнялась."
+            if self.camera_hint.value == "Доступно после подключения к серверу.":
+                self.camera_hint.value = ""
         self._safe_update()
 
     def _safe_update(self):

@@ -113,7 +113,10 @@ class AppShell(ft.Column):
                 self.settings_view.hide_modules_info()
         
         # Используем run_task для асинхронного обновления после отрисовки
-        self._page.run_task(update_button_state)
+        async def async_update_button_state():
+            update_button_state()
+        
+        self._page.run_task(async_update_button_state)
 
     def _go_back(self, e):
         """Возвращает на основной экран, проверяя несохранённые настройки."""

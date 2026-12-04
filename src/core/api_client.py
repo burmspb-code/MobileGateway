@@ -8,7 +8,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from src.core.config import LOGIN_ENDPOINT, ConnectionSettings
+from src.core.config import (
+    LOGIN_ENDPOINT, 
+    ConnectionSettings,
+    DEFAULT_HEALTH_ENDPOINT
+)
 
 
 def _request_error_message(error: httpx.RequestError) -> str:
@@ -26,6 +30,28 @@ def _request_error_message(error: httpx.RequestError) -> str:
     if detail:
         reason += f" Детали: {detail[:120]}"
     return reason
+
+
+def _format_health_check_result(check_name: str, result: dict) -> str:
+    """Форматирует результат проверки здоровья в читаемое сообщение."""
+    status = result.get("status", "unknown")
+    if status == "ok":
+        return f"Проверка '{check_name}' прошла успешно"
+    elif status == "degraded":
+        return f"Проверка '{check_name}' работает с degraded состоянием"
+    else:
+        return f"Проверка '{check_name}' провалилась: {result.get('detail', 'Неизвестная ошибка')}"
+
+
+@dataclass
+class HealthCheck:
+    """Результат выполнения проверки здоровья сервера."""
+
+    name: str
+    ok: bool
+    status: str
+    detail: str
+    duration_ms: float
 
 
 @dataclass
@@ -495,6 +521,293 @@ class ApiClient:
             raise ValueError(_request_error_message(error))
         except Exception:
             raise ValueError("Неожиданная ошибка при получении медиа-токена")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            return response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+    async def get_health_checks(self, settings: ConnectionSettings) -> list:
+        """Получает список настроенных проверок сервера."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/health/checks"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении списка проверок")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            return response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+    async def run_health_check(self, settings: ConnectionSettings, check_name: str) -> HealthCheck:
+        """Выполняет одну проверку сервера."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/health/checks/{check_name}"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при выполнении проверки")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if response.status_code == 503:
+            # Ожидаемая ошибка при провале проверки
+            try:
+                data = response.json()
+                return HealthCheck(
+                    name=check_name,
+                    ok=data.get("ok", False),
+                    status=data.get("status", "unknown"),
+                    detail=data.get("detail", ""),
+                    duration_ms=data.get("duration_ms", 0.0)
+                )
+            except ValueError:
+                raise ValueError("Проверка провалилась, но сервер вернул некорректный ответ.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            data = response.json()
+            return HealthCheck(
+                name=check_name,
+                ok=data.get("ok", False),
+                status=data.get("status", "unknown"),
+                detail=data.get("detail", ""),
+                duration_ms=data.get("duration_ms", 0.0)
+            )
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+    async def get_security_report(self, settings: ConnectionSettings) -> dict:
+        """Получает отчёт о безопасности сервера."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/health/security"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении отчёта безопасности")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if response.status_code == 503:
+            # Ожидаемая ошибка при критических проблемах безопасности
+            try:
+                return response.json()
+            except ValueError:
+                raise ValueError("Отчёт безопасности содержит критические проблемы, но сервер вернул некорректный ответ.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            return response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+    # Методы для модуля camera
+    async def get_camera_status(self, settings: ConnectionSettings) -> dict:
+        """Получает статус камеры."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/camera/status"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении статуса камеры")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            return response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+    async def get_camera_events(self, settings: ConnectionSettings, limit: int = 20) -> list:
+        """Получает события камеры."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/camera/events"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+        
+        params = {"limit": limit}
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, headers=headers, params=params)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении событий камеры")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            return response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+    async def get_camera_snapshot(self, settings: ConnectionSettings, event_id: str) -> bytes:
+        """Получает снимок с камеры."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/camera/events/{event_id}/snapshot.jpg"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении снимка")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if response.status_code == 404:
+            raise ValueError(f"Сервер ответил ошибкой (404)")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        return response.content
+
+    async def get_camera_clip(self, settings: ConnectionSettings, event_id: str, range_header: str = None) -> bytes:
+        """Получает клип с камеры."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/camera/events/{event_id}/clip.mp4"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+        if range_header:
+            headers["Range"] = range_header
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении клипа")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if response.status_code == 404:
+            raise ValueError(f"Сервер ответил ошибкой (404)")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        return response.content
+
+    async def control_camera(self, settings: ConnectionSettings, profile: str) -> dict:
+        """Управляет камерой (смена профиля)."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/camera/control"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+        
+        payload = {"profile": profile}
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.post(url, headers=headers, json=payload)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при управлении камерой")
 
         if response.status_code == 401:
             raise ValueError("Токен недействителен или истёк — выполните вход заново.")

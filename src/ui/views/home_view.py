@@ -7,12 +7,19 @@ from typing import Callable, Any
 class HomeView(ft.Column):
     """Главный экран: статус подключения и динамические модули."""
 
-    def __init__(self, on_open_settings, on_check_health, on_refresh_capabilities=None):
+    def __init__(self, on_open_settings, on_check_health, on_refresh_capabilities=None, 
+                 on_health_check_specific=None, on_security_report=None,
+                 on_camera_status=None, on_camera_events=None, on_camera_control=None):
         """Собирает карточку подключения и динамические модули."""
         super().__init__()
         self.on_open_settings = on_open_settings
         self.on_check_health = on_check_health
         self.on_refresh_capabilities = on_refresh_capabilities
+        self.on_health_check_specific = on_health_check_specific
+        self.on_security_report = on_security_report
+        self.on_camera_status = on_camera_status
+        self.on_camera_events = on_camera_events
+        self.on_camera_control = on_camera_control
         self.expand = True
         self.spacing = 16
         self.scroll = ft.ScrollMode.AUTO
@@ -186,6 +193,73 @@ class HomeView(ft.Column):
 
     def _build_capability_card(self, capability):
         """Строит карточку возможности модуля."""
+        # Определяем специфичное поведение для разных типов возможностей
+        if capability.key == "health_status":
+            button = ft.ElevatedButton(
+                "Проверить здоровье",
+                on_click=lambda e: self._on_health_check(),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        elif capability.key.startswith("health_check_"):
+            check_name = capability.key.replace("health_check_", "")
+            button = ft.ElevatedButton(
+                f"Проверить {check_name}",
+                on_click=lambda e: self._on_health_check_specific(check_name),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        elif capability.key == "security_report":
+            button = ft.ElevatedButton(
+                "Отчёт безопасности",
+                on_click=lambda e: self._on_security_report(),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        elif capability.key == "camera_status":
+            button = ft.ElevatedButton(
+                "Статус камеры",
+                on_click=lambda e: self._on_camera_status(),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        elif capability.key == "camera_events":
+            button = ft.ElevatedButton(
+                "События камеры",
+                on_click=lambda e: self._on_camera_events(),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        elif capability.key == "camera_control":
+            button = ft.ElevatedButton(
+                "Управление камерой",
+                on_click=lambda e: self._on_camera_control(),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        else:
+            # Заглушка для неизвестных возможностей
+            button = ft.ElevatedButton(
+                capability.title,
+                on_click=lambda e: self._on_capability_click(capability),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+
         card = ft.Card(
             elevation=0,
             bgcolor=ft.Colors.SURFACE,
@@ -209,14 +283,7 @@ class HomeView(ft.Column):
                             size=14,
                             color=ft.Colors.ON_SURFACE_VARIANT,
                         ),
-                        ft.ElevatedButton(
-                            capability.title,
-                            on_click=lambda e: self._on_capability_click(capability),
-                            style=ft.ButtonStyle(
-                                shape=ft.RoundedRectangleBorder(radius=10),
-                                padding=ft.Padding.symmetric(vertical=12),
-                            ),
-                        ),
+                        button,
                     ],
                 ),
             ),
@@ -228,18 +295,71 @@ class HomeView(ft.Column):
         # Заглушка - в реальном приложении здесь будет вызов соответствующего API
         self._show_message(f"Заглушка: {capability.title} - {capability.description}")
 
-    def _on_refresh_capabilities(self, e):
+    async def _on_refresh_capabilities(self, e):
         """Обновляет список модулей и возможностей."""
         if self.on_refresh_capabilities:
             self.loading_text.visible = True
             self.refresh_button.disabled = True
             self._safe_update()
             # Вызываем колбэк для обновления capabilities
-            self.on_refresh_capabilities()
+            await self.on_refresh_capabilities()
 
     def _show_message(self, message: str):
         """Показывает сообщение (заглушка для будущих реализаций)."""
         print(f"Message: {message}")  # В реальном приложении здесь будет диалог или уведомление
+
+    # Специфичные обработчики для модуля health
+    async def _on_health_check(self):
+        """Выполняет проверку здоровья сервера."""
+        if self.on_check_health:
+            self.set_health_result("Проверяем здоровье сервера...")
+            try:
+                result = await self.on_check_health()
+                self.set_health_result(result.message, error=not result.ok)
+            except Exception as e:
+                self.set_health_result(f"Ошибка: {str(e)}", error=True)
+
+    async def _on_health_check_specific(self, check_name: str):
+        """Выполняет конкретную проверку здоровья."""
+        if self.on_health_check_specific:
+            try:
+                result = await self.on_health_check_specific(check_name)
+                self.set_health_result(result.message, error=not result.ok)
+            except Exception as e:
+                self.set_health_result(f"Ошибка: {str(e)}", error=True)
+
+    async def _on_security_report(self):
+        """Получает и показывает отчёт безопасности."""
+        if self.on_security_report:
+            try:
+                await self.on_security_report()
+            except Exception as e:
+                self.set_health_result(f"Ошибка: {str(e)}", error=True)
+
+    # Специфичные обработчики для модуля camera
+    async def _on_camera_status(self):
+        """Получает и показывает статус камеры."""
+        if hasattr(self, 'on_camera_status'):
+            try:
+                await self.on_camera_status()
+            except Exception as e:
+                self.set_health_result(f"Ошибка: {str(e)}", error=True)
+
+    async def _on_camera_events(self):
+        """Показывает события камеры."""
+        if hasattr(self, 'on_camera_events'):
+            try:
+                await self.on_camera_events()
+            except Exception as e:
+                self.set_health_result(f"Ошибка: {str(e)}", error=True)
+
+    async def _on_camera_control(self):
+        """Открывает управление камерой."""
+        if hasattr(self, 'on_camera_control'):
+            try:
+                await self.on_camera_control()
+            except Exception as e:
+                self.set_health_result(f"Ошибка: {str(e)}", error=True)
 
     def set_connection_summary(self, status: str, details: str, is_configured: bool = False):
         """Обновляет статус подключения и видимость элементов."""

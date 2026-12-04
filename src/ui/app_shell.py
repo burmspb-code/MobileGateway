@@ -2,11 +2,12 @@
 
 import flet as ft
 
-from src.core.api_client import ApiClient, HealthCheckResult, LoginResult, ModuleStatus
+from src.core.api_client import ApiClient, HealthCheckResult, LoginResult, ModuleStatus, HealthCheck
 from src.core.config import ConnectionSettings
 from src.core.settings_store import SettingsStore
 from src.ui.views.home_view import HomeView
 from src.ui.views.settings_view import SettingsView
+from src.core.api_client import _format_health_check_result
 
 
 class AppShell(ft.Column):
@@ -36,6 +37,11 @@ class AppShell(ft.Column):
             on_open_settings=self.open_settings,
             on_check_health=self._on_check_health,
             on_refresh_capabilities=self._refresh_capabilities,
+            on_health_check_specific=self._on_health_check_specific,
+            on_security_report=self._on_security_report,
+            on_camera_status=self._on_camera_status,
+            on_camera_events=self._on_camera_events,
+            on_camera_control=self._on_camera_control,
         )
         self.settings_view = SettingsView(
             initial=self.connection_settings,
@@ -291,6 +297,74 @@ class AppShell(ft.Column):
             )
         finally:
             self._refreshing_capabilities = False
+
+    async def _on_health_check_specific(self, check_name: str):
+        """Выполняет конкретную проверку здоровья."""
+        try:
+            result = await self.api_client.run_health_check(self.connection_settings, check_name)
+            message = _format_health_check_result(check_name, result)
+            self._show_message(message)
+        except Exception as e:
+            self._show_message(f"Ошибка при проверке '{check_name}': {str(e)}", error=True)
+
+    async def _on_security_report(self):
+        """Получает и показывает отчёт безопасности."""
+        try:
+            report = await self.api_client.get_security_report(self.connection_settings)
+            # В реальном приложении здесь будет красивый вывод отчёта
+            self._show_message(f"Отчёт безопасности получен. Статус: {report.get('status', 'unknown')}")
+        except Exception as e:
+            self._show_message(f"Ошибка при получении отчёта безопасности: {str(e)}", error=True)
+
+    async def _on_camera_status(self):
+        """Получает и показывает статус камеры."""
+        try:
+            status = await self.api_client.get_camera_status(self.connection_settings)
+            message = f"Статус камеры: {status.get('profile', 'unknown')}"
+            if status.get('camera_online'):
+                message += f", онлайн, FPS: {status.get('camera_fps', 0)}"
+                message += f", качество: {status.get('connection_quality', 'unknown')}"
+                if status.get('detection_enabled'):
+                    message += ", обнаружение включено"
+            else:
+                message += ", оффлайн"
+            
+            self._show_message(message)
+        except Exception as e:
+            self._show_message(f"Ошибка при получении статуса камеры: {str(e)}", error=True)
+
+    async def _on_camera_events(self):
+        """Показывает события камеры."""
+        try:
+            events = await self.api_client.get_camera_events(self.connection_settings, limit=10)
+            if not events:
+                self._show_message("Нет событий камеры")
+                return
+                
+            message = f"Найдено {len(events)} событий:\n"
+            for event in events[:5]:  # Показываем только первые 5
+                time_str = f"{event.get('time', 0):.0f}"
+                label = event.get('label', 'unknown')
+                score = event.get('score', 0)
+                has_media = "снимок" if event.get('has_snapshot') else ""
+                has_media += " и клип" if event.get('has_clip') and has_media else " клип" if event.get('has_clip') else ""
+                
+                message += f"- {time_str}: {label} (доверие: {score:.2f}) {has_media}\n"
+            
+            if len(events) > 5:
+                message += f"... и ещё {len(events) - 5} событий"
+                
+            self._show_message(message)
+        except Exception as e:
+            self._show_message(f"Ошибка при получении событий камеры: {str(e)}", error=True)
+
+    async def _on_camera_control(self):
+        """Открывает управление камерой."""
+        try:
+            # В реальном приложении здесь будет диалог выбора профиля
+            self._show_message("Заглушка: управление камерой")
+        except Exception as e:
+            self._show_message(f"Ошибка при управлении камерой: {str(e)}", error=True)
 
     async def _on_module_toggle(self, module_name: str, enable: bool):
         """Переключает состояние модуля (включение/отключение)."""

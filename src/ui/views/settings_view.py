@@ -1,6 +1,7 @@
 """Экран настроек подключения: ввод, валидация, сохранение и вход."""
 
 import flet as ft
+from typing import Callable, Optional
 
 from src.core.config import LOGIN_ENDPOINT, ConnectionSettings
 
@@ -8,11 +9,12 @@ from src.core.config import LOGIN_ENDPOINT, ConnectionSettings
 class SettingsView(ft.Column):
     """Экран настроек подключения: ввод, валидация и сохранение."""
 
-    def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_login=None):
+    def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_login=None, on_refresh_modules=None):
         """Создаёт форму настроек и карточку результата действий."""
         super().__init__()
         self.on_save = on_save
         self.on_login = on_login
+        self.on_refresh_modules = on_refresh_modules
         self.expand = True
         self.spacing = 16
         self.scroll = ft.ScrollMode.AUTO
@@ -20,6 +22,47 @@ class SettingsView(ft.Column):
 
         initial = (initial or ConnectionSettings()).normalized()
         self._saved = initial
+
+        # Секция информации о модулях
+        self.modules_info_text = ft.Text(
+            "Информация о модулях",
+            size=16,
+            weight=ft.FontWeight.W_600,
+        )
+        self.modules_loading_text = ft.Text(
+            "Загрузка информации о модулях...",
+            size=14,
+            color=ft.Colors.ON_SURFACE_VARIANT,
+        )
+        self.modules_list = ft.Column(spacing=8)
+        self.refresh_modules_button = ft.OutlinedButton(
+            "Обновить информацию",
+            icon=ft.Icons.REFRESH,
+            on_click=self._on_refresh_modules,
+        )
+
+        self.modules_card = ft.Card(
+            elevation=0,
+            bgcolor=ft.Colors.SURFACE,
+            shape=ft.RoundedRectangleBorder(
+                radius=16,
+                side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
+            ),
+            content=ft.Container(
+                padding=16,
+                content=ft.Column(
+                    spacing=12,
+                    horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                    controls=[
+                        self.modules_info_text,
+                        self.modules_loading_text,
+                        self.refresh_modules_button,
+                        self.modules_list,
+                    ],
+                ),
+            ),
+            visible=False,  # Initially hidden, shown when connected
+        )
 
         self.api_url = ft.TextField(
             label="Адрес сервера",
@@ -163,7 +206,7 @@ class SettingsView(ft.Column):
             ),
         )
 
-        self.controls = [form_card, self.result_card]
+        self.controls = [form_card, self.modules_card, self.result_card]
         self._update_login_hint()
         self._update_token_status()
 
@@ -317,3 +360,114 @@ class SettingsView(ft.Column):
         self.api_token.value = result.access_token
         self.save_settings()
         self._show_message(result.message)
+
+    def set_modules_info(self, modules_info: dict, capabilities: list = None):
+        """Обновляет информацию о модулях в интерфейсе."""
+        self.modules_loading_text.visible = False
+        self.modules_list.controls = []
+
+        if not modules_info:
+            self.modules_list.controls.append(
+                ft.Text(
+                    "Нет информации о модулях.",
+                    size=14,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
+                )
+            )
+        else:
+            # Общая информация
+            total = modules_info.get("total", 0)
+            present = modules_info.get("present", 0)
+            enabled = modules_info.get("enabled", 0)
+            
+            self.modules_list.controls.append(
+                ft.Text(
+                    f"Всего модулей: {total} (на сервере: {present}, включено: {enabled})",
+                    size=14,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
+                )
+            )
+
+            # Информация о каждом модуле
+            for module in modules_info.get("modules", []):
+                module_card = self._build_module_info_card(module)
+                self.modules_list.controls.append(module_card)
+
+        self.modules_card.visible = True
+        self._safe_update()
+
+    def _build_module_info_card(self, module: dict):
+        """Строит карточку с информацией о модуле."""
+        status_color = ft.Colors.GREEN_500 if module.get("enabled") else ft.Colors.GREY_400
+        status_text = "Включен" if module.get("enabled") else "Отключен"
+        
+        card = ft.Container(
+            padding=12,
+            bgcolor=ft.Colors.SURFACE_VARIANT,
+            border_radius=8,
+            content=ft.Column(
+                spacing=4,
+                controls=[
+                    ft.Row(
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        controls=[
+                            ft.Text(
+                                module.get("title", module.get("name", "Без названия")),
+                                size=14,
+                                weight=ft.FontWeight.W_600,
+                            ),
+                            ft.Container(
+                                content=ft.Text(status_text, size=12, color=status_color),
+                                bgcolor=ft.Colors.SURFACE,
+                                padding=ft.Padding.symmetric(horizontal=8, vertical=2),
+                                border_radius=4,
+                            ),
+                        ],
+                    ),
+                    ft.Text(
+                        module.get("description", ""),
+                        size=12,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
+                    ),
+                    ft.Row(
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        controls=[
+                            ft.Text(
+                                f"Версия: {module.get('version', 'unknown')}",
+                                size=11,
+                                color=ft.Colors.ON_SURFACE_VARIANT,
+                            ),
+                            ft.Text(
+                                f"Эндпоинтов: {module.get('endpoints_count', 0)}",
+                                size=11,
+                                color=ft.Colors.ON_SURFACE_VARIANT,
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        )
+        return card
+
+    async def _on_refresh_modules(self, e):
+        """Обновляет информацию о модулях."""
+        if self.on_refresh_modules:
+            self.modules_loading_text.visible = True
+            self.refresh_modules_button.disabled = True
+            self._safe_update()
+            
+            try:
+                await self.on_refresh_modules()
+            except Exception:
+                self.modules_loading_text.value = "Ошибка при загрузке информации о модулях."
+            finally:
+                self.modules_loading_text.visible = False
+                self.refresh_modules_button.disabled = False
+                self._safe_update()
+
+    def _safe_update(self):
+        """Обновляет экран, игнорируя ошибку вне активной страницы."""
+        try:
+            self.update()
+        except RuntimeError:
+            pass

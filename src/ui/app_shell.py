@@ -2,7 +2,7 @@
 
 import flet as ft
 
-from src.core.api_client import ApiClient, HealthCheckResult, LoginResult
+from src.core.api_client import ApiClient, HealthCheckResult, LoginResult, ModuleStatus
 from src.core.config import ConnectionSettings
 from src.core.settings_store import SettingsStore
 from src.ui.views.home_view import HomeView
@@ -35,11 +35,13 @@ class AppShell(ft.Column):
         self.home_view = HomeView(
             on_open_settings=self.open_settings,
             on_check_health=self._on_check_health,
+            on_refresh_capabilities=self._refresh_capabilities,
         )
         self.settings_view = SettingsView(
             initial=self.connection_settings,
             on_save=self._on_settings_saved,
             on_login=self._on_login,
+            on_refresh_modules=self._refresh_modules_info,
         )
 
         self.back_button = ft.IconButton(
@@ -71,9 +73,13 @@ class AppShell(ft.Column):
         self.controls = [self.content_host]
 
         self._validating_session = False
+        self._refreshing_capabilities = False
+        self._refreshing_modules_info = False
         self._sync_home_summary()
         if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
             self._page.run_task(self._validate_session)
+            # При первом запуске загружаем capabilities
+            self._page.run_task(self._refresh_capabilities)
 
     def open_settings(self):
         """Открывает экран настроек."""
@@ -131,6 +137,11 @@ class AppShell(ft.Column):
         if self.settings_store:
             self.settings_store.save(settings)
         self._sync_home_summary()
+        
+        # Если есть токен, обновляем capabilities
+        if settings.api_token:
+            self._page.run_task(self._refresh_capabilities)
+            self._page.run_task(self._refresh_modules_info)
 
     async def _on_login(self, settings: ConnectionSettings, username: str, password: str):
         """Запрашивает токен доступа у API-приложения mib_server."""
@@ -155,19 +166,28 @@ class AppShell(ft.Column):
 
         details = f"Адрес: {self.connection_settings.api_url}\n{result.message}"
         if result.ok:
-            self.home_view.set_connection_summary(
+            self.update_connection_status(
                 status="Подключено",
                 details=details,
                 is_configured=True,
             )
         else:
-            self.home_view.set_connection_summary(
+            self.update_connection_status(
                 status="Ошибка подключения",
                 details=details,
                 is_configured=True,
             )
         self.home_view.set_health_result(result.message, error=not result.ok)
         return result
+
+    def update_connection_status(self, status: str, details: str, is_configured: bool = False):
+        """Обновляет статус подключения во всех компонентах."""
+        self.home_view.set_connection_summary(status, details, is_configured)
+        if is_configured and status == "Подключено" and self.connection_settings.api_token:
+            # При успешном подключении обновляем capabilities
+            self._page.run_task(self._refresh_capabilities)
+            # И обновляем информацию о модулях в настройках
+            self._page.run_task(self._refresh_modules_info)
 
     async def _on_check_health(self):
         """Проверяет здоровье сервера и обновляет статус подключения."""
@@ -185,13 +205,13 @@ class AppShell(ft.Column):
 
         details = f"Адрес: {self.connection_settings.api_url}\n{result.message}"
         if result.ok:
-            self.home_view.set_connection_summary(
+            self.update_connection_status(
                 status="Подключено",
                 details=details,
                 is_configured=True,
             )
         else:
-            self.home_view.set_connection_summary(
+            self.update_connection_status(
                 status="Ошибка подключения",
                 details=details,
                 is_configured=True,
@@ -202,19 +222,19 @@ class AppShell(ft.Column):
         """Показывает статус: зелёный при токене, красный без него, серый без адреса."""
         settings = self.connection_settings
         if not settings.api_url:
-            self.home_view.set_connection_summary(
+            self.update_connection_status(
                 status="Не настроено",
                 details="Адрес сервера не задан. Откройте настройки для подключения.",
                 is_configured=False,
             )
         elif settings.api_token:
-            self.home_view.set_connection_summary(
+            self.update_connection_status(
                 status="Подключено",
                 details=f"Адрес: {settings.api_url}\nТокен получен, можно работать.",
                 is_configured=True,
             )
         else:
-            self.home_view.set_connection_summary(
+            self.update_connection_status(
                 status="Не авторизован",
                 details=(
                     f"Адрес: {settings.api_url}\n"
@@ -237,3 +257,104 @@ class AppShell(ft.Column):
             self.content_host.content = self.home_view
 
         self._page.update()
+
+    async def _refresh_capabilities(self):
+        """Обновляет список модулей и возможностей с сервера."""
+        if (
+            self._refreshing_capabilities
+            or self.api_client is None
+            or not self.connection_settings.api_token
+        ):
+            return
+
+        self._refreshing_capabilities = True
+        try:
+            # Показываем загрузку
+            self.home_view.set_capabilities([])
+            
+            # Получаем информацию о модулях
+            modules_info = await self.api_client.get_modules_info(self.connection_settings)
+            
+            # Обновляем UI
+            self.home_view.set_capabilities(
+                modules_info.capabilities,
+                {
+                    "total": modules_info.total,
+                    "enabled": modules_info.enabled,
+                }
+            )
+        except Exception as e:
+            # В случае ошибки показываем пустой список с сообщением об ошибке
+            self.home_view.set_capabilities(
+                [],
+                {"error": str(e)}
+            )
+        finally:
+            self._refreshing_capabilities = False
+
+    async def _on_module_toggle(self, module_name: str, enable: bool):
+        """Переключает состояние модуля (включение/отключение)."""
+        if self.api_client is None or not self.connection_settings.api_token:
+            return
+
+        try:
+            if enable:
+                result = await self.api_client.enable_module(self.connection_settings, module_name)
+            else:
+                result = await self.api_client.disable_module(self.connection_settings, module_name)
+            
+            # Обновляем capabilities
+            await self._refresh_capabilities()
+            
+            # Показываем сообщение о результате
+            message = f"Модуль '{module_name}' {'включен' if enable else 'отключен'}. Применится после рестарта сервера."
+            self._show_message(message)
+        except Exception as e:
+            error_message = f"Ошибка при переключении модуля '{module_name}': {str(e)}"
+            self._show_message(error_message, error=True)
+
+    def _show_message(self, message: str, error: bool = False):
+        """Показывает сообщение пользователю (заглушка для будущих реализаций)."""
+        print(f"{'ERROR: ' if error else ''}{message}")  # В реальном приложении здесь будет диалог или уведомление
+
+    async def _refresh_modules_info(self):
+        """Обновляет информацию о модулях для экрана настроек."""
+        if (
+            self._refreshing_modules_info
+            or self.api_client is None
+            or not self.connection_settings.api_token
+        ):
+            return
+
+        self._refreshing_modules_info = True
+        try:
+            # Получаем информацию о модулях
+            modules_info = await self.api_client.get_modules_info(self.connection_settings)
+            
+            # Обновляем UI в настройках
+            self.settings_view.set_modules_info(
+                {
+                    "total": modules_info.total,
+                    "present": modules_info.present,
+                    "enabled": modules_info.enabled,
+                    "modules": [
+                        {
+                            "name": module.name,
+                            "title": module.title,
+                            "description": module.description,
+                            "version": module.version,
+                            "enabled": module.enabled,
+                            "present": module.present,
+                            "endpoints_count": module.endpoints_count,
+                            "panels_count": module.panels_count,
+                        }
+                        for module in modules_info.modules
+                    ]
+                }
+            )
+        except Exception as e:
+            # В случае ошибки показываем сообщение об ошибке
+            self.settings_view.modules_loading_text.value = f"Ошибка: {str(e)}"
+            self.settings_view.modules_loading_text.visible = True
+        finally:
+            self._refreshing_modules_info = False

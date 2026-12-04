@@ -7,6 +7,12 @@ from dotenv import load_dotenv
 # Публичные эндпоинты API-приложения mib_server.
 DEFAULT_HEALTH_ENDPOINT = "/api/mib/health"
 LOGIN_ENDPOINT = "/api/mib/auth/login"
+CORE_STATUS_ENDPOINT = "/api/mib/core/status"
+CORE_MODULES_ENDPOINT = "/api/mib/core/modules"
+CORE_CAPABILITIES_ENDPOINT = "/api/mib/core/capabilities"
+CORE_ROUTES_ENDPOINT = "/api/mib/core/routes"
+MODULE_ENABLE_ENDPOINT = "/api/mib/core/modules/{name}/enable"
+MODULE_DISABLE_ENDPOINT = "/api/mib/core/modules/{name}/disable"
 
 # Загружаем переменные из локального файла .env (если он существует в корне проекта).
 # В упакованном мобильном приложении find_dotenv() может выбросить AssertionError,

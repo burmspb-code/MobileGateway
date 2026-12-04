@@ -4,6 +4,7 @@ import base64
 import json
 import time
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -52,6 +53,46 @@ class TokenCheckResult:
 
     ok: bool
     message: str
+
+
+@dataclass
+class ModuleInfo:
+    """Информация о модуле из API-server 2.0."""
+
+    name: str
+    title: str
+    description: str
+    prefix: str
+    version: str
+    enabled: bool
+    present: bool
+    endpoints_count: int
+    panels_count: int
+
+
+@dataclass
+class Capability:
+    """Возможность модуля для построения динамического UI."""
+
+    key: str
+    path: str
+    method: str
+    title: str
+    description: str
+    panel_group: str | None
+    sort_order: int
+    is_panel: bool
+
+
+@dataclass
+class ModuleStatus:
+    """Состояние модулей и их возможностей."""
+
+    total: int
+    present: int
+    enabled: int
+    modules: list[ModuleInfo]
+    capabilities: list[Capability]
 
 
 def _token_expiry(token: str) -> int | None:
@@ -236,3 +277,233 @@ class ApiClient:
             status_code=response.status_code,
             message=f"Сервер ответил ошибкой ({response.status_code})",
         )
+
+    async def get_core_status(self, settings: ConnectionSettings) -> dict:
+        """Получает состояние сервиса и счётчики модулей."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/core/status"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при проверке статуса")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            return response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+    async def get_modules_info(self, settings: ConnectionSettings) -> ModuleStatus:
+        """Получает информацию о всех модулях и их возможностях."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/core/modules"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении информации о модулях")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            data = response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+        modules = []
+        for module_data in data.get("modules", []):
+            modules.append(ModuleInfo(
+                name=module_data.get("name", ""),
+                title=module_data.get("title", ""),
+                description=module_data.get("description", ""),
+                prefix=module_data.get("prefix", ""),
+                version=module_data.get("version", ""),
+                enabled=module_data.get("enabled", False),
+                present=module_data.get("present", False),
+                endpoints_count=module_data.get("endpoints_count", 0),
+                panels_count=module_data.get("panels_count", 0),
+            ))
+
+        capabilities = []
+        for cap_data in data.get("capabilities", []):
+            capabilities.append(Capability(
+                key=cap_data.get("key", ""),
+                path=cap_data.get("path", ""),
+                method=cap_data.get("method", "GET"),
+                title=cap_data.get("title", ""),
+                description=cap_data.get("description", ""),
+                panel_group=cap_data.get("panel_group"),
+                sort_order=cap_data.get("sort_order", 0),
+                is_panel=cap_data.get("is_panel", False),
+            ))
+
+        return ModuleStatus(
+            total=data.get("total", 0),
+            present=data.get("present", 0),
+            enabled=data.get("enabled", 0),
+            modules=modules,
+            capabilities=capabilities,
+        )
+
+    async def get_routes(self, settings: ConnectionSettings) -> dict:
+        """Получает дерево маршрутов подключённых модулей."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/core/routes"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении маршрутов")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            return response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+    async def enable_module(self, settings: ConnectionSettings, module_name: str) -> dict:
+        """Включает модуль (применится после рестарта)."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/core/modules/{module_name}/enable"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.post(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при включении модуля")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            return response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+    async def disable_module(self, settings: ConnectionSettings, module_name: str) -> dict:
+        """Отключает модуль (применится после рестарта)."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/core/modules/{module_name}/disable"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.post(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при отключении модуля")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            return response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+    async def get_media_token(self, settings: ConnectionSettings, url: str) -> dict:
+        """Получает короткоживущий токен для доступа к медиа."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        # Извлекаем путь из URL для запроса токена
+        parsed = urlsplit(url)
+        token_url = f"{normalized.api_url}{parsed.path}"
+        
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(token_url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении медиа-токена")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            return response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")

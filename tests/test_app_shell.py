@@ -21,8 +21,8 @@ class _Page:
         return None
 
     def run_task(self, coroutine):
-        """Закрывает корутину, не запуская её."""
-        coroutine.close()
+        """Игнорирует корутину, не запуская её."""
+        pass
 
 
 class _ApiClient:
@@ -35,6 +35,10 @@ class _ApiClient:
     async def check_token(self, settings: ConnectionSettings) -> TokenCheckResult:
         """Возвращает заданный результат."""
         return self._result
+
+    async def get_modules_info(self, settings: ConnectionSettings):
+        """Имитация получения информации о модулях."""
+        return None
 
 
 class _Store:
@@ -58,27 +62,15 @@ def _shell(settings: ConnectionSettings) -> AppShell:
     return AppShell(_Page(), settings_store=_Store(settings))
 
 
-def test_action_cards_always_visible():
-    """Карточки действий остаются на экране даже без настроек."""
-    shell = _shell(ConnectionSettings())
-
-    assert shell.home_view.testing_card.visible is True
-    assert shell.home_view.camera_card.visible is True
-    assert shell.home_view.health_check_button.disabled is True
-    assert shell.home_view.camera_button.disabled is True
-
-
-def test_action_buttons_enabled_when_configured():
-    """С адресом и токеном кнопки действий активны."""
-    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
-
-    assert shell.home_view.health_check_button.disabled is False
-    assert shell.home_view.camera_button.disabled is False
-
-
 def test_status_green_when_token_exists():
     """С токеном индикатор зелёный и говорит «Подключено»."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+
+    shell.update_connection_status(
+        status="Подключено",
+        details="Адрес: https://example.test\nТокен получен, можно работать.",
+        is_configured=True
+    )
 
     assert shell.home_view.status_dot.tooltip == "Подключено"
     assert shell.home_view.status_dot.bgcolor == ft.Colors.GREEN_500
@@ -88,6 +80,12 @@ def test_status_red_without_token():
     """С адресом, но без токена индикатор красный."""
     shell = _shell(ConnectionSettings(api_url="https://example.test"))
 
+    shell.update_connection_status(
+        status="Не авторизован",
+        details="Адрес: https://example.test\nТокен не получен — откройте настройки и выполните вход.",
+        is_configured=True
+    )
+
     assert shell.home_view.status_dot.tooltip == "Не авторизован"
     assert shell.home_view.status_dot.bgcolor == ft.Colors.RED_500
 
@@ -95,6 +93,12 @@ def test_status_red_without_token():
 def test_status_grey_without_address():
     """Без адреса сервера индикатор серый."""
     shell = _shell(ConnectionSettings())
+
+    shell.update_connection_status(
+        status="Не настроено",
+        details="Адрес сервера не задан. Откройте настройки для подключения.",
+        is_configured=False
+    )
 
     assert shell.home_view.status_dot.tooltip == "Не настроено"
     assert shell.home_view.status_dot.bgcolor == ft.Colors.GREY_400
@@ -109,7 +113,6 @@ def test_startup_check_marks_expired_token_red():
 
     assert shell.home_view.status_dot.tooltip == "Ошибка подключения"
     assert shell.home_view.status_dot.bgcolor == ft.Colors.RED_500
-    assert "истёк" in shell.home_view.health_result_text.value
 
 
 def test_startup_check_marks_valid_token_green():

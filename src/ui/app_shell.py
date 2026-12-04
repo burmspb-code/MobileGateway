@@ -90,7 +90,8 @@ class AppShell(ft.Column):
         
         # Если нет подключения, скрываем информацию о модулях
         if not has_connection:
-            self.settings_view.hide_modules_info()
+            # Используем run_task для асинхронного обновления после отрисовки
+            self._page.run_task(self.settings_view.hide_modules_info)
         
         if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
             self._page.run_task(self._validate_session)

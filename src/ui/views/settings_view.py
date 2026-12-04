@@ -413,8 +413,12 @@ class SettingsView(ft.Column):
         if hasattr(self, 'refresh_modules_button'):
             if has_connection:
                 self.refresh_modules_button.disabled = False
+                # Показываем карточку с модулями, если есть подключение
+                self.modules_card.visible = True
             else:
                 self.refresh_modules_button.disabled = True
+                # Скрываем карточку с модулями, если нет подключения
+                self.modules_card.visible = False
             try:
                 self._safe_update()
             except RuntimeError:
@@ -476,6 +480,10 @@ class SettingsView(ft.Column):
 
     async def _on_refresh_modules(self, e):
         """Обновляет информацию о модулях."""
+        # Проверяем, заблокирована ли кнопка
+        if self.refresh_modules_button.disabled:
+            return
+            
         # Проверяем, есть ли подключение перед обновлением
         if not (self._saved.api_url and self._saved.api_token):
             self.modules_loading_text.value = "Нет подключения к серверу"
@@ -509,9 +517,11 @@ class SettingsView(ft.Column):
         if not (self._saved.api_url and self._saved.api_token):
             # Блокируем кнопку, если нет подключения
             self.refresh_modules_button.disabled = True
+            self.modules_card.visible = False
         else:
             # Разблокируем кнопку, если есть подключение
             self.refresh_modules_button.disabled = False
+            self.modules_card.visible = True
         try:
             self._safe_update()
         except RuntimeError:

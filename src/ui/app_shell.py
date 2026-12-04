@@ -82,6 +82,16 @@ class AppShell(ft.Column):
         self._refreshing_capabilities = False
         self._refreshing_modules_info = False
         self._sync_home_summary()
+        
+        # При инициализации обновляем состояние кнопки обновления модулей
+        has_connection = (self.connection_settings.api_url and 
+                         self.connection_settings.api_token)
+        self.settings_view.update_connection_state(has_connection)
+        
+        # Если нет подключения, скрываем информацию о модулях
+        if not has_connection:
+            self.settings_view.hide_modules_info()
+        
         if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
             self._page.run_task(self._validate_session)
             # При первом запуске загружаем capabilities
@@ -144,10 +154,18 @@ class AppShell(ft.Column):
             self.settings_store.save(settings)
         self._sync_home_summary()
         
+        # Обновляем состояние кнопки обновления модулей
+        has_connection = (settings.api_url and settings.api_token)
+        self.settings_view.update_connection_state(has_connection)
+        
         # Если есть токен, обновляем capabilities
         if settings.api_token:
             self._page.run_task(self._refresh_capabilities)
             self._page.run_task(self._refresh_modules_info)
+        else:
+            # Если токена нет, скрываем информацию о модулях
+            if self.settings_view:
+                self.settings_view.hide_modules_info()
 
     async def _on_login(self, settings: ConnectionSettings, username: str, password: str):
         """Запрашивает токен доступа у API-приложения mib_server."""
@@ -189,11 +207,20 @@ class AppShell(ft.Column):
     def update_connection_status(self, status: str, details: str, is_configured: bool = False):
         """Обновляет статус подключения во всех компонентах."""
         self.home_view.set_connection_summary(status, details, is_configured)
-        if is_configured and status == "Подключено" and self.connection_settings.api_token:
-            # При успешном подключении обновляем capabilities
-            self._page.run_task(self._refresh_capabilities)
-            # И обновляем информацию о модулях в настройках
-            self._page.run_task(self._refresh_modules_info)
+        
+        # Обновляем состояние кнопки обновления модулей в настройках
+        if self.settings_view:
+            has_connection = is_configured and status == "Подключено" and self.connection_settings.api_token
+            self.settings_view.update_connection_state(has_connection)
+            
+            if has_connection:
+                # При успешном подключении обновляем capabilities
+                self._page.run_task(self._refresh_capabilities)
+                # И обновляем информацию о модулях в настройках
+                self._page.run_task(self._refresh_modules_info)
+            else:
+                # При потере подключения скрываем информацию о модулях
+                self.settings_view.hide_modules_info()
 
     async def _on_check_health(self):
         """Проверяет здоровье сервера и обновляет статус подключения."""
@@ -398,9 +425,17 @@ class AppShell(ft.Column):
             or self.api_client is None
             or not self.connection_settings.api_token
         ):
+            # Если нет подключения, блокируем кнопку обновления
+            if self.settings_view:
+                self.settings_view.refresh_modules_button.disabled = True
+                self.settings_view._safe_update()
             return
 
         self._refreshing_modules_info = True
+        # Блокируем кнопку на время обновления
+        if self.settings_view:
+            self.settings_view.refresh_modules_button.disabled = True
+            self.settings_view._safe_update()
         try:
             # Получаем информацию о модулях
             modules_info = await self.api_client.get_modules_info(self.connection_settings)
@@ -432,3 +467,7 @@ class AppShell(ft.Column):
             self.settings_view.modules_loading_text.visible = True
         finally:
             self._refreshing_modules_info = False
+            # Разблокируем кнопку обновления
+            if self.settings_view:
+                self.settings_view.refresh_modules_button.disabled = False
+                self.settings_view._safe_update()

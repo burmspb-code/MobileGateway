@@ -40,6 +40,9 @@ class SettingsView(ft.Column):
             icon=ft.Icons.REFRESH,
             on_click=self._on_refresh_modules,
         )
+        
+        # Инициализируем состояние кнопки обновления на основе начальных настроек
+        self.update_connection_state(bool(initial.api_url and initial.api_token))
 
         self.modules_card = ft.Card(
             elevation=0,
@@ -63,6 +66,9 @@ class SettingsView(ft.Column):
             ),
             visible=False,  # Initially hidden, shown when connected
         )
+        
+        # Изначально блокируем кнопку обновления, так как подключения нет
+        self.refresh_modules_button.disabled = True
 
         self.api_url = ft.TextField(
             label="Адрес сервера",
@@ -394,7 +400,26 @@ class SettingsView(ft.Column):
                 self.modules_list.controls.append(module_card)
 
         self.modules_card.visible = True
+        self.refresh_modules_button.disabled = False
         self._safe_update()
+
+    def hide_modules_info(self):
+        """Скрывает информацию о модулях и блокирует кнопку обновления."""
+        self.modules_card.visible = False
+        self.refresh_modules_button.disabled = True
+        self._safe_update()
+    
+    def update_connection_state(self, has_connection: bool):
+        """Обновляет состояние подключения - блокирует/разблокирует кнопку обновления."""
+        if has_connection:
+            self.refresh_modules_button.disabled = False
+        else:
+            self.refresh_modules_button.disabled = True
+        try:
+            self._safe_update()
+        except RuntimeError:
+            # В конструкторе _safe_update не работает, но это не критично
+            pass
 
     def _build_module_info_card(self, module: dict):
         """Строит карточку с информацией о модуле."""

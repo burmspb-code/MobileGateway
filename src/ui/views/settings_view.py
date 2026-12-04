@@ -42,7 +42,7 @@ class SettingsView(ft.Column):
         )
         
         # Инициализируем состояние кнопки обновления на основе начальных настроек
-        # Блокируем кнопку по умолчанию, если нет подключения
+        # Блокируем кнопку, если нет подключения
         if not (initial.api_url and initial.api_token):
             self.refresh_modules_button.disabled = True
 
@@ -68,9 +68,6 @@ class SettingsView(ft.Column):
             ),
             visible=False,  # Initially hidden, shown when connected
         )
-        
-        # Изначально блокируем кнопку обновления, так как подключения нет
-        self.refresh_modules_button.disabled = True
 
         self.api_url = ft.TextField(
             label="Адрес сервера",
@@ -505,4 +502,18 @@ class SettingsView(ft.Column):
         try:
             self.update()
         except RuntimeError:
+            pass
+    
+    def initialize_button_state(self):
+        """Инициализирует состояние кнопки обновления на основе настроек."""
+        if not (self._saved.api_url and self._saved.api_token):
+            # Блокируем кнопку, если нет подключения
+            self.refresh_modules_button.disabled = True
+        else:
+            # Разблокируем кнопку, если есть подключение
+            self.refresh_modules_button.disabled = False
+        try:
+            self._safe_update()
+        except RuntimeError:
+            # В конструкторе _safe_update не работает, но это не критично
             pass

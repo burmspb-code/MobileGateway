@@ -83,6 +83,15 @@ class AppShell(ft.Column):
         self._refreshing_modules_info = False
         self._sync_home_summary()
         
+        # При инициализации обновляем состояние кнопки обновления модулей
+        has_connection = (self.connection_settings.api_url and 
+                         self.connection_settings.api_token)
+        self.settings_view.initialize_button_state()
+        
+        # Если нет подключения, скрываем информацию о модулях
+        if not has_connection:
+            self.settings_view.hide_modules_info()
+        
         if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
             self._page.run_task(self._validate_session)
             # При первом запуске загружаем capabilities
@@ -93,14 +102,18 @@ class AppShell(ft.Column):
         self.current_view = "settings"
         self._render()
         
-        # При открытии настроек обновляем состояние кнопки обновления модулей
-        has_connection = (self.connection_settings.api_url and 
-                         self.connection_settings.api_token)
-        self.settings_view.update_connection_state(has_connection)
+        # После отрисовки экрана обновляем состояние кнопки обновления модулей
+        def update_button_state():
+            has_connection = (self.connection_settings.api_url and 
+                             self.connection_settings.api_token)
+            self.settings_view.initialize_button_state()
+            
+            # Если нет подключения, скрываем информацию о модулях
+            if not has_connection:
+                self.settings_view.hide_modules_info()
         
-        # Если нет подключения, скрываем информацию о модулях
-        if not has_connection:
-            self.settings_view.hide_modules_info()
+        # Используем run_task для асинхронного обновления после отрисовки
+        self._page.run_task(update_button_state)
 
     def _go_back(self, e):
         """Возвращает на основной экран, проверяя несохранённые настройки."""
@@ -156,7 +169,7 @@ class AppShell(ft.Column):
         
         # Обновляем состояние кнопки обновления модулей
         has_connection = (settings.api_url and settings.api_token)
-        self.settings_view.update_connection_state(has_connection)
+        self.settings_view.initialize_button_state()
         
         # Если есть токен, обновляем capabilities
         if settings.api_token:

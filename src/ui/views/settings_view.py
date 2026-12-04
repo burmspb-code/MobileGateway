@@ -42,7 +42,9 @@ class SettingsView(ft.Column):
         )
         
         # Инициализируем состояние кнопки обновления на основе начальных настроек
-        self.update_connection_state(bool(initial.api_url and initial.api_token))
+        # Блокируем кнопку по умолчанию, если нет подключения
+        if not (initial.api_url and initial.api_token):
+            self.refresh_modules_button.disabled = True
 
         self.modules_card = ft.Card(
             elevation=0,
@@ -411,15 +413,16 @@ class SettingsView(ft.Column):
     
     def update_connection_state(self, has_connection: bool):
         """Обновляет состояние подключения - блокирует/разблокирует кнопку обновления."""
-        if has_connection:
-            self.refresh_modules_button.disabled = False
-        else:
-            self.refresh_modules_button.disabled = True
-        try:
-            self._safe_update()
-        except RuntimeError:
-            # В конструкторе _safe_update не работает, но это не критично
-            pass
+        if hasattr(self, 'refresh_modules_button'):
+            if has_connection:
+                self.refresh_modules_button.disabled = False
+            else:
+                self.refresh_modules_button.disabled = True
+            try:
+                self._safe_update()
+            except RuntimeError:
+                # В конструкторе _safe_update не работает, но это не критично
+                pass
 
     def _build_module_info_card(self, module: dict):
         """Строит карточку с информацией о модуле."""
@@ -476,6 +479,13 @@ class SettingsView(ft.Column):
 
     async def _on_refresh_modules(self, e):
         """Обновляет информацию о модулях."""
+        # Проверяем, есть ли подключение перед обновлением
+        if not (self._saved.api_url and self._saved.api_token):
+            self.modules_loading_text.value = "Нет подключения к серверу"
+            self.modules_loading_text.visible = True
+            self._safe_update()
+            return
+            
         if self.on_refresh_modules:
             self.modules_loading_text.visible = True
             self.refresh_modules_button.disabled = True

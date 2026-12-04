@@ -83,15 +83,6 @@ class AppShell(ft.Column):
         self._refreshing_modules_info = False
         self._sync_home_summary()
         
-        # При инициализации обновляем состояние кнопки обновления модулей
-        has_connection = (self.connection_settings.api_url and 
-                         self.connection_settings.api_token)
-        self.settings_view.update_connection_state(has_connection)
-        
-        # Если нет подключения, скрываем информацию о модулях
-        if not has_connection:
-            self.settings_view.hide_modules_info()
-        
         if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
             self._page.run_task(self._validate_session)
             # При первом запуске загружаем capabilities
@@ -101,6 +92,15 @@ class AppShell(ft.Column):
         """Открывает экран настроек."""
         self.current_view = "settings"
         self._render()
+        
+        # При открытии настроек обновляем состояние кнопки обновления модулей
+        has_connection = (self.connection_settings.api_url and 
+                         self.connection_settings.api_token)
+        self.settings_view.update_connection_state(has_connection)
+        
+        # Если нет подключения, скрываем информацию о модулях
+        if not has_connection:
+            self.settings_view.hide_modules_info()
 
     def _go_back(self, e):
         """Возвращает на основной экран, проверяя несохранённые настройки."""

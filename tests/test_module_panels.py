@@ -67,18 +67,23 @@ def test_module_panels_build_and_toggle_docs():
 
     panel = home.module_panels.controls[0].content.controls
     install_button, docs_button = panel[2].controls
-    docs_text = panel[3]
+    docs_section = panel[3]
+    docs_text = docs_section.content.controls[1]
 
     assert install_button.disabled
     assert not docs_button.disabled
-    assert not docs_text.visible
+    assert not docs_section.visible
     assert docs_text.value == "Документация health"
+    assert docs_text.selectable
+    assert docs_button.content == "Описание"
 
     docs_button.on_click(None)
-    assert docs_text.visible
+    assert docs_section.visible
+    assert docs_button.content == "Скрыть описание"
 
     docs_button.on_click(None)
-    assert not docs_text.visible
+    assert not docs_section.visible
+    assert docs_button.content == "Описание"
 
 
 def test_app_shell_passes_module_instructions_to_panels():
@@ -114,4 +119,4 @@ def test_app_shell_passes_module_instructions_to_panels():
 
     assert len(shell.home_view.module_panels.controls) == 1
     panel = shell.home_view.module_panels.controls[0].content.controls
-    assert panel[3].value == "Инструкция по health"
+    assert panel[3].content.controls[1].value == "Инструкция по health"

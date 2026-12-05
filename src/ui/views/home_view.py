@@ -216,14 +216,40 @@ class HomeView(ft.Column):
         self._safe_update()
 
     def _build_module_panel(self, module: dict):
-        """Строит предварительную панель найденного модуля с двумя кнопками."""
+        """Строит панель модуля с раскрывающимся текстовым описанием."""
         docs_text = ft.Text(
             module.get("instructions")
             or module.get("description")
             or "Описание отсутствует.",
             size=12,
             color=ft.Colors.ON_SURFACE_VARIANT,
+            no_wrap=False,
+            selectable=True,
+        )
+        docs_section = ft.Container(
+            padding=12,
+            bgcolor=ft.Colors.SURFACE_CONTAINER,
+            border_radius=8,
             visible=False,
+            content=ft.Column(
+                spacing=6,
+                controls=[
+                    ft.Text(
+                        "Описание",
+                        size=12,
+                        weight=ft.FontWeight.W_600,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
+                    ),
+                    docs_text,
+                ],
+            ),
+        )
+        docs_button = ft.OutlinedButton(
+            "Описание",
+            icon=ft.Icons.EXPAND_MORE,
+            on_click=lambda e, section=docs_section, button=None: self._toggle_module_docs(
+                section, button or docs_button
+            ),
         )
         return ft.Container(
             padding=12,
@@ -245,20 +271,20 @@ class HomeView(ft.Column):
                     ft.Row(
                         controls=[
                             ft.OutlinedButton("Установить", disabled=True),
-                            ft.OutlinedButton(
-                                "Описание",
-                                on_click=lambda e, text=docs_text: self._toggle_module_docs(text),
-                            ),
+                            docs_button,
                         ],
                     ),
-                    docs_text,
+                    docs_section,
                 ],
             ),
         )
 
-    def _toggle_module_docs(self, text: ft.Text):
-        """Показывает или скрывает документацию модуля."""
-        text.visible = not text.visible
+    def _toggle_module_docs(self, section: ft.Container, button: ft.OutlinedButton):
+        """Раскрывает или сворачивает описание и обновляет подпись кнопки."""
+        expanded = not section.visible
+        section.visible = expanded
+        button.content = "Скрыть описание" if expanded else "Описание"
+        button.icon = ft.Icons.EXPAND_LESS if expanded else ft.Icons.EXPAND_MORE
         self._safe_update()
 
     def _build_capability_card(self, capability):

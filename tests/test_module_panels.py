@@ -41,8 +41,14 @@ def test_invalid_stored_timeout_falls_back_to_20(tmp_path):
 
 
 def test_module_panels_build_and_toggle_docs():
-    """Панели модулей показывают кнопку описания и заглушку установки."""
-    home = _home()
+    """Панели модулей показывают рабочее действие и кнопку описания."""
+    check_health = AsyncMock()
+    camera_status = AsyncMock()
+    home = HomeView(
+        on_open_settings=lambda: None,
+        on_check_health=check_health,
+        on_camera_status=camera_status,
+    )
     home.set_capabilities(
         [],
         {
@@ -69,13 +75,16 @@ def test_module_panels_build_and_toggle_docs():
     assert home.module_panels.controls[0].bgcolor == ft.Colors.TEAL_200
 
     panel = home.module_panels.controls[0].content.controls
-    install_button, docs_button = panel[2].controls
+    action_button, docs_button = panel[2].controls
     docs_section = panel[3]
     assert docs_section.bgcolor == ft.Colors.TEAL_50
     docs_text = docs_section.content.controls[1]
 
-    assert install_button.disabled
-    assert install_button.bgcolor == ft.Colors.GREY_400
+    assert not action_button.disabled
+    assert action_button.content == "Проверить здоровье"
+    assert action_button.bgcolor is None
+    camera_panel = home.module_panels.controls[1].content.controls
+    assert camera_panel[2].controls[0].content == "Статус камеры"
     assert not docs_button.disabled
     assert isinstance(docs_button, ft.FilledButton)
     assert docs_button.bgcolor is None  # фон «Открыть настройки» из темы
@@ -93,6 +102,22 @@ def test_module_panels_build_and_toggle_docs():
     docs_button.on_click(None)
     assert not docs_section.visible
     assert docs_button.content == "Описание"
+
+    asyncio.run(action_button.on_click(None))
+    check_health.assert_awaited_once()
+    asyncio.run(camera_panel[2].controls[0].on_click(None))
+    camera_status.assert_awaited_once()
+
+
+def test_unknown_module_action_stays_disabled():
+    """Неизвестный модуль оставляет кнопку «Установить» неактивной и серой."""
+    home = _home()
+    home.set_capabilities([], {"modules": [{"name": "other", "title": "Другой"}]})
+
+    action_button = home.module_panels.controls[0].content.controls[2].controls[0]
+    assert action_button.disabled
+    assert action_button.content == "Установить"
+    assert action_button.bgcolor == ft.Colors.GREY_400
 
 
 def test_app_shell_passes_module_instructions_to_panels():

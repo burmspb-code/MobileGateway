@@ -226,8 +226,19 @@ class HomeView(ft.Column):
         self.loading_text.visible = False
         self._safe_update()
 
+    def _module_action(self, name: str):
+        """Возвращает подпись, иконку и обработчик действия для панели модуля."""
+        if name == "health":
+            return "Проверить здоровье", ft.Icons.MONITOR_HEART, self._on_health_check
+        if name == "camera":
+            return "Статус камеры", ft.Icons.CAMERA_ALT, self._on_camera_status
+        return "Установить", ft.Icons.BUILD, None
+
     def _build_module_panel(self, module: dict):
-        """Строит панель модуля с раскрывающимся текстовым описанием."""
+        """Строит панель модуля с рабочим действием и описанием."""
+        action_title, action_icon, action_handler = self._module_action(
+            module.get("name", "")
+        )
         docs_text = ft.Text(
             module.get("instructions")
             or module.get("description")
@@ -284,11 +295,21 @@ class HomeView(ft.Column):
                     ft.Row(
                         controls=[
                             ft.FilledButton(
-                                "Установить",
-                                disabled=True,
-                                bgcolor=ft.Colors.GREY_400,
-                                color=MODULE_PANEL_TEXT,
+                                action_title,
+                                icon=action_icon,
+                                disabled=action_handler is None,
+                                bgcolor=(
+                                    ft.Colors.GREY_400 if action_handler is None else None
+                                ),
+                                color=(
+                                    MODULE_PANEL_TEXT if action_handler is None else None
+                                ),
                                 style=MODULE_BUTTON_STYLE,
+                                on_click=(
+                                    (lambda e, handler=action_handler: handler())
+                                    if action_handler is not None
+                                    else None
+                                ),
                             ),
                             docs_button,
                         ],
@@ -433,16 +454,6 @@ class HomeView(ft.Column):
         self.set_action_result(message)
 
     # Специфичные обработчики для модуля health
-    async def _on_health_check(self):
-        """Выполняет проверку здоровья сервера."""
-        if self.on_check_health:
-            self.set_health_result("Проверяем здоровье сервера...")
-            try:
-                result = await self.on_check_health()
-                self.set_health_result(result.message, error=not result.ok)
-            except Exception as e:
-                self.set_health_result(f"Ошибка: {e!s}", error=True)
-
     async def _on_health_check_specific(self, check_name: str):
         """Выполняет конкретную проверку здоровья."""
         if self.on_health_check_specific:
@@ -539,7 +550,7 @@ class HomeView(ft.Column):
         self.camera_hint.value = "Камера: заглушка, функционал появится на следующих шагах."
         self._safe_update()
 
-    async def _on_health_check(self, e):
+    async def _on_health_check(self, e=None):
         """Проверяет здоровье сервера и показывает результат."""
         if self.on_check_health is None:
             self.set_health_result("Проверка пока не подключена.", error=True)

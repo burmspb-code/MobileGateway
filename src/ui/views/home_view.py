@@ -226,6 +226,15 @@ class HomeView(ft.Column):
         self.loading_text.visible = False
         self._safe_update()
 
+    def _async_handler(self, callback, *args):
+        """Создаёт обработчик события Flet для асинхронного колбэка."""
+
+        async def handler(e=None):
+            """Вызывает колбэк с сохранёнными аргументами и ждёт завершения."""
+            await callback(*args)
+
+        return handler
+
     def _module_action(self, name: str):
         """Возвращает подпись, иконку и обработчик действия для панели модуля."""
         if name == "health":
@@ -306,7 +315,7 @@ class HomeView(ft.Column):
                                 ),
                                 style=MODULE_BUTTON_STYLE,
                                 on_click=(
-                                    (lambda e, handler=action_handler: handler())
+                                    self._async_handler(action_handler)
                                     if action_handler is not None
                                     else None
                                 ),
@@ -331,9 +340,9 @@ class HomeView(ft.Column):
         """Строит карточку возможности модуля."""
         # Определяем специфичное поведение для разных типов возможностей
         if capability.key == "health_status":
-            button = ft.ElevatedButton(
+            button = ft.FilledTonalButton(
                 "Проверить здоровье",
-                on_click=lambda e: self._on_health_check(),
+                on_click=self._async_handler(self._on_health_check),
                 style=ft.ButtonStyle(
                     shape=ft.RoundedRectangleBorder(radius=10),
                     padding=ft.Padding.symmetric(vertical=12),
@@ -341,45 +350,47 @@ class HomeView(ft.Column):
             )
         elif capability.key.startswith("health_check_"):
             check_name = capability.key.replace("health_check_", "")
-            button = ft.ElevatedButton(
+            button = ft.FilledTonalButton(
                 f"Проверить {check_name}",
-                on_click=lambda e: self._on_health_check_specific(check_name),
+                on_click=self._async_handler(
+                    self._on_health_check_specific, check_name
+                ),
                 style=ft.ButtonStyle(
                     shape=ft.RoundedRectangleBorder(radius=10),
                     padding=ft.Padding.symmetric(vertical=12),
                 ),
             )
         elif capability.key == "security_report":
-            button = ft.ElevatedButton(
+            button = ft.FilledTonalButton(
                 "Отчёт безопасности",
-                on_click=lambda e: self._on_security_report(),
+                on_click=self._async_handler(self._on_security_report),
                 style=ft.ButtonStyle(
                     shape=ft.RoundedRectangleBorder(radius=10),
                     padding=ft.Padding.symmetric(vertical=12),
                 ),
             )
         elif capability.key == "camera_status":
-            button = ft.ElevatedButton(
+            button = ft.FilledTonalButton(
                 "Статус камеры",
-                on_click=lambda e: self._on_camera_status(),
+                on_click=self._async_handler(self._on_camera_status),
                 style=ft.ButtonStyle(
                     shape=ft.RoundedRectangleBorder(radius=10),
                     padding=ft.Padding.symmetric(vertical=12),
                 ),
             )
         elif capability.key == "camera_events":
-            button = ft.ElevatedButton(
+            button = ft.FilledTonalButton(
                 "События камеры",
-                on_click=lambda e: self._on_camera_events(),
+                on_click=self._async_handler(self._on_camera_events),
                 style=ft.ButtonStyle(
                     shape=ft.RoundedRectangleBorder(radius=10),
                     padding=ft.Padding.symmetric(vertical=12),
                 ),
             )
         elif capability.key == "camera_control":
-            button = ft.ElevatedButton(
+            button = ft.FilledTonalButton(
                 "Управление камерой",
-                on_click=lambda e: self._on_camera_control(),
+                on_click=self._async_handler(self._on_camera_control),
                 style=ft.ButtonStyle(
                     shape=ft.RoundedRectangleBorder(radius=10),
                     padding=ft.Padding.symmetric(vertical=12),
@@ -387,7 +398,7 @@ class HomeView(ft.Column):
             )
         else:
             # Заглушка для неизвестных возможностей
-            button = ft.ElevatedButton(
+            button = ft.FilledTonalButton(
                 capability.title,
                 on_click=lambda e: self._on_capability_click(capability),
                 style=ft.ButtonStyle(

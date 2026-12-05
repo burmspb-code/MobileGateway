@@ -1,12 +1,13 @@
 """Тесты предварительных панелей модулей и таймаута по умолчанию."""
 
 import asyncio
+import inspect
 import json
 from unittest.mock import AsyncMock, MagicMock
 
 import flet as ft
 
-from src.core.api_client import ModuleInfo, ModuleStatus
+from src.core.api_client import Capability, ModuleInfo, ModuleStatus
 from src.core.config import ConnectionSettings
 from src.core.settings_store import SettingsStore
 from src.ui.app_shell import AppShell
@@ -107,6 +108,29 @@ def test_module_panels_build_and_toggle_docs():
     check_health.assert_awaited_once()
     asyncio.run(camera_panel[2].controls[0].on_click(None))
     camera_status.assert_awaited_once()
+
+
+def test_click_handlers_are_awaitable():
+    """Flet должен видеть асинхронные обработчики, а не лямбды с корутиной."""
+    home = _home()
+    capability = Capability(
+        key="health_status",
+        path="",
+        method="GET",
+        title="Проверить здоровье",
+        description="",
+        panel_group=None,
+        sort_order=0,
+        is_panel=False,
+    )
+    home.set_capabilities(
+        [capability], {"modules": [{"name": "health", "title": "Здоровье"}]}
+    )
+    action = home.module_panels.controls[0].content.controls[2].controls[0]
+    card_button = home.modules_container.controls[0].content.content.controls[-1]
+
+    assert inspect.iscoroutinefunction(action.on_click)
+    assert inspect.iscoroutinefunction(card_button.on_click)
 
 
 def test_unknown_module_action_stays_disabled():

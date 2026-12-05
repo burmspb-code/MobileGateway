@@ -11,7 +11,7 @@ MODULE_PANEL_TEXT_MUTED = ft.Colors.BLACK_54
 # Активные кнопки панели повторяют стиль «Открыть настройки», неактивные — серые.
 MODULE_BUTTON_STYLE = ft.ButtonStyle(
     shape=ft.RoundedRectangleBorder(radius=10),
-    padding=ft.Padding.symmetric(vertical=14),
+    padding=ft.Padding.symmetric(horizontal=20, vertical=16),
 )
 
 

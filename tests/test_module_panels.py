@@ -79,6 +79,8 @@ def test_module_panels_build_and_toggle_docs():
     assert not docs_button.disabled
     assert isinstance(docs_button, ft.FilledButton)
     assert docs_button.bgcolor is None  # фон «Открыть настройки» из темы
+    assert docs_button.style.padding.left >= 20
+    assert docs_button.style.padding.top >= 16
     assert not docs_section.visible
     assert docs_text.value == "Документация health"
     assert docs_text.selectable

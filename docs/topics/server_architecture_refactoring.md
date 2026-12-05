@@ -11,6 +11,7 @@ created: 2026-12-04
 - Кнопки обновления модулей на обоих экранах блокируются при отсутствии адреса или токена; состояние синхронизируется через `AppShell._has_connection()`.
 - Ruff настроен под проект через `pyproject.toml` (набор `E4, E7, E9, F, I, UP`).
 - Команды `/o/*` хранятся в git; источник истины — `_agent-kit`.
+- Слабая модель команд — Nemotron 3.5 Lightning (`neuralgate/nvidia/nemotron-3.5-lightning:free`); требует `NEURALGATE_API_KEY` на сервере OpenCode. Доступна резервная `zai/glm-4.7-flash` через `/o/model-weak`.
 
 ## Сделано
 - Расширён API-клиент: добавлены методы для работы с API-server 2.0 (`get_core_status`, `get_modules_info`, `get_routes`, `enable_module`, `disable_module`, `get_media_token`)
@@ -27,9 +28,10 @@ created: 2026-12-04
 - Исправлена нормализация базового адреса: хвост `/api` больше не удваивается в путях запросов; медиа-токен не дублирует префикс; пути ядра используют константы `config.py`
 - Таймаут подключения по умолчанию увеличен до 20 секунд
 - После сканирования главный экран показывает предварительные панели найденных модулей; кнопка «Описание» раскрывает документацию модуля, «Установить» пока заглушка
+- Синхронизированы наработки из `_agent-kit`: слабая модель заменена на Nemotron 3.5 Lightning, провайдер NeuralGate добавлен в `opencode.json`, обновлены все команды `/o/*` и документация набора
 
 ## Блокировка
-Нет.
+Слабая модель Nemotron требует валидный `NEURALGATE_API_KEY` на сервере OpenCode: без него slash-команды (`/o/finish`, `/o/start`, `/o/topics` и др.) падают с `Invalid API key`. Сценарии можно выполнять в текущей сессии на основной модели или переключить резервную модель (`/o/model-weak`).
 
 ## Следующий шаг
 Подключить кнопку «Установить» в панели модуля к API установки, затем проверить обе кнопки на устройстве.
@@ -56,6 +58,8 @@ created: 2026-12-04
 - [Подключение к mib_server](mib_server.md) — 2026-12-04 затронуты общие служебные файлы `docs/topics/INDEX.md`, `docs/handoff.md`, а также `src/core/api_client.py`, `src/core/config.py`; проверить при возобновлении.
 - [Камера](camera.md) — 2026-12-05 затронуты `src/ui/views/home_view.py`, `src/ui/views/settings_view.py`, `src/ui/app_shell.py`; проверить при возобновлении.
 - [Подключение к mib_server](mib_server.md) — 2026-12-05 затронуты `src/core/api_client.py`, `src/core/config.py`, `src/ui/app_shell.py`, `src/ui/views/home_view.py`, `src/ui/views/settings_view.py`; проверить при возобновлении.
+- [Камера](camera.md) — 2026-12-05 изменён `docs/decisions.md`: решение о слабой модели Nemotron 3.5 Lightning; проверить при возобновлении.
+- [Подключение к mib_server](mib_server.md) — 2026-12-05 изменён `docs/decisions.md`: решение о слабой модели Nemotron 3.5 Lightning; проверить при возобновлении.
 
 ## Связи
 - _заполняется, когда другая тема затронула файлы этой темы_

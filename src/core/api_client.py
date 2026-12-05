@@ -131,6 +131,17 @@ class ModuleStatus:
     capabilities: list[Capability]
 
 
+def _format_token_remaining(seconds: int) -> str:
+    """Форматирует оставшееся время токена в часах и минутах."""
+    if seconds >= 3600:
+        hours, remainder = divmod(seconds, 3600)
+        minutes = remainder // 60
+        return f"{hours} ч {minutes} мин" if minutes else f"{hours} ч"
+    if seconds >= 60:
+        return f"{seconds // 60} мин"
+    return f"{seconds} сек"
+
+
 def _token_expiry(token: str) -> int | None:
     """Достаёт exp из JWT без проверки подписи; None, если токен не JWT."""
     parts = token.split(".")
@@ -242,11 +253,10 @@ class ApiClient:
         if remaining <= 0:
             return TokenCheckResult(False, "Токен истёк — выполните вход заново.")
 
-        if remaining >= 86400 and remaining % 86400 == 0:
-            lifetime = f"{remaining // 86400} дн."
-        else:
-            lifetime = f"{remaining} сек"
-        return TokenCheckResult(True, f"Токен действителен ещё {lifetime}.")
+        return TokenCheckResult(
+            True,
+            f"Токен действителен ещё {_format_token_remaining(remaining)}.",
+        )
 
     async def check_health(self, settings: ConnectionSettings) -> HealthCheckResult:
         """Проверяет доступность сервера по endpoint здоровья из настроек."""

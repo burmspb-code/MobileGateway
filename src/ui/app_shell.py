@@ -207,7 +207,8 @@ class AppShell(ft.Column):
                 details=details,
                 is_configured=True,
             )
-        self.home_view.set_health_result(result.message, error=not result.ok)
+        # Сообщение уже выведено в карточке подключения — не дублируем его в строке действия.
+        self.home_view.set_action_result("")
         return result
 
     def update_connection_status(self, status: str, details: str, is_configured: bool = False):
@@ -240,7 +241,11 @@ class AppShell(ft.Column):
         else:
             result = await self.api_client.check_health(self.connection_settings)
 
-        details = f"Адрес: {self.connection_settings.api_url}\n{result.message}"
+        # Подробный результат показывается в строке действия, здесь только адрес и итог.
+        details = (
+            f"Адрес: {self.connection_settings.api_url}\n"
+            f"Проверка здоровья: {'успешно' if result.ok else 'с ошибкой'}."
+        )
         if result.ok:
             self.update_connection_status(
                 status="Подключено",

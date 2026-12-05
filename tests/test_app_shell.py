@@ -124,3 +124,5 @@ def test_startup_check_marks_valid_token_green():
 
     assert shell.home_view.status_dot.tooltip == "Подключено"
     assert shell.home_view.status_dot.bgcolor == ft.Colors.GREEN_500
+    assert shell.home_view.action_result_text.value == ""
+    assert shell.home_view.connection_details.value.count("Токен") == 1

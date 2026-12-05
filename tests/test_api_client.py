@@ -103,6 +103,17 @@ def test_token_check_accepts_valid_token():
     assert "действителен" in result.message
 
 
+def test_token_check_formats_remaining_in_hours(monkeypatch):
+    """Оставшееся время токена показывается в часах, а не в секундах."""
+    monkeypatch.setattr(time, "time", lambda: 1_000_000)
+    token = _jwt(1_000_000 + 7_200)
+    result = asyncio.run(ApiClient().check_token(_settings(token)))
+
+    assert result.ok
+    assert "2 ч" in result.message
+    assert "сек" not in result.message
+
+
 def test_token_check_reports_expired_token():
     """Просроченный JWT вызывает предупреждение без запроса к серверу."""
     token = _jwt(int(time.time()) - 10)

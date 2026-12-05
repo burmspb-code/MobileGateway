@@ -1,7 +1,6 @@
 """Тесты для модуля camera."""
 
 import asyncio
-from unittest.mock import AsyncMock
 
 import httpx
 

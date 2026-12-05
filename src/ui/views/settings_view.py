@@ -1,7 +1,7 @@
 """Экран настроек подключения: ввод, валидация, сохранение и вход."""
 
+
 import flet as ft
-from typing import Callable, Optional
 
 from src.core.config import LOGIN_ENDPOINT, ConnectionSettings
 
@@ -41,11 +41,6 @@ class SettingsView(ft.Column):
             on_click=self._on_refresh_modules,
         )
         
-        # Инициализируем состояние кнопки обновления на основе начальных настроек
-        # Блокируем кнопку, если нет подключения
-        if not (initial.api_url and initial.api_token):
-            self.refresh_modules_button.disabled = True
-
         self.modules_card = ft.Card(
             elevation=0,
             bgcolor=ft.Colors.SURFACE,
@@ -66,8 +61,13 @@ class SettingsView(ft.Column):
                     ],
                 ),
             ),
-            visible=False,  # Initially hidden, shown when connected
+            visible=False,
         )
+
+        # Инициализируем состояние кнопки и карточки по начальным настройкам
+        has_connection = bool(initial.api_url and initial.api_token)
+        self.refresh_modules_button.disabled = not has_connection
+        self.modules_card.visible = has_connection
 
         self.api_url = ft.TextField(
             label="Адрес сервера",
@@ -366,7 +366,7 @@ class SettingsView(ft.Column):
         self.save_settings()
         self._show_message(result.message)
 
-    def set_modules_info(self, modules_info: dict, capabilities: list = None):
+    def set_modules_info(self, modules_info: dict, capabilities: list | None = None):
         """Обновляет информацию о модулях в интерфейсе."""
         self.modules_loading_text.visible = False
         self.modules_list.controls = []
@@ -402,28 +402,11 @@ class SettingsView(ft.Column):
         self.refresh_modules_button.disabled = False
         self._safe_update()
 
-    def hide_modules_info(self):
-        """Скрывает информацию о модулях и блокирует кнопку обновления."""
-        self.modules_card.visible = False
-        self.refresh_modules_button.disabled = True
-        self._safe_update()
-    
     def update_connection_state(self, has_connection: bool):
-        """Обновляет состояние подключения - блокирует/разблокирует кнопку обновления."""
-        if hasattr(self, 'refresh_modules_button'):
-            if has_connection:
-                self.refresh_modules_button.disabled = False
-                # Показываем карточку с модулями, если есть подключение
-                self.modules_card.visible = True
-            else:
-                self.refresh_modules_button.disabled = True
-                # Скрываем карточку с модулями, если нет подключения
-                self.modules_card.visible = False
-            try:
-                self._safe_update()
-            except RuntimeError:
-                # В конструкторе _safe_update не работает, но это не критично
-                pass
+        """Блокирует кнопку и управляет видимостью карточки по подключению."""
+        self.refresh_modules_button.disabled = not has_connection
+        self.modules_card.visible = has_connection
+        self._safe_update()
 
     def _build_module_info_card(self, module: dict):
         """Строит карточку с информацией о модуле."""
@@ -510,20 +493,4 @@ class SettingsView(ft.Column):
         try:
             self.update()
         except RuntimeError:
-            pass
-    
-    def initialize_button_state(self):
-        """Инициализирует состояние кнопки обновления на основе настроек."""
-        if not (self._saved.api_url and self._saved.api_token):
-            # Блокируем кнопку, если нет подключения
-            self.refresh_modules_button.disabled = True
-            self.modules_card.visible = False
-        else:
-            # Разблокируем кнопку, если есть подключение
-            self.refresh_modules_button.disabled = False
-            self.modules_card.visible = True
-        try:
-            self._safe_update()
-        except RuntimeError:
-            # В конструкторе _safe_update не работает, но это не критично
             pass

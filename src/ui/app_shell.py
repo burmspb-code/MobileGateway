@@ -2,12 +2,16 @@
 
 import flet as ft
 
-from src.core.api_client import ApiClient, HealthCheckResult, LoginResult, ModuleStatus, HealthCheck
+from src.core.api_client import (
+    ApiClient,
+    HealthCheckResult,
+    LoginResult,
+    _format_health_check_result,
+)
 from src.core.config import ConnectionSettings
 from src.core.settings_store import SettingsStore
 from src.ui.views.home_view import HomeView
 from src.ui.views.settings_view import SettingsView
-from src.core.api_client import _format_health_check_result
 
 
 class AppShell(ft.Column):
@@ -84,39 +88,29 @@ class AppShell(ft.Column):
         self._sync_home_summary()
         
         # При инициализации обновляем состояние кнопки обновления модулей
-        has_connection = (self.connection_settings.api_url and 
-                         self.connection_settings.api_token)
-        self.settings_view.initialize_button_state()
-        
-        # Если нет подключения, скрываем информацию о модулях
-        if not has_connection:
-            self.settings_view.hide_modules_info()
+        has_connection = self._has_connection()
+        self.settings_view.update_connection_state(has_connection)
         
         if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
             self._page.run_task(self._validate_session)
             # При первом запуске загружаем capabilities
             self._page.run_task(self._refresh_capabilities)
 
+    def _has_connection(self) -> bool:
+        """Возвращает True, если есть адрес, токен и настроенный API-клиент."""
+        return bool(
+            self.connection_settings.api_url
+            and self.connection_settings.api_token
+            and self.api_client is not None
+        )
+
     def open_settings(self):
         """Открывает экран настроек."""
         self.current_view = "settings"
         self._render()
         
-        # После отрисовки экрана обновляем состояние кнопки обновления модулей
-        def update_button_state():
-            has_connection = (self.connection_settings.api_url and 
-                             self.connection_settings.api_token)
-            self.settings_view.initialize_button_state()
-            
-            # Если нет подключения, скрываем информацию о модулях
-            if not has_connection:
-                self.settings_view.hide_modules_info()
-        
-        # Используем run_task для асинхронного обновления после отрисовки
-        async def async_update_button_state():
-            update_button_state()
-        
-        self._page.run_task(async_update_button_state)
+        # Обновляем состояние кнопки обновления модулей после перехода на экран
+        self.settings_view.update_connection_state(self._has_connection())
 
     def _go_back(self, e):
         """Возвращает на основной экран, проверяя несохранённые настройки."""
@@ -171,17 +165,13 @@ class AppShell(ft.Column):
         self._sync_home_summary()
         
         # Обновляем состояние кнопки обновления модулей
-        has_connection = (settings.api_url and settings.api_token)
-        self.settings_view.initialize_button_state()
-        
-        # Если есть токен, обновляем capabilities
-        if settings.api_token:
+        has_connection = self._has_connection()
+        self.settings_view.update_connection_state(has_connection)
+
+        # Если есть подключение, обновляем capabilities и информацию о модулях
+        if has_connection:
             self._page.run_task(self._refresh_capabilities)
             self._page.run_task(self._refresh_modules_info)
-        else:
-            # Если токена нет, скрываем информацию о модулях
-            if self.settings_view:
-                self.settings_view.hide_modules_info()
 
     async def _on_login(self, settings: ConnectionSettings, username: str, password: str):
         """Запрашивает токен доступа у API-приложения mib_server."""
@@ -222,21 +212,19 @@ class AppShell(ft.Column):
 
     def update_connection_status(self, status: str, details: str, is_configured: bool = False):
         """Обновляет статус подключения во всех компонентах."""
-        self.home_view.set_connection_summary(status, details, is_configured)
-        
+        has_connection = self._has_connection()
+        self.home_view.set_connection_summary(
+            status, details, is_configured, has_connection=has_connection
+        )
+
         # Обновляем состояние кнопки обновления модулей в настройках
-        if self.settings_view:
-            has_connection = is_configured and status == "Подключено" and self.connection_settings.api_token
-            self.settings_view.update_connection_state(has_connection)
-            
-            if has_connection:
-                # При успешном подключении обновляем capabilities
-                self._page.run_task(self._refresh_capabilities)
-                # И обновляем информацию о модулях в настройках
-                self._page.run_task(self._refresh_modules_info)
-            else:
-                # При потере подключения скрываем информацию о модулях
-                self.settings_view.hide_modules_info()
+        self.settings_view.update_connection_state(has_connection)
+
+        if has_connection:
+            # При успешном подключении обновляем capabilities
+            self._page.run_task(self._refresh_capabilities)
+            # И обновляем информацию о модулях в настройках
+            self._page.run_task(self._refresh_modules_info)
 
     async def _on_check_health(self):
         """Проверяет здоровье сервера и обновляет статус подключения."""
@@ -341,14 +329,16 @@ class AppShell(ft.Column):
         finally:
             self._refreshing_capabilities = False
 
-    async def _on_health_check_specific(self, check_name: str):
-        """Выполняет конкретную проверку здоровья."""
+    async def _on_health_check_specific(self, check_name: str) -> HealthCheckResult:
+        """Выполняет конкретную проверку здоровья и возвращает результат для UI."""
         try:
             result = await self.api_client.run_health_check(self.connection_settings, check_name)
             message = _format_health_check_result(check_name, result)
-            self._show_message(message)
-        except Exception as e:
-            self._show_message(f"Ошибка при проверке '{check_name}': {str(e)}", error=True)
+            return HealthCheckResult(result.ok, None, message)
+        except Exception as error:
+            return HealthCheckResult(
+                False, None, f"Ошибка при проверке '{check_name}': {error}"
+            )
 
     async def _on_security_report(self):
         """Получает и показывает отчёт безопасности."""
@@ -357,7 +347,7 @@ class AppShell(ft.Column):
             # В реальном приложении здесь будет красивый вывод отчёта
             self._show_message(f"Отчёт безопасности получен. Статус: {report.get('status', 'unknown')}")
         except Exception as e:
-            self._show_message(f"Ошибка при получении отчёта безопасности: {str(e)}", error=True)
+            self._show_message(f"Ошибка при получении отчёта безопасности: {e!s}", error=True)
 
     async def _on_camera_status(self):
         """Получает и показывает статус камеры."""
@@ -374,7 +364,7 @@ class AppShell(ft.Column):
             
             self._show_message(message)
         except Exception as e:
-            self._show_message(f"Ошибка при получении статуса камеры: {str(e)}", error=True)
+            self._show_message(f"Ошибка при получении статуса камеры: {e!s}", error=True)
 
     async def _on_camera_events(self):
         """Показывает события камеры."""
@@ -399,7 +389,7 @@ class AppShell(ft.Column):
                 
             self._show_message(message)
         except Exception as e:
-            self._show_message(f"Ошибка при получении событий камеры: {str(e)}", error=True)
+            self._show_message(f"Ошибка при получении событий камеры: {e!s}", error=True)
 
     async def _on_camera_control(self):
         """Открывает управление камерой."""
@@ -407,7 +397,7 @@ class AppShell(ft.Column):
             # В реальном приложении здесь будет диалог выбора профиля
             self._show_message("Заглушка: управление камерой")
         except Exception as e:
-            self._show_message(f"Ошибка при управлении камерой: {str(e)}", error=True)
+            self._show_message(f"Ошибка при управлении камерой: {e!s}", error=True)
 
     async def _on_module_toggle(self, module_name: str, enable: bool):
         """Переключает состояние модуля (включение/отключение)."""
@@ -416,10 +406,10 @@ class AppShell(ft.Column):
 
         try:
             if enable:
-                result = await self.api_client.enable_module(self.connection_settings, module_name)
+                await self.api_client.enable_module(self.connection_settings, module_name)
             else:
-                result = await self.api_client.disable_module(self.connection_settings, module_name)
-            
+                await self.api_client.disable_module(self.connection_settings, module_name)
+
             # Обновляем capabilities
             await self._refresh_capabilities()
             
@@ -427,12 +417,12 @@ class AppShell(ft.Column):
             message = f"Модуль '{module_name}' {'включен' if enable else 'отключен'}. Применится после рестарта сервера."
             self._show_message(message)
         except Exception as e:
-            error_message = f"Ошибка при переключении модуля '{module_name}': {str(e)}"
+            error_message = f"Ошибка при переключении модуля '{module_name}': {e!s}"
             self._show_message(error_message, error=True)
 
     def _show_message(self, message: str, error: bool = False):
-        """Показывает сообщение пользователю (заглушка для будущих реализаций)."""
-        print(f"{'ERROR: ' if error else ''}{message}")  # В реальном приложении здесь будет диалог или уведомление
+        """Показывает сообщение пользователю на главном экране."""
+        self.home_view.set_action_result(message, error=error)
 
     async def _refresh_modules_info(self):
         """Обновляет информацию о модулях для экрана настроек."""
@@ -479,7 +469,7 @@ class AppShell(ft.Column):
             )
         except Exception as e:
             # В случае ошибки показываем сообщение об ошибке
-            self.settings_view.modules_loading_text.value = f"Ошибка: {str(e)}"
+            self.settings_view.modules_loading_text.value = f"Ошибка: {e!s}"
             self.settings_view.modules_loading_text.visible = True
         finally:
             self._refreshing_modules_info = False

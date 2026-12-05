@@ -34,7 +34,7 @@ class ConnectionSettings:
     password: str = ""
     save_session: bool = True
 
-    def normalized(self) -> "ConnectionSettings":
+    def normalized(self) -> ConnectionSettings:
         """Приводит настройки к базовому адресу без случайно вставленного пути API."""
         api_url = self.api_url.strip().rstrip("/")
         parts = urlsplit(api_url)

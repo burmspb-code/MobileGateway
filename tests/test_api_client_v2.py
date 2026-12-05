@@ -1,12 +1,10 @@
 """Тесты для API-клиента версии 2.0 с поддержкой модулей."""
 
 import asyncio
-import json
-from unittest.mock import AsyncMock
 
 import httpx
 
-from src.core.api_client import ApiClient, ModuleStatus, ModuleInfo, Capability
+from src.core.api_client import ApiClient, ModuleStatus
 from src.core.config import ConnectionSettings
 
 

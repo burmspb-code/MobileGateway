@@ -9,9 +9,8 @@ from urllib.parse import urlsplit
 import httpx
 
 from src.core.config import (
-    LOGIN_ENDPOINT, 
+    LOGIN_ENDPOINT,
     ConnectionSettings,
-    DEFAULT_HEALTH_ENDPOINT
 )
 
 
@@ -32,15 +31,20 @@ def _request_error_message(error: httpx.RequestError) -> str:
     return reason
 
 
-def _format_health_check_result(check_name: str, result: dict) -> str:
+def _format_health_check_result(check_name: str, result: HealthCheck | dict) -> str:
     """Форматирует результат проверки здоровья в читаемое сообщение."""
-    status = result.get("status", "unknown")
+    if isinstance(result, dict):
+        status = result.get("status", "unknown")
+        detail = result.get("detail", "Неизвестная ошибка")
+    else:
+        status = result.status
+        detail = result.detail or "Неизвестная ошибка"
+
     if status == "ok":
         return f"Проверка '{check_name}' прошла успешно"
-    elif status == "degraded":
+    if status == "degraded":
         return f"Проверка '{check_name}' работает с degraded состоянием"
-    else:
-        return f"Проверка '{check_name}' провалилась: {result.get('detail', 'Неизвестная ошибка')}"
+    return f"Проверка '{check_name}' провалилась: {detail}"
 
 
 @dataclass
@@ -748,7 +752,7 @@ class ApiClient:
         if response.status_code == 429:
             raise ValueError("Слишком много запросов, попробуйте позже.")
         if response.status_code == 404:
-            raise ValueError(f"Сервер ответил ошибкой (404)")
+            raise ValueError("Сервер ответил ошибкой (404)")
         if not 200 <= response.status_code < 300:
             raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
 
@@ -781,7 +785,7 @@ class ApiClient:
         if response.status_code == 429:
             raise ValueError("Слишком много запросов, попробуйте позже.")
         if response.status_code == 404:
-            raise ValueError(f"Сервер ответил ошибкой (404)")
+            raise ValueError("Сервер ответил ошибкой (404)")
         if not 200 <= response.status_code < 300:
             raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
 

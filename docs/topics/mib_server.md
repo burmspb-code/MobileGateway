@@ -49,4 +49,5 @@ created: 2026-12-01
 
 ## Связи
 - [Рефакторинг по архитектуре сервера](server_architecture_refactoring.md) — 2026-12-04 затронуты общие служебные файлы `docs/topics/INDEX.md`, `docs/handoff.md`, а также `src/core/api_client.py`, `src/core/config.py`; проверить при возобновлении.
+- [Рефакторинг по архитектуре сервера](server_architecture_refactoring.md) — 2026-12-05 изменены `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, `settings_view.py`: состояние подключения и адаптер health-проверок; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

@@ -1,7 +1,7 @@
 """Главный рабочий экран: статус подключения и динамические модули."""
 
+
 import flet as ft
-from typing import Callable, Any
 
 
 class HomeView(ft.Column):
@@ -20,6 +20,7 @@ class HomeView(ft.Column):
         self.on_camera_status = on_camera_status
         self.on_camera_events = on_camera_events
         self.on_camera_control = on_camera_control
+        self._has_connection = False
         self.expand = True
         self.spacing = 16
         self.scroll = ft.ScrollMode.AUTO
@@ -42,6 +43,11 @@ class HomeView(ft.Column):
         self.connection_details = ft.Text(
             "Адрес сервера не задан. Откройте настройки для подключения.",
             size=14,
+            color=ft.Colors.ON_SURFACE_VARIANT,
+        )
+        self.action_result_text = ft.Text(
+            "",
+            size=13,
             color=ft.Colors.ON_SURFACE_VARIANT,
         )
 
@@ -122,6 +128,7 @@ class HomeView(ft.Column):
                             ],
                         ),
                         self.connection_details,
+                        self.action_result_text,
                         ft.FilledButton(
                             "Открыть настройки",
                             icon=ft.Icons.SETTINGS,
@@ -136,7 +143,7 @@ class HomeView(ft.Column):
             ),
         )
 
-    def set_capabilities(self, capabilities: list, modules_info: dict = None):
+    def set_capabilities(self, capabilities: list, modules_info: dict | None = None):
         """Обновляет UI на основе полученных возможностей модулей."""
         self.modules_container.controls = []
         
@@ -178,15 +185,24 @@ class HomeView(ft.Column):
                     self.modules_container.controls.append(card)
         
         if modules_info:
-            self.modules_container.controls.append(
-                ft.Text(
-                    f"Модулей: {modules_info.get('total', 0)} "
-                    f"(включено: {modules_info.get('enabled', 0)})",
-                    size=12,
-                    color=ft.Colors.ON_SURFACE_VARIANT,
-                    italic=True,
+            if "error" in modules_info:
+                self.modules_container.controls.append(
+                    ft.Text(
+                        f"Ошибка загрузки модулей: {modules_info['error']}",
+                        size=12,
+                        color=ft.Colors.ERROR,
+                    )
                 )
-            )
+            else:
+                self.modules_container.controls.append(
+                    ft.Text(
+                        f"Модулей: {modules_info.get('total', 0)} "
+                        f"(включено: {modules_info.get('enabled', 0)})",
+                        size=12,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
+                        italic=True,
+                    )
+                )
         
         self.loading_text.visible = False
         self._safe_update()
@@ -297,16 +313,25 @@ class HomeView(ft.Column):
 
     async def _on_refresh_capabilities(self, e):
         """Обновляет список модулей и возможностей."""
-        if self.on_refresh_capabilities:
-            self.loading_text.visible = True
-            self.refresh_button.disabled = True
-            self._safe_update()
+        if self.on_refresh_capabilities is None or not self._has_connection:
+            return
+
+        self.loading_text.visible = True
+        self.refresh_button.disabled = True
+        self._safe_update()
+        try:
             # Вызываем колбэк для обновления capabilities
             await self.on_refresh_capabilities()
+        except Exception as error:
+            self.set_capabilities([], {"error": str(error)})
+        finally:
+            self.loading_text.visible = False
+            self.refresh_button.disabled = not self._has_connection
+            self._safe_update()
 
     def _show_message(self, message: str):
-        """Показывает сообщение (заглушка для будущих реализаций)."""
-        print(f"Message: {message}")  # В реальном приложении здесь будет диалог или уведомление
+        """Показывает сообщение о действии с возможностью модуля."""
+        self.set_action_result(message)
 
     # Специфичные обработчики для модуля health
     async def _on_health_check(self):
@@ -317,7 +342,7 @@ class HomeView(ft.Column):
                 result = await self.on_check_health()
                 self.set_health_result(result.message, error=not result.ok)
             except Exception as e:
-                self.set_health_result(f"Ошибка: {str(e)}", error=True)
+                self.set_health_result(f"Ошибка: {e!s}", error=True)
 
     async def _on_health_check_specific(self, check_name: str):
         """Выполняет конкретную проверку здоровья."""
@@ -326,7 +351,7 @@ class HomeView(ft.Column):
                 result = await self.on_health_check_specific(check_name)
                 self.set_health_result(result.message, error=not result.ok)
             except Exception as e:
-                self.set_health_result(f"Ошибка: {str(e)}", error=True)
+                self.set_health_result(f"Ошибка: {e!s}", error=True)
 
     async def _on_security_report(self):
         """Получает и показывает отчёт безопасности."""
@@ -334,7 +359,7 @@ class HomeView(ft.Column):
             try:
                 await self.on_security_report()
             except Exception as e:
-                self.set_health_result(f"Ошибка: {str(e)}", error=True)
+                self.set_health_result(f"Ошибка: {e!s}", error=True)
 
     # Специфичные обработчики для модуля camera
     async def _on_camera_status(self):
@@ -343,7 +368,7 @@ class HomeView(ft.Column):
             try:
                 await self.on_camera_status()
             except Exception as e:
-                self.set_health_result(f"Ошибка: {str(e)}", error=True)
+                self.set_health_result(f"Ошибка: {e!s}", error=True)
 
     async def _on_camera_events(self):
         """Показывает события камеры."""
@@ -351,7 +376,7 @@ class HomeView(ft.Column):
             try:
                 await self.on_camera_events()
             except Exception as e:
-                self.set_health_result(f"Ошибка: {str(e)}", error=True)
+                self.set_health_result(f"Ошибка: {e!s}", error=True)
 
     async def _on_camera_control(self):
         """Открывает управление камерой."""
@@ -359,10 +384,16 @@ class HomeView(ft.Column):
             try:
                 await self.on_camera_control()
             except Exception as e:
-                self.set_health_result(f"Ошибка: {str(e)}", error=True)
+                self.set_health_result(f"Ошибка: {e!s}", error=True)
 
-    def set_connection_summary(self, status: str, details: str, is_configured: bool = False):
-        """Обновляет статус подключения и видимость элементов."""
+    def set_connection_summary(
+        self,
+        status: str,
+        details: str,
+        is_configured: bool = False,
+        has_connection: bool | None = None,
+    ):
+        """Обновляет статус подключения и доступность действий."""
         self.connection_details.value = details
         self.status_dot.tooltip = status
 
@@ -373,8 +404,11 @@ class HomeView(ft.Column):
         else:
             self.status_dot.bgcolor = ft.Colors.GREY_400
 
-        # Обновляем доступность действий
-        self.refresh_button.disabled = not is_configured
+        # Обновляем доступность действий по факту подключения
+        if has_connection is None:
+            has_connection = is_configured
+        self._has_connection = has_connection
+        self.refresh_button.disabled = not has_connection
         if not is_configured:
             self.loading_text.value = "Укажите адрес сервера в настройках."
             self.modules_container.controls = [
@@ -425,42 +459,12 @@ class HomeView(ft.Column):
         self.set_health_result(result.message, error=not result.ok)
 
     def set_health_result(self, message: str, *, error: bool = False):
-        """Показывает результат проверки здоровья (заглушка для будущей реализации)."""
-        # В новой реализации результат проверки здоровья может отображаться
-        # в динамических модулях, если есть соответствующая возможность
-        print(f"Health check result: {message} (error: {error})")
+        """Показывает результат проверки здоровья на главном экране."""
+        self.set_action_result(message, error=error)
+
+    def set_action_result(self, message: str, *, error: bool = False):
+        """Показывает результат действия сервера в карточке подключения."""
+        self.action_result_text.value = message
+        self.action_result_text.color = ft.Colors.ERROR if error else ft.Colors.ON_SURFACE
         self._safe_update()
 
-    def set_connection_summary(self, status: str, details: str, is_configured: bool = False):
-        """Обновляет статус подключения и видимость элементов."""
-        self.connection_details.value = details
-        self.status_dot.tooltip = status
-
-        if status == "Подключено":
-            self.status_dot.bgcolor = ft.Colors.GREEN_500
-        elif status in ("Ошибка подключения", "Не авторизован"):
-            self.status_dot.bgcolor = ft.Colors.RED_500
-        else:
-            self.status_dot.bgcolor = ft.Colors.GREY_400
-
-        # Обновляем видимость модулей и доступность действий
-        if not is_configured:
-            self.loading_text.value = "Укажите адрес сервера в настройках."
-            self.modules_container.controls = [
-                ft.Text(
-                    "Доступно после подключения к серверу.",
-                    size=14,
-                    color=ft.Colors.ON_SURFACE_VARIANT,
-                )
-            ]
-        else:
-            if self.loading_text.value == "Укажите адрес сервера в настройках.":
-                self.loading_text.value = "Загрузка модулей..."
-        self._safe_update()
-
-    def _safe_update(self):
-        """Обновляет экран, игнорируя ошибку вне активной страницы."""
-        try:
-            self.update()
-        except RuntimeError:
-            pass

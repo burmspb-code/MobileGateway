@@ -8,6 +8,11 @@ MODULE_PANEL_BG = ft.Colors.TEAL_200
 MODULE_DOCS_BG = ft.Colors.TEAL_50
 MODULE_PANEL_TEXT = ft.Colors.BLACK_87
 MODULE_PANEL_TEXT_MUTED = ft.Colors.BLACK_54
+# Активные кнопки панели повторяют стиль «Открыть настройки», неактивные — серые.
+MODULE_BUTTON_STYLE = ft.ButtonStyle(
+    shape=ft.RoundedRectangleBorder(radius=10),
+    padding=ft.Padding.symmetric(vertical=14),
+)
 
 
 class HomeView(ft.Column):
@@ -250,10 +255,10 @@ class HomeView(ft.Column):
                 ],
             ),
         )
-        docs_button = ft.OutlinedButton(
+        docs_button = ft.FilledButton(
             "Описание",
             icon=ft.Icons.EXPAND_MORE,
-            style=ft.ButtonStyle(color=MODULE_PANEL_TEXT),
+            style=MODULE_BUTTON_STYLE,
             on_click=lambda e, section=docs_section, button=None: self._toggle_module_docs(
                 section, button or docs_button
             ),
@@ -278,10 +283,12 @@ class HomeView(ft.Column):
                     ),
                     ft.Row(
                         controls=[
-                            ft.OutlinedButton(
+                            ft.FilledButton(
                                 "Установить",
                                 disabled=True,
-                                style=ft.ButtonStyle(color=MODULE_PANEL_TEXT_MUTED),
+                                bgcolor=ft.Colors.GREY_400,
+                                color=MODULE_PANEL_TEXT,
+                                style=MODULE_BUTTON_STYLE,
                             ),
                             docs_button,
                         ],
@@ -291,7 +298,7 @@ class HomeView(ft.Column):
             ),
         )
 
-    def _toggle_module_docs(self, section: ft.Container, button: ft.OutlinedButton):
+    def _toggle_module_docs(self, section: ft.Container, button: ft.FilledButton):
         """Раскрывает или сворачивает описание и обновляет подпись кнопки."""
         expanded = not section.visible
         section.visible = expanded

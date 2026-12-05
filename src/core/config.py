@@ -30,7 +30,7 @@ class ConnectionSettings:
 
     api_url: str = ""
     api_token: str = ""
-    timeout: float = 10.0
+    timeout: float = 20.0
     username: str = ""
     password: str = ""
     save_session: bool = True
@@ -89,7 +89,7 @@ class Settings:
 
     # Сетевые настройки (адрес вашего сервера)
     api_url: str = os.getenv("API_URL", "http://192.168.1.100:8000")
-    api_timeout: float = float(os.getenv("API_TIMEOUT", "10.0"))
+    api_timeout: float = float(os.getenv("API_TIMEOUT", "20.0"))
 
     # Настройки мультимедиа и камер
     stream_url: str = os.getenv("STREAM_URL", "")

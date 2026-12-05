@@ -53,6 +53,7 @@ class HomeView(ft.Column):
 
         # Динамические модули
         self.modules_container = ft.Column(spacing=16)
+        self.module_panels = ft.Column(spacing=12)
         self.refresh_button = ft.FilledButton(
             "Обновить модули",
             icon=ft.Icons.REFRESH,
@@ -92,6 +93,7 @@ class HomeView(ft.Column):
                             self.refresh_button,
                             self.loading_text,
                             self.modules_container,
+                            self.module_panels,
                         ],
                     ),
                 ),
@@ -203,8 +205,60 @@ class HomeView(ft.Column):
                         italic=True,
                     )
                 )
-        
+
+        self.module_panels.controls = []
+        if modules_info and modules_info.get("modules"):
+            self.module_panels.controls = [
+                self._build_module_panel(module) for module in modules_info["modules"]
+            ]
+
         self.loading_text.visible = False
+        self._safe_update()
+
+    def _build_module_panel(self, module: dict):
+        """Строит предварительную панель найденного модуля с двумя кнопками."""
+        docs_text = ft.Text(
+            module.get("instructions")
+            or module.get("description")
+            or "Описание отсутствует.",
+            size=12,
+            color=ft.Colors.ON_SURFACE_VARIANT,
+            visible=False,
+        )
+        return ft.Container(
+            padding=12,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
+            border_radius=8,
+            content=ft.Column(
+                spacing=8,
+                controls=[
+                    ft.Text(
+                        module.get("title") or module.get("name", "Без названия"),
+                        size=14,
+                        weight=ft.FontWeight.W_600,
+                    ),
+                    ft.Text(
+                        module.get("description", ""),
+                        size=12,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
+                    ),
+                    ft.Row(
+                        controls=[
+                            ft.OutlinedButton("Установить", disabled=True),
+                            ft.OutlinedButton(
+                                "Описание",
+                                on_click=lambda e, text=docs_text: self._toggle_module_docs(text),
+                            ),
+                        ],
+                    ),
+                    docs_text,
+                ],
+            ),
+        )
+
+    def _toggle_module_docs(self, text: ft.Text):
+        """Показывает или скрывает документацию модуля."""
+        text.visible = not text.visible
         self._safe_update()
 
     def _build_capability_card(self, capability):

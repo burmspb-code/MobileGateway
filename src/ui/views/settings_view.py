@@ -247,7 +247,7 @@ class SettingsView(ft.Column):
             timeout = float(timeout_raw)
         except ValueError:
             errors.append("Таймаут должен быть числом.")
-            timeout = 10.0
+            timeout = 20.0
 
         settings = ConnectionSettings(
             api_url=self.api_url.value or "",
@@ -415,7 +415,7 @@ class SettingsView(ft.Column):
         
         card = ft.Container(
             padding=12,
-            bgcolor=ft.Colors.SURFACE_VARIANT,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
             border_radius=8,
             content=ft.Column(
                 spacing=4,

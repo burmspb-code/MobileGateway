@@ -1,0 +1,117 @@
+"""Тесты предварительных панелей модулей и таймаута по умолчанию."""
+
+import asyncio
+import json
+from unittest.mock import AsyncMock, MagicMock
+
+from src.core.api_client import ModuleInfo, ModuleStatus
+from src.core.config import ConnectionSettings
+from src.core.settings_store import SettingsStore
+from src.ui.app_shell import AppShell
+from src.ui.views.home_view import HomeView
+
+
+def _home() -> HomeView:
+    """Создаёт главный экран с безопасными колбэками."""
+    return HomeView(on_open_settings=lambda: None, on_check_health=lambda: None)
+
+
+def test_default_timeout_is_20_seconds():
+    """Новые настройки и пустое хранилище используют таймаут 20 секунд."""
+    assert ConnectionSettings().timeout == 20.0
+
+    page = MagicMock()
+    page.client_storage = None
+    assert SettingsStore(page).load().timeout == 20.0
+
+
+def test_invalid_stored_timeout_falls_back_to_20(tmp_path):
+    """Некорректное сохранённое значение заменяется на 20 секунд."""
+    page = MagicMock()
+    page.client_storage = None
+    store = SettingsStore(page)
+    store._fallback_path = tmp_path / "settings.json"
+    store._fallback_path.write_text(
+        json.dumps({"mg.timeout": "не число"}), encoding="utf-8"
+    )
+
+    assert store.load().timeout == 20.0
+
+
+def test_module_panels_build_and_toggle_docs():
+    """Панели модулей показывают кнопку описания и заглушку установки."""
+    home = _home()
+    home.set_capabilities(
+        [],
+        {
+            "total": 2,
+            "enabled": 0,
+            "modules": [
+                {
+                    "name": "health",
+                    "title": "Здоровье",
+                    "description": "Проверки",
+                    "instructions": "Документация health",
+                },
+                {
+                    "name": "camera",
+                    "title": "Камера",
+                    "description": "Видео",
+                    "instructions": "Документация camera",
+                },
+            ],
+        },
+    )
+
+    assert len(home.module_panels.controls) == 2
+
+    panel = home.module_panels.controls[0].content.controls
+    install_button, docs_button = panel[2].controls
+    docs_text = panel[3]
+
+    assert install_button.disabled
+    assert not docs_button.disabled
+    assert not docs_text.visible
+    assert docs_text.value == "Документация health"
+
+    docs_button.on_click(None)
+    assert docs_text.visible
+
+    docs_button.on_click(None)
+    assert not docs_text.visible
+
+
+def test_app_shell_passes_module_instructions_to_panels():
+    """Каркас передаёт инструкции модулей в панели главного экрана."""
+    store = MagicMock()
+    store.load.return_value = ConnectionSettings(
+        api_url="https://example.test", api_token="token"
+    )
+    shell = AppShell(page=MagicMock(), settings_store=store, api_client=MagicMock())
+    module = ModuleInfo(
+        name="health",
+        title="Здоровье",
+        description="Проверки",
+        prefix="/api/mib/health",
+        version="1.0.0",
+        enabled=True,
+        present=True,
+        endpoints_count=2,
+        panels_count=1,
+        instructions="Инструкция по health",
+    )
+    shell.api_client.get_modules_info = AsyncMock(
+        return_value=ModuleStatus(
+            total=1,
+            present=1,
+            enabled=1,
+            modules=[module],
+            capabilities=[],
+        )
+    )
+
+    asyncio.run(shell._refresh_capabilities())
+
+    assert len(shell.home_view.module_panels.controls) == 1
+    panel = shell.home_view.module_panels.controls[0].content.controls
+    assert panel[3].value == "Инструкция по health"

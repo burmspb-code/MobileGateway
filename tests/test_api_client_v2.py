@@ -73,7 +73,8 @@ def test_get_modules_info_success():
                         "enabled": True,
                         "present": True,
                         "endpoints_count": 3,
-                        "panels_count": 1
+                        "panels_count": 1,
+                        "instructions": "Проверки состояния сервера и отчёт безопасности"
                     },
                     {
                         "name": "camera",
@@ -84,7 +85,8 @@ def test_get_modules_info_success():
                         "enabled": False,
                         "present": True,
                         "endpoints_count": 5,
-                        "panels_count": 2
+                        "panels_count": 2,
+                        "instructions": "Статус камеры, события и управление"
                     }
                 ],
                 "capabilities": [
@@ -126,6 +128,7 @@ def test_get_modules_info_success():
     assert health_module.enabled is True
     assert health_module.endpoints_count == 3
     assert health_module.panels_count == 1
+    assert "отчёт безопасности" in health_module.instructions
     
     camera_module = next(m for m in result.modules if m.name == "camera")
     assert camera_module.title == "Камера"

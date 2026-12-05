@@ -43,11 +43,11 @@ class SettingsStore:
         if not save_session:
             return ConnectionSettings(save_session=False).normalized()
 
-        timeout_raw = data.get(self.KEYS["timeout"], 10.0)
+        timeout_raw = data.get(self.KEYS["timeout"], 20.0)
         try:
             timeout = float(timeout_raw)
         except (TypeError, ValueError):
-            timeout = 10.0
+            timeout = 20.0
 
         if self.KEYS["password"] in data:
             self._drop_keys([self.KEYS["password"]])

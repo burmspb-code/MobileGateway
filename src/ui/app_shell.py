@@ -312,12 +312,26 @@ class AppShell(ft.Column):
             # Получаем информацию о модулях
             modules_info = await self.api_client.get_modules_info(self.connection_settings)
             
-            # Обновляем UI
+            # Обновляем UI: возможности и предварительные панели модулей
             self.home_view.set_capabilities(
                 modules_info.capabilities,
                 {
                     "total": modules_info.total,
+                    "present": modules_info.present,
                     "enabled": modules_info.enabled,
+                    "modules": [
+                        {
+                            "name": module.name,
+                            "title": module.title,
+                            "description": module.description,
+                            "prefix": module.prefix,
+                            "version": module.version,
+                            "enabled": module.enabled,
+                            "present": module.present,
+                            "instructions": module.instructions,
+                        }
+                        for module in modules_info.modules
+                    ],
                 }
             )
         except Exception as e:

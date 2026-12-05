@@ -25,22 +25,26 @@ created: 2026-12-04
 - Тесты кнопок переписаны под реальное поведение; `ruff check .` и `pytest` проходят
 - Удалён неактуальный эксперимент AIHubMix (`mozg`)
 - Исправлена нормализация базового адреса: хвост `/api` больше не удваивается в путях запросов; медиа-токен не дублирует префикс; пути ядра используют константы `config.py`
+- Таймаут подключения по умолчанию увеличен до 20 секунд
+- После сканирования главный экран показывает предварительные панели найденных модулей; кнопка «Описание» раскрывает документацию модуля, «Установить» пока заглушка
 
 ## Блокировка
 Нет.
 
 ## Следующий шаг
-Проверить обе кнопки на устройстве и закрыть тему.
+Подключить кнопку «Установить» в панели модуля к API установки, затем проверить обе кнопки на устройстве.
 
 ## Файлы
 - `src/core/api_client.py`
 - `src/core/config.py`
+- `src/core/settings_store.py`
 - `src/ui/app_shell.py`
 - `src/ui/views/home_view.py`
 - `src/ui/views/settings_view.py`
 - `tests/test_api_client.py`
 - `tests/test_api_client_v2.py`
 - `tests/test_module_button_control.py`
+- `tests/test_module_panels.py`
 - `pyproject.toml`
 - `docs/decisions.md`
 - `docs/topics/server_architecture_refactoring.md`

@@ -103,6 +103,7 @@ class ModuleInfo:
     present: bool
     endpoints_count: int
     panels_count: int
+    instructions: str = ""
 
 
 @dataclass
@@ -389,6 +390,7 @@ class ApiClient:
                 present=module_data.get("present", False),
                 endpoints_count=module_data.get("endpoints_count", 0),
                 panels_count=module_data.get("panels_count", 0),
+                instructions=module_data.get("instructions", ""),
             ))
 
         capabilities = []

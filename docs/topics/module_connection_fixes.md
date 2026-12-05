@@ -15,6 +15,7 @@ created: 2026-12-05
 ## Сделано
 - Создана карточка темы и добавлена в реестр.
 - Получен симптом: при нажатии «Описание» текст появлялся отдельной строкой внизу, пользователь не мог его прочитать.
+- Проверено: сервер отдавал в `instructions` путь `src/modules/camera/README.md`; исправление сделано в API-server (коммит `c76c72b`), теперь отдаётся текст README. Требуется деплой серверной версии.
 - Переработан `_build_module_panel`: описание помещено в контейнер с заголовком, фоном и переносами, включён `selectable`.
 - Обновлён `_toggle_module_docs`: раскрытие/сворачивание с подписью «Скрыть описание» и иконкой `EXPAND_LESS`/`EXPAND_MORE`.
 - Обновлены тесты панелей; `ruff check .` и `pytest` (58 тестов) проходят.
@@ -40,6 +41,7 @@ created: 2026-12-05
 - [Рефакторинг по архитектуре сервера](server_architecture_refactoring.md) — 2026-12-05 изменён `home_view.py`: описание модуля раскрывается текстовым блоком; общие файлы также `api_client.py`, `config.py`, `app_shell.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
 - [Подключение к mib_server](mib_server.md) — 2026-12-05 создана тема по фиксам подключения модулей; общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
 - [Камера](camera.md) — 2026-12-05 создана тема по фиксам подключения модулей; общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
+- [API-server / Рефакторинг под модульную архитектуру](../../../../API-server/docs/topics/modular-refactoring.md) — 2026-12-05 в `instructions` вместо пути отдаётся текст README; после деплоя проверить отображение в `home_view.py`.
 
 ## Связи
 - _заполняется, когда другая тема затронула файлы этой темы_

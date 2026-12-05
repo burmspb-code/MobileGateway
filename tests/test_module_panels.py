@@ -4,6 +4,8 @@ import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock
 
+import flet as ft
+
 from src.core.api_client import ModuleInfo, ModuleStatus
 from src.core.config import ConnectionSettings
 from src.core.settings_store import SettingsStore
@@ -64,10 +66,12 @@ def test_module_panels_build_and_toggle_docs():
     )
 
     assert len(home.module_panels.controls) == 2
+    assert home.module_panels.controls[0].bgcolor == ft.Colors.TEAL_200
 
     panel = home.module_panels.controls[0].content.controls
     install_button, docs_button = panel[2].controls
     docs_section = panel[3]
+    assert docs_section.bgcolor == ft.Colors.TEAL_50
     docs_text = docs_section.content.controls[1]
 
     assert install_button.disabled

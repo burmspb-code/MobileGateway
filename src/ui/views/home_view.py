@@ -3,6 +3,12 @@
 
 import flet as ft
 
+# Бирюзовые тона панелей найденных модулей и контрастный тёмный текст на них.
+MODULE_PANEL_BG = ft.Colors.TEAL_200
+MODULE_DOCS_BG = ft.Colors.TEAL_50
+MODULE_PANEL_TEXT = ft.Colors.BLACK_87
+MODULE_PANEL_TEXT_MUTED = ft.Colors.BLACK_54
+
 
 class HomeView(ft.Column):
     """Главный экран: статус подключения и динамические модули."""
@@ -222,13 +228,13 @@ class HomeView(ft.Column):
             or module.get("description")
             or "Описание отсутствует.",
             size=12,
-            color=ft.Colors.ON_SURFACE_VARIANT,
+            color=MODULE_PANEL_TEXT_MUTED,
             no_wrap=False,
             selectable=True,
         )
         docs_section = ft.Container(
             padding=12,
-            bgcolor=ft.Colors.SURFACE_CONTAINER,
+            bgcolor=MODULE_DOCS_BG,
             border_radius=8,
             visible=False,
             content=ft.Column(
@@ -238,7 +244,7 @@ class HomeView(ft.Column):
                         "Описание",
                         size=12,
                         weight=ft.FontWeight.W_600,
-                        color=ft.Colors.ON_SURFACE_VARIANT,
+                        color=MODULE_PANEL_TEXT,
                     ),
                     docs_text,
                 ],
@@ -247,13 +253,14 @@ class HomeView(ft.Column):
         docs_button = ft.OutlinedButton(
             "Описание",
             icon=ft.Icons.EXPAND_MORE,
+            style=ft.ButtonStyle(color=MODULE_PANEL_TEXT),
             on_click=lambda e, section=docs_section, button=None: self._toggle_module_docs(
                 section, button or docs_button
             ),
         )
         return ft.Container(
             padding=12,
-            bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
+            bgcolor=MODULE_PANEL_BG,
             border_radius=8,
             content=ft.Column(
                 spacing=8,
@@ -262,15 +269,20 @@ class HomeView(ft.Column):
                         module.get("title") or module.get("name", "Без названия"),
                         size=14,
                         weight=ft.FontWeight.W_600,
+                        color=MODULE_PANEL_TEXT,
                     ),
                     ft.Text(
                         module.get("description", ""),
                         size=12,
-                        color=ft.Colors.ON_SURFACE_VARIANT,
+                        color=MODULE_PANEL_TEXT_MUTED,
                     ),
                     ft.Row(
                         controls=[
-                            ft.OutlinedButton("Установить", disabled=True),
+                            ft.OutlinedButton(
+                                "Установить",
+                                disabled=True,
+                                style=ft.ButtonStyle(color=MODULE_PANEL_TEXT_MUTED),
+                            ),
                             docs_button,
                         ],
                     ),

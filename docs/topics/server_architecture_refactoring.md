@@ -10,6 +10,7 @@ created: 2026-12-04
 ## Решено
 - Кнопки обновления модулей на обоих экранах блокируются при отсутствии адреса или токена; состояние синхронизируется через `AppShell._has_connection()`.
 - Ruff настроен под проект через `pyproject.toml` (набор `E4, E7, E9, F, I, UP`).
+- Команды `/o/*` хранятся в git; источник истины — `_agent-kit`.
 
 ## Сделано
 - Расширён API-клиент: добавлены методы для работы с API-server 2.0 (`get_core_status`, `get_modules_info`, `get_routes`, `enable_module`, `disable_module`, `get_media_token`)

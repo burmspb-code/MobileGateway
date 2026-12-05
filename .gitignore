@@ -8,3 +8,9 @@ __pycache__/
 .env
 .venv/
 venv/
+
+# Команды оркестрации /o/* хранятся в git (решение 2026-12-05)
+!.opencode/
+!.opencode/commands/
+!.opencode/commands/o/
+!.opencode/commands/o/*.md

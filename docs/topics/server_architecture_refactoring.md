@@ -62,4 +62,5 @@ created: 2026-12-04
 - [Подключение к mib_server](mib_server.md) — 2026-12-05 изменён `docs/decisions.md`: решение о слабой модели Nemotron 3.5 Lightning; проверить при возобновлении.
 
 ## Связи
+- [Фиксы подключения модулей](module_connection_fixes.md) — 2026-12-05 создана тема; общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

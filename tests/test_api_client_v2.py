@@ -20,6 +20,7 @@ def _settings(token: str = "") -> ConnectionSettings:
 def test_get_core_status_success():
     """Успешное получение статуса сервиса."""
     def handler(request: httpx.Request) -> httpx.Response:
+        """Возвращает успешный ответ со статусом."""
         return httpx.Response(
             200,
             json={
@@ -40,6 +41,7 @@ def test_get_core_status_success():
 def test_get_core_status_unauthorized():
     """401 ошибка при неверном токене."""
     def handler(request: httpx.Request) -> httpx.Response:
+        """Возвращает ответ об ошибке авторизации."""
         return httpx.Response(401, json={"detail": "Unauthorized"})
 
     client = ApiClient(transport=httpx.MockTransport(handler))
@@ -54,6 +56,7 @@ def test_get_core_status_unauthorized():
 def test_get_modules_info_success():
     """Успешное получение информации о модулях."""
     def handler(request: httpx.Request) -> httpx.Response:
+        """Возвращает каталог модулей и возможности."""
         return httpx.Response(
             200,
             json={
@@ -142,6 +145,7 @@ def test_get_modules_info_success():
 def test_enable_module_success():
     """Успешное включение модуля."""
     def handler(request: httpx.Request) -> httpx.Response:
+        """Подтверждает включение модуля."""
         return httpx.Response(200, json={"applies_after_restart": True})
 
     client = ApiClient(transport=httpx.MockTransport(handler))
@@ -153,6 +157,7 @@ def test_enable_module_success():
 def test_disable_module_success():
     """Успешное отключение модуля."""
     def handler(request: httpx.Request) -> httpx.Response:
+        """Подтверждает отключение модуля."""
         return httpx.Response(200, json={"applies_after_restart": True})
 
     client = ApiClient(transport=httpx.MockTransport(handler))
@@ -164,6 +169,7 @@ def test_disable_module_success():
 def test_get_media_token_success():
     """Успешное получение медиа-токена."""
     def handler(request: httpx.Request) -> httpx.Response:
+        """Возвращает медиа-токен."""
         return httpx.Response(
             200,
             json={
@@ -183,9 +189,31 @@ def test_get_media_token_success():
     assert result["expires_in"] == 300
 
 
+def test_get_media_token_keeps_single_prefix():
+    """Базовый префикс пути не дублируется при запросе медиа-токена."""
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Фиксирует адрес запроса."""
+        captured["url"] = str(request.url)
+        return httpx.Response(200, json={"token": "media-token-123"})
+
+    client = ApiClient(transport=httpx.MockTransport(handler))
+    settings = ConnectionSettings(api_url="https://example.test/prefix", api_token="api-token")
+    asyncio.run(client.get_media_token(
+        settings,
+        "https://example.test/prefix/api/mib/camera/events/1/snapshot.jpg",
+    ))
+
+    assert captured["url"] == (
+        "https://example.test/prefix/api/mib/camera/events/1/snapshot.jpg"
+    )
+
+
 def test_error_handling_network():
     """Обработка сетевых ошибок."""
     def handler(request: httpx.Request) -> httpx.Response:
+        """Имитирует сетевой сбой."""
         raise httpx.ConnectError("Connection failed")
 
     client = ApiClient(transport=httpx.MockTransport(handler))

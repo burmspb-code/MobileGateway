@@ -162,3 +162,22 @@ def test_path_prefix_before_api_is_preserved():
     ).normalized()
 
     assert settings.api_url == "https://example.test/prefix"
+
+
+def test_api_suffix_is_normalized_to_base():
+    """Базовый адрес с хвостом /api урезается до корня сервера."""
+    settings = ConnectionSettings(
+        api_url="https://entry.mibdev.crazedns.ru/api"
+    ).normalized()
+
+    assert settings.api_url == "https://entry.mibdev.crazedns.ru"
+    assert settings.health_check_url == (
+        f"https://entry.mibdev.crazedns.ru{DEFAULT_HEALTH_ENDPOINT}"
+    )
+
+
+def test_api_word_inside_path_is_preserved():
+    """Слово api внутри имени каталога не принимается за путь API."""
+    settings = ConnectionSettings(api_url="https://example.test/apiary").normalized()
+
+    assert settings.api_url == "https://example.test/apiary"

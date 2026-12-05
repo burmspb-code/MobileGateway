@@ -24,6 +24,7 @@ created: 2026-12-04
 - Адаптер `_format_health_check_result` понимает `HealthCheck`; результаты действий показываются в UI вместо `print`
 - Тесты кнопок переписаны под реальное поведение; `ruff check .` и `pytest` проходят
 - Удалён неактуальный эксперимент AIHubMix (`mozg`)
+- Исправлена нормализация базового адреса: хвост `/api` больше не удваивается в путях запросов; медиа-токен не дублирует префикс; пути ядра используют константы `config.py`
 
 ## Блокировка
 Нет.
@@ -37,6 +38,7 @@ created: 2026-12-04
 - `src/ui/app_shell.py`
 - `src/ui/views/home_view.py`
 - `src/ui/views/settings_view.py`
+- `tests/test_api_client.py`
 - `tests/test_api_client_v2.py`
 - `tests/test_module_button_control.py`
 - `pyproject.toml`

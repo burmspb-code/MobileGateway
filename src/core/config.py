@@ -1,4 +1,5 @@
 import os
+import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
@@ -35,13 +36,13 @@ class ConnectionSettings:
     save_session: bool = True
 
     def normalized(self) -> ConnectionSettings:
-        """Приводит настройки к базовому адресу без случайно вставленного пути API."""
+        """Приводит настройки к базовому адресу без пути API."""
         api_url = self.api_url.strip().rstrip("/")
         parts = urlsplit(api_url)
         if parts.scheme and parts.netloc and parts.path:
-            marker = parts.path.find("/api/mib")
-            if marker >= 0:
-                prefix = parts.path[:marker].rstrip("/")
+            marker = re.search(r"/api(?=/|$)", parts.path)
+            if marker:
+                prefix = parts.path[: marker.start()].rstrip("/")
                 api_url = urlunsplit((parts.scheme, parts.netloc, prefix, "", ""))
 
         return ConnectionSettings(

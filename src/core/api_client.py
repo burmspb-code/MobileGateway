@@ -9,7 +9,12 @@ from urllib.parse import urlsplit
 import httpx
 
 from src.core.config import (
+    CORE_MODULES_ENDPOINT,
+    CORE_ROUTES_ENDPOINT,
+    CORE_STATUS_ENDPOINT,
     LOGIN_ENDPOINT,
+    MODULE_DISABLE_ENDPOINT,
+    MODULE_ENABLE_ENDPOINT,
     ConnectionSettings,
 )
 
@@ -315,7 +320,7 @@ class ApiClient:
         if errors:
             raise ValueError(errors[0])
 
-        url = f"{normalized.api_url}/api/mib/core/status"
+        url = f"{normalized.api_url}{CORE_STATUS_ENDPOINT}"
         headers = {}
         if normalized.api_token:
             headers["Authorization"] = f"Bearer {normalized.api_token}"
@@ -347,7 +352,7 @@ class ApiClient:
         if errors:
             raise ValueError(errors[0])
 
-        url = f"{normalized.api_url}/api/mib/core/modules"
+        url = f"{normalized.api_url}{CORE_MODULES_ENDPOINT}"
         headers = {}
         if normalized.api_token:
             headers["Authorization"] = f"Bearer {normalized.api_token}"
@@ -414,7 +419,7 @@ class ApiClient:
         if errors:
             raise ValueError(errors[0])
 
-        url = f"{normalized.api_url}/api/mib/core/routes"
+        url = f"{normalized.api_url}{CORE_ROUTES_ENDPOINT}"
         headers = {}
         if normalized.api_token:
             headers["Authorization"] = f"Bearer {normalized.api_token}"
@@ -446,7 +451,7 @@ class ApiClient:
         if errors:
             raise ValueError(errors[0])
 
-        url = f"{normalized.api_url}/api/mib/core/modules/{module_name}/enable"
+        url = f"{normalized.api_url}{MODULE_ENABLE_ENDPOINT.format(name=module_name)}"
         headers = {}
         if normalized.api_token:
             headers["Authorization"] = f"Bearer {normalized.api_token}"
@@ -478,7 +483,7 @@ class ApiClient:
         if errors:
             raise ValueError(errors[0])
 
-        url = f"{normalized.api_url}/api/mib/core/modules/{module_name}/disable"
+        url = f"{normalized.api_url}{MODULE_DISABLE_ENDPOINT.format(name=module_name)}"
         headers = {}
         if normalized.api_token:
             headers["Authorization"] = f"Bearer {normalized.api_token}"
@@ -510,9 +515,13 @@ class ApiClient:
         if errors:
             raise ValueError(errors[0])
 
-        # Извлекаем путь из URL для запроса токена
+        # Извлекаем путь из URL для запроса токена, убирая дубли базового пути
         parsed = urlsplit(url)
-        token_url = f"{normalized.api_url}{parsed.path}"
+        path = parsed.path
+        base_path = urlsplit(normalized.api_url).path.rstrip("/")
+        if base_path and path.startswith(f"{base_path}/"):
+            path = path[len(base_path):]
+        token_url = f"{normalized.api_url}{path}"
         
         headers = {}
         if normalized.api_token:

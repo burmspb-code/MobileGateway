@@ -1,6 +1,6 @@
 ---
 description: Обновить все агентские файлы проекта из _agent-kit до актуальной версии
-model: neuralgate/nvidia/nemotron-3.5-lightning:free
+model: zai/glm-4.7-flash
 ---
 
 Обнови агентские файлы текущего проекта до версии из `C:\My_projects\_agent-kit`.

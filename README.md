@@ -30,15 +30,15 @@
 | `/o/help` | Показать список всех команд `/o/*` с описаниями |
 | `/o/update` | Обновить все агентские файлы проекта из `_agent-kit` |
 | `/o/model-strong` | Переключить основную модель: H4 flash Free ↔ DeepSeek V4.1 Flash Free |
-| `/o/model-weak` | Переключить слабую модель: Nemotron 3.5 Lightning ↔ GLM-4.7-Flash |
+| `/o/model-weak` | Переключить слабую модель: GLM-4.7-Flash ↔ Nemotron 3.5 Lightning |
 
 Коммиты делаются с сообщением вида `[тема] кратко`, код и документация — вместе.
 
 ## Модели
 
 - Основная (сложные задачи, код, ревью, архитектура): `opencode/hy4-flash-free` — H4 flash Free OpenCode.
-- Слабая (команды, рутина, компактизация): `neuralgate/nvidia/nemotron-3.5-lightning:free` — Nemotron 3.5 Lightning через провайдера `neuralgate`; ключ задаётся переменной `NEURALGATE_API_KEY` на сервере OpenCode, в конфиге хранится только ссылка на неё.
-- Резерв слабой: `zai/glm-4.7-flash` — GLM-4.7-Flash; включается командой `/o/model-weak`.
+- Слабая (команды, рутина, компактизация): `zai/glm-4.7-flash` — GLM-4.7-Flash, подключена через `agents` в `opencode.json` и frontmatter команд.
+- Резерв слабой: `neuralgate/nvidia/nemotron-3.5-lightning:free` — Nemotron 3.5 Lightning через провайдера `neuralgate`; ключ задаётся переменной `NEURALGATE_API_KEY` на сервере OpenCode, в конфиге хранится только ссылка на неё. Включается командой `/o/model-weak`.
 
 ## Проверки
 

@@ -82,7 +82,7 @@ def test_module_panels_build_and_toggle_docs():
     docs_text = docs_section.content.controls[1]
 
     assert not action_button.disabled
-    assert action_button.content == "Проверить здоровье"
+    assert action_button.content == "Работа со здоровьем"
     assert action_button.bgcolor is None
     camera_panel = home.module_panels.controls[1].content.controls
     assert camera_panel[2].controls[0].content == "Работа с камерой"
@@ -105,9 +105,9 @@ def test_module_panels_build_and_toggle_docs():
     assert docs_button.content == "Описание"
 
     asyncio.run(action_button.on_click(None))
-    check_health.assert_awaited_once()
     asyncio.run(camera_panel[2].controls[0].on_click(None))
-    open_module.assert_called_once_with("camera")
+    assert open_module.call_args_list == [(("health",), {}), (("camera",), {})]
+    check_health.assert_not_awaited()
 
 
 def test_click_handlers_are_awaitable():

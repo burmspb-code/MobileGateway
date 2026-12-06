@@ -81,6 +81,21 @@ def test_open_camera_module_view_and_back():
     assert not shell.back_button.visible
 
 
+def test_open_health_module_view_and_back():
+    """Окно здоровья открывается по имени модуля и возвращает домой."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+
+    shell.open_module("health")
+
+    assert shell.current_view == "module:health"
+    assert shell.content_host.content is shell.health_view
+    assert shell.title.value == "Здоровье сервера"
+    assert shell.back_button.visible
+
+    shell._go_back(None)
+    assert shell.current_view == "home"
+
+
 def test_status_green_when_token_exists():
     """С токеном индикатор зелёный и говорит «Подключено»."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))

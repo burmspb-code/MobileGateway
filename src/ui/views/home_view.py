@@ -246,10 +246,10 @@ class HomeView(ft.Column):
         """Возвращает подпись, иконку, обработчик и аргументы действия панели."""
         if name == "health":
             return (
-                "Проверить здоровье",
+                "Работа со здоровьем",
                 ft.Icons.MONITOR_HEART,
-                self._on_health_check,
-                (),
+                self._open_module,
+                ("health",),
             )
         if name == "camera":
             return "Работа с камерой", ft.Icons.CAMERA_ALT, self._open_module, (name,)

@@ -11,6 +11,7 @@ from src.core.api_client import (
 from src.core.config import ConnectionSettings
 from src.core.settings_store import SettingsStore
 from src.ui.views.camera_view import CameraView
+from src.ui.views.health_view import HealthView
 from src.ui.views.home_view import HomeView
 from src.ui.views.settings_view import SettingsView
 
@@ -56,6 +57,12 @@ class AppShell(ft.Column):
             on_live=self._camera_live_data,
             on_snapshot=self._camera_snapshot_url,
             on_clip=self._camera_clip_url,
+        )
+        self.health_view = HealthView(
+            on_service=self._health_service_data,
+            on_checks=self._health_checks_data,
+            on_check=self._health_check_data,
+            on_security=self._health_security_data,
         )
         self.settings_view = SettingsView(
             initial=self.connection_settings,
@@ -124,9 +131,9 @@ class AppShell(ft.Column):
 
     def open_module(self, name: str):
         """Открывает рабочее окно модуля по его имени."""
-        if name != "camera":
+        if name not in ("camera", "health"):
             return
-        self.current_view = "module:camera"
+        self.current_view = f"module:{name}"
         self._render()
 
     def _go_back(self, e):
@@ -314,6 +321,11 @@ class AppShell(ft.Column):
             self.settings_button.visible = True
             self.title.value = "Камера"
             self.content_host.content = self.camera_view
+        elif self.current_view == "module:health":
+            self.back_button.visible = True
+            self.settings_button.visible = True
+            self.title.value = "Здоровье сервера"
+            self.content_host.content = self.health_view
         else:
             self.back_button.visible = False
             self.settings_button.visible = True
@@ -389,6 +401,24 @@ class AppShell(ft.Column):
             self._show_message(f"Отчёт безопасности получен. Статус: {report.get('status', 'unknown')}")
         except Exception as e:
             self._show_message(f"Ошибка при получении отчёта безопасности: {e!s}", error=True)
+
+    async def _health_service_data(self):
+        """Выполняет публичную проверку доступности сервиса."""
+        return await self.api_client.check_health(self.connection_settings)
+
+    async def _health_checks_data(self) -> list:
+        """Возвращает список настроенных проверок сервера."""
+        return await self.api_client.get_health_checks(self.connection_settings)
+
+    async def _health_check_data(self, name: str):
+        """Выполняет одну проверку и возвращает форматированный результат."""
+        result = await self.api_client.run_health_check(self.connection_settings, name)
+        message = _format_health_check_result(name, result)
+        return HealthCheckResult(result.ok, None, message)
+
+    async def _health_security_data(self) -> dict:
+        """Возвращает отчёт о безопасности сервера."""
+        return await self.api_client.get_security_report(self.connection_settings)
 
     async def _camera_status_data(self) -> dict:
         """Возвращает статус камеры с сервера."""

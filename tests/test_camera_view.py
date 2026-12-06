@@ -1,0 +1,163 @@
+"""Тесты рабочего окна камеры."""
+
+import asyncio
+import inspect
+from unittest.mock import AsyncMock
+
+import flet as ft
+
+from src.ui.views.camera_view import CameraView
+
+
+def _view(status: dict, events: list, control_result: dict, live_url: str = "http://x/live.m3u8"):
+    """Создаёт окно камеры с предсказуемыми ответами API."""
+    return CameraView(
+        on_status=AsyncMock(return_value=status),
+        on_events=AsyncMock(return_value=events),
+        on_control=AsyncMock(return_value=control_result),
+        on_live=AsyncMock(return_value=live_url),
+        on_snapshot=AsyncMock(return_value="http://x/snapshot.jpg"),
+        on_clip=AsyncMock(return_value="http://x/clip.mp4"),
+    )
+
+
+def test_camera_view_shows_status_events_and_toggles_arm():
+    """Окно показывает статус, события и переключает профиль одной кнопкой."""
+    view = _view(
+        {
+            "profile": "armed",
+            "camera_online": True,
+            "camera_fps": 12.5,
+            "connection_quality": "good",
+            "detection_enabled": True,
+            "reconnects_last_hour": 1,
+            "review_queue_bytes": 0,
+            "server_time": "2026-12-06T12:00:00+03:00",
+        },
+        [
+            {
+                "id": "event-1",
+                "time": 1796025539.0,
+                "label": "person",
+                "score": 0.75,
+                "has_snapshot": True,
+                "has_clip": True,
+            }
+        ],
+        {"profile": "disarmed", "ok": True},
+    )
+
+    asyncio.run(view._show_status())
+    assert "Профиль: armed" in view.result_text.value
+    assert "онлайн" in view.result_text.value
+    assert view.arm_button.icon == ft.Icons.LOCK
+
+    asyncio.run(view._show_events())
+    assert "Событий загружено: 1" in view.result_text.value
+    assert len(view.events_list.controls) == 1
+
+    asyncio.run(view._toggle_arm())
+    assert "Профиль 'disarmed' установлен: успешно" in view.result_text.value
+    assert view.arm_button.icon == ft.Icons.LOCK_OPEN
+    view.on_control.assert_awaited_once_with("disarmed")
+
+
+def test_camera_view_handles_empty_events_and_errors():
+    """Пустой список и ошибка API выводятся без падения окна."""
+    view = _view({}, [], {})
+    asyncio.run(view._show_events())
+    assert "Событий нет" in view.events_list.controls[0].value
+
+    view.on_status = AsyncMock(side_effect=RuntimeError("нет сети"))
+    asyncio.run(view._show_status())
+    assert "Ошибка получения статуса" in view.result_text.value
+
+    view.on_live = AsyncMock(side_effect=RuntimeError("нет потока"))
+    asyncio.run(view._show_live())
+    assert "Ошибка открытия видео" in view.result_text.value
+
+
+def test_camera_buttons_use_same_filled_style_and_new_labels():
+    """Все кнопки действий имеют такой же фон, как «Статус»."""
+    view = _view({}, [], {})
+    rows = [control for control in view.controls if isinstance(control, ft.Row)]
+    buttons = [button for row in rows for button in row.controls]
+
+    assert [button.content for button in buttons] == [
+        "Статус",
+        "События",
+        "Охрана",
+        "Просмотр видео",
+    ]
+    assert all(isinstance(button, ft.FilledButton) for button in buttons)
+    assert all(button.bgcolor is None for button in buttons)
+    assert all(inspect.iscoroutinefunction(button.on_click) for button in buttons)
+
+    card = view.controls[-1]
+    assert card.bgcolor == ft.Colors.TEAL_200
+    clear_button = card.content.content.controls[0].controls[1]
+    assert clear_button.content == "Очистить"
+    assert clear_button.tooltip == "Очистить вывод"
+    assert clear_button.disabled
+    assert clear_button.bgcolor == ft.Colors.GREY_400
+
+    view._set_result("Есть состояние")
+    assert not clear_button.disabled
+    assert clear_button.bgcolor == ft.Colors.RED_700
+
+
+def test_live_opens_video():
+    """Кнопка видео получает live-токен и показывает плеер."""
+    view = _view({}, [], {}, live_url="http://example.test/live.m3u8?token=x")
+
+    asyncio.run(view._show_live())
+
+    assert view.video_container.visible
+    assert view.video.playlist[0].resource == "http://example.test/live.m3u8?token=x"
+    assert "Токен действует 5 минут" in view.result_text.value
+
+
+def test_event_media_buttons_are_active():
+    """Кнопки снимка и клипа активны и открывают медиа события."""
+    view = _view({}, [], {})
+    event = {
+        "id": "e1",
+        "time": 1796025539.0,
+        "label": "person",
+        "score": 0.8,
+        "has_snapshot": True,
+        "has_clip": True,
+    }
+    row = view._build_event_row(event).content.controls[2]
+    snapshot_button, clip_button = row.controls
+    assert not snapshot_button.disabled
+    assert not clip_button.disabled
+
+    asyncio.run(snapshot_button.on_click(None))
+    assert view.snapshot_container.visible
+    assert view.snapshot_image.src == "http://x/snapshot.jpg"
+    view.on_snapshot.assert_awaited_once_with(event)
+
+    asyncio.run(clip_button.on_click(None))
+    assert view.video_container.visible
+    assert view.video.playlist[0].resource == "http://x/clip.mp4"
+    view.on_clip.assert_awaited_once_with(event)
+
+
+def test_hide_result_clears_state_and_video():
+    """Кнопка «Очистить» убирает состояние, события и видео."""
+    view = _view({}, [{"id": "e1", "time": 1796025539.0, "label": "person"}], {})
+    asyncio.run(view._show_events())
+    asyncio.run(view._show_live())
+    assert len(view.events_list.controls) == 1
+    assert view.video_container.visible
+
+    view._hide_result()
+
+    assert view.result_text.value == "Выберите действие с камерой."
+    assert view.events_list.controls == []
+    assert not view.video_container.visible
+    assert view.video.playlist == []
+    assert not view.snapshot_container.visible
+    assert view.snapshot_image.src == ""
+    assert view.clear_button.disabled

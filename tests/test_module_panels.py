@@ -1,0 +1,180 @@
+"""Тесты предварительных панелей модулей и таймаута по умолчанию."""
+
+import asyncio
+import inspect
+import json
+from unittest.mock import AsyncMock, MagicMock
+
+import flet as ft
+
+from src.core.api_client import Capability, ModuleInfo, ModuleStatus
+from src.core.config import ConnectionSettings
+from src.core.settings_store import SettingsStore
+from src.ui.app_shell import AppShell
+from src.ui.views.home_view import HomeView
+
+
+def _home() -> HomeView:
+    """Создаёт главный экран с безопасными колбэками."""
+    return HomeView(on_open_settings=lambda: None, on_check_health=lambda: None)
+
+
+def test_default_timeout_is_20_seconds():
+    """Новые настройки и пустое хранилище используют таймаут 20 секунд."""
+    assert ConnectionSettings().timeout == 20.0
+
+    page = MagicMock()
+    page.client_storage = None
+    assert SettingsStore(page).load().timeout == 20.0
+
+
+def test_invalid_stored_timeout_falls_back_to_20(tmp_path):
+    """Некорректное сохранённое значение заменяется на 20 секунд."""
+    page = MagicMock()
+    page.client_storage = None
+    store = SettingsStore(page)
+    store._fallback_path = tmp_path / "settings.json"
+    store._fallback_path.write_text(
+        json.dumps({"mg.timeout": "не число"}), encoding="utf-8"
+    )
+
+    assert store.load().timeout == 20.0
+
+
+def test_module_panels_build_and_toggle_docs():
+    """Панели модулей показывают рабочее действие и кнопку описания."""
+    check_health = AsyncMock()
+    open_module = MagicMock()
+    home = HomeView(
+        on_open_settings=lambda: None,
+        on_check_health=check_health,
+        on_open_module=open_module,
+    )
+    home.set_capabilities(
+        [],
+        {
+            "total": 2,
+            "enabled": 0,
+            "modules": [
+                {
+                    "name": "health",
+                    "title": "Здоровье",
+                    "description": "Проверки",
+                    "instructions": "Документация health",
+                },
+                {
+                    "name": "camera",
+                    "title": "Камера",
+                    "description": "Видео",
+                    "instructions": "Документация camera",
+                },
+            ],
+        },
+    )
+
+    assert len(home.module_panels.controls) == 2
+    assert home.module_panels.controls[0].bgcolor == ft.Colors.TEAL_200
+
+    panel = home.module_panels.controls[0].content.controls
+    action_button, docs_button = panel[2].controls
+    docs_section = panel[3]
+    assert docs_section.bgcolor == ft.Colors.TEAL_50
+    docs_text = docs_section.content.controls[1]
+
+    assert not action_button.disabled
+    assert action_button.content == "Работа со здоровьем"
+    assert action_button.bgcolor is None
+    camera_panel = home.module_panels.controls[1].content.controls
+    assert camera_panel[2].controls[0].content == "Работа с камерой"
+    assert not docs_button.disabled
+    assert isinstance(docs_button, ft.FilledButton)
+    assert docs_button.bgcolor is None  # фон «Открыть настройки» из темы
+    assert docs_button.style.padding.left >= 20
+    assert docs_button.style.padding.top >= 16
+    assert not docs_section.visible
+    assert docs_text.value == "Документация health"
+    assert docs_text.selectable
+    assert docs_button.content == "Описание"
+
+    docs_button.on_click(None)
+    assert docs_section.visible
+    assert docs_button.content == "Скрыть описание"
+
+    docs_button.on_click(None)
+    assert not docs_section.visible
+    assert docs_button.content == "Описание"
+
+    asyncio.run(action_button.on_click(None))
+    asyncio.run(camera_panel[2].controls[0].on_click(None))
+    assert open_module.call_args_list == [(("health",), {}), (("camera",), {})]
+    check_health.assert_not_awaited()
+
+
+def test_click_handlers_are_awaitable():
+    """Flet должен видеть асинхронные обработчики, а не лямбды с корутиной."""
+    home = _home()
+    capability = Capability(
+        key="health_status",
+        path="",
+        method="GET",
+        title="Проверить здоровье",
+        description="",
+        panel_group=None,
+        sort_order=0,
+        is_panel=False,
+    )
+    home.set_capabilities(
+        [capability], {"modules": [{"name": "health", "title": "Здоровье"}]}
+    )
+    action = home.module_panels.controls[0].content.controls[2].controls[0]
+    card_button = home.modules_container.controls[0].content.content.controls[-1]
+
+    assert inspect.iscoroutinefunction(action.on_click)
+    assert inspect.iscoroutinefunction(card_button.on_click)
+
+
+def test_unknown_module_action_stays_disabled():
+    """Неизвестный модуль оставляет кнопку «Установить» неактивной и серой."""
+    home = _home()
+    home.set_capabilities([], {"modules": [{"name": "other", "title": "Другой"}]})
+
+    action_button = home.module_panels.controls[0].content.controls[2].controls[0]
+    assert action_button.disabled
+    assert action_button.content == "Установить"
+    assert action_button.bgcolor == ft.Colors.GREY_400
+
+
+def test_app_shell_passes_module_instructions_to_panels():
+    """Каркас передаёт инструкции модулей в панели главного экрана."""
+    store = MagicMock()
+    store.load.return_value = ConnectionSettings(
+        api_url="https://example.test", api_token="token"
+    )
+    shell = AppShell(page=MagicMock(), settings_store=store, api_client=MagicMock())
+    module = ModuleInfo(
+        name="health",
+        title="Здоровье",
+        description="Проверки",
+        prefix="/api/mib/health",
+        version="1.0.0",
+        enabled=True,
+        present=True,
+        endpoints_count=2,
+        panels_count=1,
+        instructions="Инструкция по health",
+    )
+    shell.api_client.get_modules_info = AsyncMock(
+        return_value=ModuleStatus(
+            total=1,
+            present=1,
+            enabled=1,
+            modules=[module],
+            capabilities=[],
+        )
+    )
+
+    asyncio.run(shell._refresh_capabilities())
+
+    assert len(shell.home_view.module_panels.controls) == 1
+    panel = shell.home_view.module_panels.controls[0].content.controls
+    assert panel[3].content.controls[1].value == "Инструкция по health"

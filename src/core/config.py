@@ -1,7 +1,19 @@
 import os
+import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit, urlunsplit
 
 from dotenv import load_dotenv
+
+# Публичные эндпоинты API-приложения mib_server.
+DEFAULT_HEALTH_ENDPOINT = "/api/mib/health"
+LOGIN_ENDPOINT = "/api/mib/auth/login"
+CORE_STATUS_ENDPOINT = "/api/mib/core/status"
+CORE_MODULES_ENDPOINT = "/api/mib/core/modules"
+CORE_CAPABILITIES_ENDPOINT = "/api/mib/core/capabilities"
+CORE_ROUTES_ENDPOINT = "/api/mib/core/routes"
+MODULE_ENABLE_ENDPOINT = "/api/mib/core/modules/{name}/enable"
+MODULE_DISABLE_ENDPOINT = "/api/mib/core/modules/{name}/disable"
 
 # Загружаем переменные из локального файла .env (если он существует в корне проекта).
 # В упакованном мобильном приложении find_dotenv() может выбросить AssertionError,
@@ -18,33 +30,38 @@ class ConnectionSettings:
 
     api_url: str = ""
     api_token: str = ""
-    health_endpoint: str = "/health"
-    timeout: float = 10.0
+    timeout: float = 20.0
+    username: str = ""
+    password: str = ""
+    save_session: bool = True
 
-    def normalized(self) -> "ConnectionSettings":
-        endpoint = self.health_endpoint.strip() or "/health"
-        if not endpoint.startswith("/"):
-            endpoint = "/" + endpoint
+    def normalized(self) -> ConnectionSettings:
+        """Приводит настройки к базовому адресу без пути API."""
+        api_url = self.api_url.strip().rstrip("/")
+        parts = urlsplit(api_url)
+        if parts.scheme and parts.netloc and parts.path:
+            marker = re.search(r"/api(?=/|$)", parts.path)
+            if marker:
+                prefix = parts.path[: marker.start()].rstrip("/")
+                api_url = urlunsplit((parts.scheme, parts.netloc, prefix, "", ""))
+
         return ConnectionSettings(
-            api_url=self.api_url.strip().rstrip("/"),
+            api_url=api_url,
             api_token=self.api_token.strip(),
-            health_endpoint=endpoint,
             timeout=self.timeout,
+            username=self.username.strip(),
+            password=self.password,
+            save_session=self.save_session,
         )
 
     def validate(self) -> list[str]:
+        """Возвращает список ошибок в настройках подключения."""
         errors: list[str] = []
         url = self.api_url.strip()
         if not url:
             errors.append("Укажите адрес сервера.")
         elif not (url.startswith("http://") or url.startswith("https://")):
             errors.append("Адрес сервера должен начинаться с http:// или https://.")
-
-        endpoint = self.health_endpoint.strip() or "/health"
-        if not endpoint.startswith("/"):
-            endpoint = "/" + endpoint
-        if " " in endpoint:
-            errors.append("Endpoint проверки не должен содержать пробелы.")
 
         if self.timeout <= 0:
             errors.append("Таймаут должен быть больше 0.")
@@ -55,21 +72,24 @@ class ConnectionSettings:
 
     @property
     def health_check_url(self) -> str:
+        """Возвращает полный URL проверки соединения."""
         normalized = self.normalized()
         if not normalized.api_url:
             return ""
-        return f"{normalized.api_url}{normalized.health_endpoint}"
+        return f"{normalized.api_url}{DEFAULT_HEALTH_ENDPOINT}"
 
 
 @dataclass(frozen=True)
 class Settings:
+    """Конфигурация приложения, читаемая из переменных окружения."""
+
     # Основная информация о приложении
     app_title: str = "Mobile Gateway"
     app_version: str = "0.1.0"
 
     # Сетевые настройки (адрес вашего сервера)
     api_url: str = os.getenv("API_URL", "http://192.168.1.100:8000")
-    api_timeout: float = float(os.getenv("API_TIMEOUT", "10.0"))
+    api_timeout: float = float(os.getenv("API_TIMEOUT", "20.0"))
 
     # Настройки мультимедиа и камер
     stream_url: str = os.getenv("STREAM_URL", "")

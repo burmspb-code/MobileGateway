@@ -2,14 +2,23 @@
 
 import flet as ft
 
-from src.core.api_client import ApiClient
+from src.core.api_client import (
+    ApiClient,
+    HealthCheckResult,
+    LoginResult,
+    _format_health_check_result,
+)
 from src.core.config import ConnectionSettings
 from src.core.settings_store import SettingsStore
+from src.ui.views.camera_view import CameraView
+from src.ui.views.health_view import HealthView
 from src.ui.views.home_view import HomeView
 from src.ui.views.settings_view import SettingsView
 
 
 class AppShell(ft.Column):
+    """Каркас приложения: навигация, шапка и переключение экранов."""
+
     def __init__(
         self,
         page: ft.Page,
@@ -17,6 +26,7 @@ class AppShell(ft.Column):
         settings_store: SettingsStore | None = None,
         api_client: ApiClient | None = None,
     ):
+        """Создаёт вью, кнопки шапки и восстанавливает настройки подключения."""
         super().__init__()
         self._page = page
         self.app_title = app_title
@@ -29,11 +39,36 @@ class AppShell(ft.Column):
         self.current_view = "home"
         self.connection_settings = self.settings_store.load() if self.settings_store else ConnectionSettings()
 
-        self.home_view = HomeView(on_open_settings=self.open_settings)
+        self.home_view = HomeView(
+            on_open_settings=self.open_settings,
+            on_check_health=self._on_check_health,
+            on_refresh_capabilities=self._refresh_capabilities,
+            on_health_check_specific=self._on_health_check_specific,
+            on_security_report=self._on_security_report,
+            on_camera_status=self._on_camera_status,
+            on_camera_events=self._on_camera_events,
+            on_camera_control=self._on_camera_control,
+            on_open_module=self.open_module,
+        )
+        self.camera_view = CameraView(
+            on_status=self._camera_status_data,
+            on_events=self._camera_events_data,
+            on_control=self._camera_control_data,
+            on_live=self._camera_live_data,
+            on_snapshot=self._camera_snapshot_url,
+            on_clip=self._camera_clip_url,
+        )
+        self.health_view = HealthView(
+            on_service=self._health_service_data,
+            on_checks=self._health_checks_data,
+            on_check=self._health_check_data,
+            on_security=self._health_security_data,
+        )
         self.settings_view = SettingsView(
             initial=self.connection_settings,
             on_save=self._on_settings_saved,
-            on_check=self._on_check_connection,
+            on_login=self._on_login,
+            on_refresh_modules=self._refresh_modules_info,
         )
 
         self.back_button = ft.IconButton(
@@ -64,28 +99,57 @@ class AppShell(ft.Column):
         )
         self.controls = [self.content_host]
 
-        self._checking_connection = False
+        self._validating_session = False
+        self._refreshing_capabilities = False
+        self._refreshing_modules_info = False
         self._sync_home_summary()
-        if self.connection_settings.api_url:
-            self._page.run_task(self._refresh_connection_status)
+        
+        # При инициализации обновляем состояние кнопки обновления модулей
+        has_connection = self._has_connection()
+        self.settings_view.update_connection_state(has_connection)
+        
+        if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
+            self._page.run_task(self._validate_session)
+            # При первом запуске загружаем capabilities
+            self._page.run_task(self._refresh_capabilities)
+
+    def _has_connection(self) -> bool:
+        """Возвращает True, если есть адрес, токен и настроенный API-клиент."""
+        return bool(
+            self.connection_settings.api_url
+            and self.connection_settings.api_token
+            and self.api_client is not None
+        )
 
     def open_settings(self):
+        """Открывает экран настроек."""
         self.current_view = "settings"
+        self._render()
+        
+        # Обновляем состояние кнопки обновления модулей после перехода на экран
+        self.settings_view.update_connection_state(self._has_connection())
+
+    def open_module(self, name: str):
+        """Открывает рабочее окно модуля по его имени."""
+        if name not in ("camera", "health"):
+            return
+        self.current_view = f"module:{name}"
         self._render()
 
     def _go_back(self, e):
+        """Возвращает на основной экран, проверяя несохранённые настройки."""
         if self.current_view == "settings" and self.settings_view.has_unsaved_changes():
             self._confirm_leave_settings()
             return
         self._navigate_home()
 
     def _navigate_home(self):
+        """Возвращает к основному экрану."""
         self.current_view = self.current_primary
         self._render()
-        if self.current_view == "home" and self.connection_settings.api_url:
-            self._page.run_task(self._refresh_connection_status)
 
     def _confirm_leave_settings(self):
+        """Показывает диалог подтверждения при несохранённых настройках."""
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text("Несохранённые изменения"),
@@ -100,14 +164,17 @@ class AppShell(ft.Column):
         self._page.show_dialog(dialog)
 
     def _discard_settings(self, dialog):
+        """Отбрасывает изменения и возвращает на основной экран."""
         self.settings_view.revert()
         self._page.pop_dialog()
         self._navigate_home()
 
     def _cancel_leave(self, dialog):
+        """Закрывает диалог подтверждения без действий."""
         self._page.pop_dialog()
 
     def _save_and_leave(self, dialog):
+        """Сохраняет настройки и возвращает на основной экран."""
         if self.settings_view.save_settings():
             self._page.pop_dialog()
             self._navigate_home()
@@ -115,93 +182,150 @@ class AppShell(ft.Column):
             self._page.pop_dialog()
 
     def _on_settings_saved(self, settings: ConnectionSettings):
+        """Применяет сохранённые настройки и сбрасывает статус проверки."""
         self.connection_settings = settings
         if self.settings_store:
             self.settings_store.save(settings)
         self._sync_home_summary()
-        if self.connection_settings.api_url:
-            self._page.run_task(self._refresh_connection_status)
+        
+        # Обновляем состояние кнопки обновления модулей
+        has_connection = self._has_connection()
+        self.settings_view.update_connection_state(has_connection)
 
-    async def _on_check_connection(self, settings: ConnectionSettings):
+        # Если есть подключение, обновляем capabilities и информацию о модулях
+        if has_connection:
+            self._page.run_task(self._refresh_capabilities)
+            self._page.run_task(self._refresh_modules_info)
+
+    async def _on_login(self, settings: ConnectionSettings, username: str, password: str):
+        """Запрашивает токен доступа у API-приложения mib_server."""
         if self.api_client is None:
-            from src.core.api_client import HealthCheckResult
-            return HealthCheckResult(False, None, "Клиент API не настроен.")
+            return LoginResult(False, "", 0, "Клиент API не настроен.")
+        return await self.api_client.login(settings, username, password)
 
-        result = await self.api_client.check_health(settings)
+    async def _validate_session(self):
+        """Проверяет токен на сервере при запуске и обновляет статус."""
+        if (
+            self._validating_session
+            or self.api_client is None
+            or not self.connection_settings.api_token
+        ):
+            return
+
+        self._validating_session = True
+        try:
+            result = await self.api_client.check_token(self.connection_settings)
+        finally:
+            self._validating_session = False
+
+        details = f"Адрес: {self.connection_settings.api_url}\n{result.message}"
         if result.ok:
-            self.home_view.set_connection_summary(
+            self.update_connection_status(
                 status="Подключено",
-                details=f"Адрес: {settings.api_url}\n{result.message}",
+                details=details,
                 is_configured=True,
             )
         else:
-            self.home_view.set_connection_summary(
+            self.update_connection_status(
                 status="Ошибка подключения",
-                details=f"Адрес: {settings.api_url}\n{result.message}",
-                is_configured=bool(settings.api_url),
+                details=details,
+                is_configured=True,
+            )
+        # Сообщение уже выведено в карточке подключения — не дублируем его в строке действия.
+        self.home_view.set_action_result("")
+        return result
+
+    def update_connection_status(self, status: str, details: str, is_configured: bool = False):
+        """Обновляет статус подключения во всех компонентах."""
+        has_connection = self._has_connection()
+        self.home_view.set_connection_summary(
+            status, details, is_configured, has_connection=has_connection
+        )
+
+        # Обновляем состояние кнопки обновления модулей в настройках
+        self.settings_view.update_connection_state(has_connection)
+
+        if has_connection:
+            # При успешном подключении обновляем capabilities
+            self._page.run_task(self._refresh_capabilities)
+            # И обновляем информацию о модулях в настройках
+            self._page.run_task(self._refresh_modules_info)
+
+    async def _on_check_health(self):
+        """Проверяет здоровье сервера и обновляет статус подключения."""
+        if self.api_client is None:
+            result = HealthCheckResult(False, None, "Клиент API не настроен.")
+        elif self.connection_settings.api_token:
+            token_result = await self.api_client.check_token(self.connection_settings)
+            result = (
+                HealthCheckResult(False, None, token_result.message)
+                if not token_result.ok
+                else await self.api_client.check_health(self.connection_settings)
+            )
+        else:
+            result = await self.api_client.check_health(self.connection_settings)
+
+        # Подробный результат показывается в строке действия, здесь только адрес и итог.
+        details = (
+            f"Адрес: {self.connection_settings.api_url}\n"
+            f"Проверка здоровья: {'успешно' if result.ok else 'с ошибкой'}."
+        )
+        if result.ok:
+            self.update_connection_status(
+                status="Подключено",
+                details=details,
+                is_configured=True,
+            )
+        else:
+            self.update_connection_status(
+                status="Ошибка подключения",
+                details=details,
+                is_configured=True,
             )
         return result
 
     def _sync_home_summary(self):
+        """Показывает статус: зелёный при токене, красный без него, серый без адреса."""
         settings = self.connection_settings
-        if settings.api_url:
-            self.home_view.set_connection_summary(
-                status="Не подключено",
-
-                details=f"Адрес: {settings.api_url}\nПроверяем подключение...",
-
+        if not settings.api_url:
+            self.update_connection_status(
+                status="Не настроено",
+                details="Адрес сервера не задан. Откройте настройки для подключения.",
+                is_configured=False,
+            )
+        elif settings.api_token:
+            self.update_connection_status(
+                status="Подключено",
+                details=f"Адрес: {settings.api_url}\nТокен получен, можно работать.",
                 is_configured=True,
             )
         else:
-            self.home_view.set_connection_summary(
-                status="Не настроено",
-
-                details="Адрес сервера не задан. Откройте настройки для подключения.",
-
-                is_configured=False,
-            )
-
-    async def _refresh_connection_status(self):
-        if self._checking_connection or not self.connection_settings.api_url:
-            return
-        if self.api_client is None:
-            return
-
-        self._checking_connection = True
-        try:
-            self.home_view.set_connection_summary(
-                status="Не подключено",
-
-                details=f"Адрес: {self.connection_settings.api_url}\nПроверяем подключение...",
-
+            self.update_connection_status(
+                status="Не авторизован",
+                details=(
+                    f"Адрес: {settings.api_url}\n"
+                    "Токен не получен — откройте настройки и выполните вход."
+                ),
                 is_configured=True,
             )
-            result = await self.api_client.check_health(self.connection_settings)
-            if result.ok:
-                self.home_view.set_connection_summary(
-                    status="Подключено",
-
-                    details=f"Адрес: {self.connection_settings.api_url}\n{result.message}",
-
-                    is_configured=True,
-                )
-            else:
-                self.home_view.set_connection_summary(
-                    status="Ошибка подключения",
-
-                    details=f"Адрес: {self.connection_settings.api_url}\n{result.message}",
-
-                    is_configured=True,
-                )
-        finally:
-            self._checking_connection = False
 
     def _render(self):
+        """Перерисовывает шапку и содержимое под текущий экран."""
         if self.current_view == "settings":
             self.back_button.visible = True
             self.settings_button.visible = False
             self.title.value = "Настройки"
             self.content_host.content = self.settings_view
+        elif self.current_view == "module:camera":
+            self.back_button.visible = True
+            self.settings_button.visible = True
+            self.title.value = "Камера"
+            self.content_host.content = self.camera_view
+        elif self.current_view == "module:health":
+            self.back_button.visible = True
+            self.settings_button.visible = True
+            self.title.value = "Здоровье сервера"
+            self.content_host.content = self.health_view
         else:
             self.back_button.visible = False
             self.settings_button.visible = True
@@ -209,3 +333,242 @@ class AppShell(ft.Column):
             self.content_host.content = self.home_view
 
         self._page.update()
+
+    async def _refresh_capabilities(self):
+        """Обновляет список модулей и возможностей с сервера."""
+        if (
+            self._refreshing_capabilities
+            or self.api_client is None
+            or not self.connection_settings.api_token
+        ):
+            return
+
+        self._refreshing_capabilities = True
+        try:
+            # Показываем загрузку
+            self.home_view.set_capabilities([])
+            
+            # Получаем информацию о модулях
+            modules_info = await self.api_client.get_modules_info(self.connection_settings)
+            
+            # Обновляем UI: возможности и предварительные панели модулей
+            self.home_view.set_capabilities(
+                modules_info.capabilities,
+                {
+                    "total": modules_info.total,
+                    "present": modules_info.present,
+                    "enabled": modules_info.enabled,
+                    "modules": [
+                        {
+                            "name": module.name,
+                            "title": module.title,
+                            "description": module.description,
+                            "prefix": module.prefix,
+                            "version": module.version,
+                            "enabled": module.enabled,
+                            "present": module.present,
+                            "instructions": module.instructions,
+                        }
+                        for module in modules_info.modules
+                    ],
+                }
+            )
+        except Exception as e:
+            # В случае ошибки показываем пустой список с сообщением об ошибке
+            self.home_view.set_capabilities(
+                [],
+                {"error": str(e)}
+            )
+        finally:
+            self._refreshing_capabilities = False
+
+    async def _on_health_check_specific(self, check_name: str) -> HealthCheckResult:
+        """Выполняет конкретную проверку здоровья и возвращает результат для UI."""
+        try:
+            result = await self.api_client.run_health_check(self.connection_settings, check_name)
+            message = _format_health_check_result(check_name, result)
+            return HealthCheckResult(result.ok, None, message)
+        except Exception as error:
+            return HealthCheckResult(
+                False, None, f"Ошибка при проверке '{check_name}': {error}"
+            )
+
+    async def _on_security_report(self):
+        """Получает и показывает отчёт безопасности."""
+        try:
+            report = await self.api_client.get_security_report(self.connection_settings)
+            # В реальном приложении здесь будет красивый вывод отчёта
+            self._show_message(f"Отчёт безопасности получен. Статус: {report.get('status', 'unknown')}")
+        except Exception as e:
+            self._show_message(f"Ошибка при получении отчёта безопасности: {e!s}", error=True)
+
+    async def _health_service_data(self):
+        """Выполняет публичную проверку доступности сервиса."""
+        return await self.api_client.check_health(self.connection_settings)
+
+    async def _health_checks_data(self) -> list:
+        """Возвращает список настроенных проверок сервера."""
+        return await self.api_client.get_health_checks(self.connection_settings)
+
+    async def _health_check_data(self, name: str):
+        """Выполняет одну проверку и возвращает форматированный результат."""
+        result = await self.api_client.run_health_check(self.connection_settings, name)
+        message = _format_health_check_result(name, result)
+        return HealthCheckResult(result.ok, None, message)
+
+    async def _health_security_data(self) -> dict:
+        """Возвращает отчёт о безопасности сервера."""
+        return await self.api_client.get_security_report(self.connection_settings)
+
+    async def _camera_status_data(self) -> dict:
+        """Возвращает статус камеры с сервера."""
+        return await self.api_client.get_camera_status(self.connection_settings)
+
+    async def _camera_events_data(self, limit: int = 20) -> list:
+        """Возвращает последние события камеры с сервера."""
+        return await self.api_client.get_camera_events(
+            self.connection_settings, limit=limit
+        )
+
+    async def _camera_control_data(self, profile: str) -> dict:
+        """Устанавливает профиль камеры и возвращает ответ сервера."""
+        return await self.api_client.control_camera(self.connection_settings, profile)
+
+    async def _camera_live_data(self) -> str:
+        """Возвращает абсолютный адрес live-потока с коротким токеном."""
+        result = await self.api_client.get_camera_live_token(self.connection_settings)
+        url = result.get("url", "")
+        if not url:
+            raise ValueError("Сервер не вернул адрес live-потока.")
+        if url.startswith("http://") or url.startswith("https://"):
+            return url
+        return f"{self.connection_settings.api_url.rstrip('/')}{url}"
+
+    def _media_url(self, url: str) -> str:
+        """Превращает относительный URL медиа в абсолютный."""
+        if not url:
+            raise ValueError("Сервер не вернул адрес медиа.")
+        if url.startswith("http://") or url.startswith("https://"):
+            return url
+        return f"{self.connection_settings.api_url.rstrip('/')}{url}"
+
+    async def _camera_snapshot_url(self, event: dict) -> str:
+        """Возвращает абсолютный адрес снимка события."""
+        return self._media_url(event.get("snapshot_url", ""))
+
+    async def _camera_clip_url(self, event: dict) -> str:
+        """Возвращает абсолютный адрес клипа события."""
+        return self._media_url(event.get("clip_url", ""))
+
+    async def _on_camera_status(self):
+        """Показывает краткий статус камеры на главном экране."""
+        try:
+            status = await self._camera_status_data()
+            message = f"Статус камеры: {status.get('profile', 'unknown')}"
+            if status.get('camera_online'):
+                message += f", онлайн, FPS: {status.get('camera_fps', 0)}"
+            else:
+                message += ", оффлайн"
+            self._show_message(message)
+        except Exception as e:
+            self._show_message(f"Ошибка при получении статуса камеры: {e!s}", error=True)
+
+    async def _on_camera_events(self):
+        """Показывает краткий список событий на главном экране."""
+        try:
+            events = await self._camera_events_data(10)
+            if not events:
+                self._show_message("Нет событий камеры")
+                return
+            message = f"Найдено {len(events)} событий:\n"
+            for event in events[:5]:
+                message += (
+                    f"- {event.get('time', 0):.0f}: {event.get('label', 'unknown')} "
+                    f"({event.get('score', 0):.2f})\n"
+                )
+            self._show_message(message)
+        except Exception as e:
+            self._show_message(f"Ошибка при получении событий камеры: {e!s}", error=True)
+
+    async def _on_camera_control(self):
+        """Перенаправляет к управлению профилем в окне камеры."""
+        self._show_message("Откройте «Работа с камерой» для управления профилем.")
+
+    async def _on_module_toggle(self, module_name: str, enable: bool):
+        """Переключает состояние модуля (включение/отключение)."""
+        if self.api_client is None or not self.connection_settings.api_token:
+            return
+
+        try:
+            if enable:
+                await self.api_client.enable_module(self.connection_settings, module_name)
+            else:
+                await self.api_client.disable_module(self.connection_settings, module_name)
+
+            # Обновляем capabilities
+            await self._refresh_capabilities()
+            
+            # Показываем сообщение о результате
+            message = f"Модуль '{module_name}' {'включен' if enable else 'отключен'}. Применится после рестарта сервера."
+            self._show_message(message)
+        except Exception as e:
+            error_message = f"Ошибка при переключении модуля '{module_name}': {e!s}"
+            self._show_message(error_message, error=True)
+
+    def _show_message(self, message: str, error: bool = False):
+        """Показывает сообщение пользователю на главном экране."""
+        self.home_view.set_action_result(message, error=error)
+
+    async def _refresh_modules_info(self):
+        """Обновляет информацию о модулях для экрана настроек."""
+        if (
+            self._refreshing_modules_info
+            or self.api_client is None
+            or not self.connection_settings.api_token
+        ):
+            # Если нет подключения, блокируем кнопку обновления
+            if self.settings_view:
+                self.settings_view.refresh_modules_button.disabled = True
+                self.settings_view._safe_update()
+            return
+
+        self._refreshing_modules_info = True
+        # Блокируем кнопку на время обновления
+        if self.settings_view:
+            self.settings_view.refresh_modules_button.disabled = True
+            self.settings_view._safe_update()
+        try:
+            # Получаем информацию о модулях
+            modules_info = await self.api_client.get_modules_info(self.connection_settings)
+            
+            # Обновляем UI в настройках
+            self.settings_view.set_modules_info(
+                {
+                    "total": modules_info.total,
+                    "present": modules_info.present,
+                    "enabled": modules_info.enabled,
+                    "modules": [
+                        {
+                            "name": module.name,
+                            "title": module.title,
+                            "description": module.description,
+                            "version": module.version,
+                            "enabled": module.enabled,
+                            "present": module.present,
+                            "endpoints_count": module.endpoints_count,
+                            "panels_count": module.panels_count,
+                        }
+                        for module in modules_info.modules
+                    ]
+                }
+            )
+        except Exception as e:
+            # В случае ошибки показываем сообщение об ошибке
+            self.settings_view.modules_loading_text.value = f"Ошибка: {e!s}"
+            self.settings_view.modules_loading_text.visible = True
+        finally:
+            self._refreshing_modules_info = False
+            # Разблокируем кнопку обновления
+            if self.settings_view:
+                self.settings_view.refresh_modules_button.disabled = False
+                self.settings_view._safe_update()

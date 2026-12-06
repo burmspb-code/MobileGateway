@@ -407,5 +407,5 @@ files = [
 
 [metadata]
 lock-version = "2.1"
-python-versions = "^3.14"
-content-hash = "56c8c6d371476e15c84fd6a602a3fb315284df5cdb4f0f1036e23b05cfa17df8"
+python-versions = ">=3.14,<4.0"
+content-hash = "894a8f4905e6f96f9c536ad4df81e5ae1d34d1ee7bf6dea600ca7d996207c839"

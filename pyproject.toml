@@ -6,7 +6,7 @@ authors = [
     {name = "Mikhail Burdukovsky",email = "burmspb@gmail.com"}
 ]
 readme = "README.md"
-requires-python = "^3.14"
+requires-python = ">=3.14,<4.0"
 dependencies = [
     "flet (>=1.1.2,<2.0.0)",
     "flet-video (>=1.1.2,<2.0.0)",
@@ -18,6 +18,14 @@ dependencies = [
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.ruff]
+exclude = ["build", ".flet", "data", ".qodo"]
+
+[tool.ruff.lint]
+# Проект намеренно перехватывает широкие исключения в сетевом коде и UI,
+# поэтому проверяем реальные ошибки, импорты и устаревший синтаксис.
+select = ["E4", "E7", "E9", "F", "I", "UP"]
 
 [dependency-groups]
 dev = [

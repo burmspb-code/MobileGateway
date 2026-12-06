@@ -434,6 +434,10 @@ class AppShell(ft.Column):
         """Устанавливает профиль камеры и возвращает ответ сервера."""
         return await self.api_client.control_camera(self.connection_settings, profile)
 
+    def _media_base_url(self) -> str:
+        """Возвращает базовый адрес сервера без пути API для медиа."""
+        return self.connection_settings.normalized().api_url.rstrip("/")
+
     async def _camera_live_data(self) -> str:
         """Возвращает абсолютный адрес live-потока с коротким токеном."""
         result = await self.api_client.get_camera_live_token(self.connection_settings)
@@ -442,7 +446,7 @@ class AppShell(ft.Column):
             raise ValueError("Сервер не вернул адрес live-потока.")
         if url.startswith("http://") or url.startswith("https://"):
             return url
-        return f"{self.connection_settings.api_url.rstrip('/')}{url}"
+        return f"{self._media_base_url()}{url}"
 
     def _media_url(self, url: str) -> str:
         """Превращает относительный URL медиа в абсолютный."""
@@ -450,7 +454,7 @@ class AppShell(ft.Column):
             raise ValueError("Сервер не вернул адрес медиа.")
         if url.startswith("http://") or url.startswith("https://"):
             return url
-        return f"{self.connection_settings.api_url.rstrip('/')}{url}"
+        return f"{self._media_base_url()}{url}"
 
     async def _camera_snapshot_url(self, event: dict) -> str:
         """Возвращает абсолютный адрес снимка события."""

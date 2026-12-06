@@ -28,13 +28,18 @@ class _Page:
 class _ApiClient:
     """Имитация клиента с заданным результатом проверки токена."""
 
-    def __init__(self, result: TokenCheckResult):
-        """Сохраняет результат проверки."""
+    def __init__(self, result: TokenCheckResult, live_result: dict | None = None):
+        """Сохраняет результат проверки и ответ live-токена."""
         self._result = result
+        self._live_result = live_result or {}
 
     async def check_token(self, settings: ConnectionSettings) -> TokenCheckResult:
         """Возвращает заданный результат."""
         return self._result
+
+    async def get_camera_live_token(self, settings: ConnectionSettings) -> dict:
+        """Возвращает заданный адрес live-потока."""
+        return self._live_result
 
     async def get_modules_info(self, settings: ConnectionSettings):
         """Имитация получения информации о модулях."""
@@ -160,3 +165,35 @@ def test_startup_check_marks_valid_token_green():
     assert shell.home_view.status_dot.bgcolor == ft.Colors.GREEN_500
     assert shell.home_view.action_result_text.value == ""
     assert shell.home_view.connection_details.value.count("Токен") == 1
+
+
+def test_live_url_does_not_duplicate_api_suffix():
+    """Live-адрес не содержит дубль /api при адресе сервера с таким суффиксом."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test/api", api_token="token"))
+    shell.api_client = _ApiClient(
+        TokenCheckResult(True, "Токен действителен."),
+        {"url": "/api/mib/camera/live/main.m3u8?token=x"},
+    )
+
+    url = asyncio.run(shell._camera_live_data())
+
+    assert url == "https://example.test/api/mib/camera/live/main.m3u8?token=x"
+
+
+def test_media_url_does_not_duplicate_api_prefix():
+    """Относительный URL медиа использует базу без /api и сохраняет префикс."""
+    shell = _shell(
+        ConnectionSettings(api_url="https://example.test/prefix/api", api_token="token")
+    )
+    url = shell._media_url("/api/mib/camera/events/1/clip.mp4?token=x")
+
+    assert url == "https://example.test/prefix/api/mib/camera/events/1/clip.mp4?token=x"
+
+
+def test_media_url_keeps_absolute_address():
+    """Абсолютный адрес медиа возвращается без изменений."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test/api"))
+
+    assert shell._media_url("https://cdn.test/clip.mp4?token=x") == (
+        "https://cdn.test/clip.mp4?token=x"
+    )

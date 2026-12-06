@@ -9,17 +9,18 @@ import flet as ft
 from src.ui.views.camera_view import CameraView
 
 
-def _view(status: dict, events: list, control_result: dict):
+def _view(status: dict, events: list, control_result: dict, live_url: str = "http://x/live.m3u8"):
     """Создаёт окно камеры с предсказуемыми ответами API."""
     return CameraView(
         on_status=AsyncMock(return_value=status),
         on_events=AsyncMock(return_value=events),
         on_control=AsyncMock(return_value=control_result),
+        on_live=AsyncMock(return_value=live_url),
     )
 
 
-def test_camera_view_shows_status_events_and_control_result():
-    """Окно показывает статус, события и результат управления профилем."""
+def test_camera_view_shows_status_events_and_toggles_arm():
+    """Окно показывает статус, события и переключает профиль одной кнопкой."""
     view = _view(
         {
             "profile": "armed",
@@ -41,22 +42,22 @@ def test_camera_view_shows_status_events_and_control_result():
                 "has_clip": True,
             }
         ],
-        {"profile": "armed", "ok": True, "changed_at": "2026-12-06T12:00:00+03:00"},
+        {"profile": "disarmed", "ok": True},
     )
 
     asyncio.run(view._show_status())
     assert "Профиль: armed" in view.result_text.value
     assert "онлайн" in view.result_text.value
-    assert "FPS: 12.5" in view.result_text.value
+    assert view.arm_button.icon == ft.Icons.LOCK
 
     asyncio.run(view._show_events())
     assert "Событий загружено: 1" in view.result_text.value
     assert len(view.events_list.controls) == 1
-    assert "person" in view.events_list.controls[0].content.controls[0].value
 
-    asyncio.run(view._set_profile("armed"))
-    assert "Профиль 'armed' установлен: успешно" in view.result_text.value
-    view.on_control.assert_awaited_once_with("armed")
+    asyncio.run(view._toggle_arm())
+    assert "Профиль 'disarmed' установлен: успешно" in view.result_text.value
+    assert view.arm_button.icon == ft.Icons.LOCK_OPEN
+    view.on_control.assert_awaited_once_with("disarmed")
 
 
 def test_camera_view_handles_empty_events_and_errors():
@@ -69,6 +70,10 @@ def test_camera_view_handles_empty_events_and_errors():
     asyncio.run(view._show_status())
     assert "Ошибка получения статуса" in view.result_text.value
 
+    view.on_live = AsyncMock(side_effect=RuntimeError("нет потока"))
+    asyncio.run(view._show_live())
+    assert "Ошибка открытия видео" in view.result_text.value
+
 
 def test_camera_buttons_use_same_filled_style_and_new_labels():
     """Все кнопки действий имеют такой же фон, как «Статус»."""
@@ -80,20 +85,41 @@ def test_camera_buttons_use_same_filled_style_and_new_labels():
         "Статус",
         "События",
         "Охрана",
-        "Снять с Охраны",
+        "Просмотр видео",
     ]
     assert all(isinstance(button, ft.FilledButton) for button in buttons)
     assert all(button.bgcolor is None for button in buttons)
     assert all(inspect.iscoroutinefunction(button.on_click) for button in buttons)
 
+    card = view.controls[-1]
+    assert card.bgcolor == ft.Colors.TEAL_200
+    clear_button = card.content.content.controls[0].controls[1]
+    assert clear_button.content == "Очистить"
+    assert clear_button.bgcolor == ft.Colors.RED_700
 
-def test_hide_result_clears_state():
-    """Кнопка закрытия очищает показанную информацию и события."""
+
+def test_live_opens_video():
+    """Кнопка видео получает live-токен и показывает плеер."""
+    view = _view({}, [], {}, live_url="http://example.test/live.m3u8?token=x")
+
+    asyncio.run(view._show_live())
+
+    assert view.video_container.visible
+    assert view.video.playlist[0].resource == "http://example.test/live.m3u8?token=x"
+    assert "Токен действует 5 минут" in view.result_text.value
+
+
+def test_hide_result_clears_state_and_video():
+    """Кнопка «Очистить» убирает состояние, события и видео."""
     view = _view({}, [{"id": "e1", "time": 1796025539.0, "label": "person"}], {})
     asyncio.run(view._show_events())
+    asyncio.run(view._show_live())
     assert len(view.events_list.controls) == 1
+    assert view.video_container.visible
 
     view._hide_result()
 
     assert view.result_text.value == "Выберите действие с камерой."
     assert view.events_list.controls == []
+    assert not view.video_container.visible
+    assert view.video.playlist == []

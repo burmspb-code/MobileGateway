@@ -682,6 +682,10 @@ class ApiClient:
             raise ValueError("Сервер вернул некорректный ответ.")
 
     # Методы для модуля camera
+    async def get_camera_live_token(self, settings: ConnectionSettings) -> dict:
+        """Получает короткоживущий HLS-токен и адрес live-потока."""
+        return await self.get_media_token(settings, "/api/mib/camera/live/token")
+
     async def get_camera_status(self, settings: ConnectionSettings) -> dict:
         """Получает статус камеры."""
         normalized = settings.normalized()

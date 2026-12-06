@@ -53,6 +53,7 @@ class AppShell(ft.Column):
             on_status=self._camera_status_data,
             on_events=self._camera_events_data,
             on_control=self._camera_control_data,
+            on_live=self._camera_live_data,
         )
         self.settings_view = SettingsView(
             initial=self.connection_settings,
@@ -400,6 +401,16 @@ class AppShell(ft.Column):
     async def _camera_control_data(self, profile: str) -> dict:
         """Устанавливает профиль камеры и возвращает ответ сервера."""
         return await self.api_client.control_camera(self.connection_settings, profile)
+
+    async def _camera_live_data(self) -> str:
+        """Возвращает абсолютный адрес live-потока с коротким токеном."""
+        result = await self.api_client.get_camera_live_token(self.connection_settings)
+        url = result.get("url", "")
+        if not url:
+            raise ValueError("Сервер не вернул адрес live-потока.")
+        if url.startswith("http://") or url.startswith("https://"):
+            return url
+        return f"{self.connection_settings.api_url.rstrip('/')}{url}"
 
     async def _on_camera_status(self):
         """Показывает краткий статус камеры на главном экране."""

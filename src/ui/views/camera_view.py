@@ -3,17 +3,20 @@
 from datetime import datetime
 
 import flet as ft
+import flet_video as fv
 
 
 class CameraView(ft.Column):
     """Рабочее окно модуля камеры с действиями по его API-эндпоинтам."""
 
-    def __init__(self, on_status, on_events, on_control):
-        """Собирает кнопки действий и область вывода результатов."""
+    def __init__(self, on_status, on_events, on_control, on_live):
+        """Собирает кнопки действий, состояние и видеоплеер."""
         super().__init__()
         self.on_status = on_status
         self.on_events = on_events
         self.on_control = on_control
+        self.on_live = on_live
+        self._armed = False
         self.expand = True
         self.scroll = ft.ScrollMode.AUTO
         self.spacing = 12
@@ -22,10 +25,22 @@ class CameraView(ft.Column):
         self.result_text = ft.Text(
             "Выберите действие с камерой.",
             size=13,
-            color=ft.Colors.ON_SURFACE_VARIANT,
+            color=ft.Colors.BLACK_54,
             selectable=True,
         )
         self.events_list = ft.Column(spacing=6)
+        self.video = fv.Video(playlist=[], autoplay=True, expand=True)
+        self.video_container = ft.Container(
+            visible=False,
+            height=260,
+            content=self.video,
+        )
+        self.arm_button = ft.FilledButton(
+            "Охрана",
+            icon=ft.Icons.LOCK_OPEN,
+            tooltip="Поставить на охрану",
+            on_click=self._make_handler(self._toggle_arm),
+        )
 
         self.controls = [
             ft.Text("Камера", size=20, weight=ft.FontWeight.W_600),
@@ -52,21 +67,17 @@ class CameraView(ft.Column):
             ft.Row(
                 wrap=True,
                 controls=[
+                    self.arm_button,
                     ft.FilledButton(
-                        "Охрана",
-                        icon=ft.Icons.LOCK,
-                        on_click=self._make_handler(self._set_profile, "armed"),
-                    ),
-                    ft.FilledButton(
-                        "Снять с Охраны",
-                        icon=ft.Icons.LOCK_OPEN,
-                        on_click=self._make_handler(self._set_profile, "disarmed"),
+                        "Просмотр видео",
+                        icon=ft.Icons.LIVE_TV,
+                        on_click=self._make_handler(self._show_live),
                     ),
                 ],
             ),
             ft.Card(
                 elevation=0,
-                bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
+                bgcolor=ft.Colors.TEAL_200,
                 content=ft.Container(
                     padding=12,
                     content=ft.Column(
@@ -80,8 +91,10 @@ class CameraView(ft.Column):
                                         size=14,
                                         weight=ft.FontWeight.W_600,
                                     ),
-                                    ft.IconButton(
-                                        icon=ft.Icons.CLOSE,
+                                    ft.FilledButton(
+                                        "Очистить",
+                                        bgcolor=ft.Colors.RED_700,
+                                        color=ft.Colors.WHITE,
                                         tooltip="Скрыть состояние",
                                         on_click=self._hide_result,
                                     ),
@@ -89,6 +102,7 @@ class CameraView(ft.Column):
                             ),
                             self.result_text,
                             self.events_list,
+                            self.video_container,
                         ],
                     ),
                 ),
@@ -107,14 +121,16 @@ class CameraView(ft.Column):
     def _set_result(self, message: str, *, error: bool = False):
         """Выводит текстовый результат действия в окне камеры."""
         self.result_text.value = message
-        self.result_text.color = ft.Colors.ERROR if error else ft.Colors.ON_SURFACE
+        self.result_text.color = ft.Colors.RED_900 if error else ft.Colors.BLACK_87
         self._safe_update()
 
     def _hide_result(self, e=None):
-        """Скрывает показанную информацию и очищает список событий."""
+        """Скрывает состояние, события и видео."""
         self.result_text.value = "Выберите действие с камерой."
-        self.result_text.color = ft.Colors.ON_SURFACE_VARIANT
+        self.result_text.color = ft.Colors.BLACK_54
         self.events_list.controls = []
+        self.video.playlist = []
+        self.video_container.visible = False
         self._safe_update()
 
     def _safe_update(self):
@@ -146,6 +162,7 @@ class CameraView(ft.Column):
             self._set_result(f"Ошибка получения статуса: {error}", error=True)
             return
         self.events_list.controls = []
+        self._update_arm_state(status.get("profile") == "armed")
         self._set_result(self._format_status(status))
 
     def _event_time(self, event: dict) -> str:
@@ -209,13 +226,35 @@ class CameraView(ft.Column):
         )
         self._set_result(f"Событий загружено: {len(events)}")
 
-    async def _set_profile(self, profile: str):
-        """Устанавливает профиль камеры и показывает ответ сервера."""
+    def _update_arm_state(self, armed: bool):
+        """Меняет иконку и подсказку кнопки охраны по текущему профилю."""
+        self._armed = armed
+        self.arm_button.icon = ft.Icons.LOCK if armed else ft.Icons.LOCK_OPEN
+        self.arm_button.tooltip = (
+            "Снять с охраны" if armed else "Поставить на охрану"
+        )
+
+    async def _toggle_arm(self):
+        """Переключает профиль камеры между охраной и снятием с охраны."""
+        profile = "disarmed" if self._armed else "armed"
         try:
             result = await self.on_control(profile)
         except Exception as error:
             self._set_result(f"Ошибка управления камерой: {error}", error=True)
             return
         actual = result.get("profile", profile)
+        self._update_arm_state(actual == "armed")
         state = "успешно" if result.get("ok") else "без подтверждения"
         self._set_result(f"Профиль '{actual}' установлен: {state}")
+        self._safe_update()
+
+    async def _show_live(self):
+        """Получает live-токен и открывает видео в текущем времени."""
+        try:
+            url = await self.on_live()
+        except Exception as error:
+            self._set_result(f"Ошибка открытия видео: {error}", error=True)
+            return
+        self.video.playlist = [fv.VideoMedia(resource=url)]
+        self.video_container.visible = True
+        self._set_result("Live-поток открыт. Токен действует 5 минут.")

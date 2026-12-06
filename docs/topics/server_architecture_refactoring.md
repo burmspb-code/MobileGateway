@@ -1,0 +1,71 @@
+---
+title: Рефакторинг по архитектуре сервера
+status: active
+created: 2026-12-04
+---
+
+## Цель
+Привести структуру MobileGateway к архитектуре сервера, с которым приложение взаимодействует.
+
+## Решено
+- Кнопки обновления модулей на обоих экранах блокируются при отсутствии адреса или токена; состояние синхронизируется через `AppShell._has_connection()`.
+- Ruff настроен под проект через `pyproject.toml` (набор `E4, E7, E9, F, I, UP`).
+- Команды `/o/*` хранятся в git; источник истины — `_agent-kit`.
+- Слабая модель команд — Nemotron 3.5 Lightning (`neuralgate/nvidia/nemotron-3.5-lightning:free`); требует `NEURALGATE_API_KEY` на сервере OpenCode. Доступна резервная `zai/glm-4.7-flash` через `/o/model-weak`.
+
+## Сделано
+- Расширён API-клиент: добавлены методы для работы с API-server 2.0 (`get_core_status`, `get_modules_info`, `get_routes`, `enable_module`, `disable_module`, `get_media_token`)
+- Добавлены модели данных: `ModuleInfo`, `Capability`, `ModuleStatus`
+- Обновлён UI: динамические панели на основе `/api/mib/core/capabilities` вместо статичных карточек
+- Добавлена информация о модулях в экран настроек
+- Реализована автоматическая загрузка capabilities при подключении
+- Созданы тесты для нового функционала
+- Исправлена кнопка «Обновить модули»: удалён мёртвый дубль `set_connection_summary` в `home_view.py`, кнопка блокируется без подключения и разблокируется в `finally`
+- Состояние кнопки и карточки в `SettingsView` сведено к методу `update_connection_state`
+- Адаптер `_format_health_check_result` понимает `HealthCheck`; результаты действий показываются в UI вместо `print`
+- Тесты кнопок переписаны под реальное поведение; `ruff check .` и `pytest` проходят
+- Удалён неактуальный эксперимент AIHubMix (`mozg`)
+- Исправлена нормализация базового адреса: хвост `/api` больше не удваивается в путях запросов; медиа-токен не дублирует префикс; пути ядра используют константы `config.py`
+- Таймаут подключения по умолчанию увеличен до 20 секунд
+- После сканирования главный экран показывает предварительные панели найденных модулей; кнопка «Описание» раскрывает документацию модуля, «Установить» пока заглушка
+- Синхронизированы наработки из `_agent-kit`: слабая модель заменена на Nemotron 3.5 Lightning, провайдер NeuralGate добавлен в `opencode.json`, обновлены все команды `/o/*` и документация набора
+- 2026-12-06 выполнено `/o/update`: универсальные файлы и команды `/o/*` синхронизированы из `_agent-kit`, добавлена команда `/o/one-model`; проектные данные не перезаписывались, локальный выбор моделей сохранён.
+
+## Блокировка
+Слабая модель Nemotron требует валидный `NEURALGATE_API_KEY` на сервере OpenCode: без него slash-команды (`/o/finish`, `/o/start`, `/o/topics` и др.) падают с `Invalid API key`. Сценарии можно выполнять в текущей сессии на основной модели или переключить резервную модель (`/o/model-weak`).
+
+## Следующий шаг
+Подключить кнопку «Установить» в панели модуля к API установки, затем проверить обе кнопки на устройстве.
+
+## Файлы
+- `src/core/api_client.py`
+- `src/core/config.py`
+- `src/core/settings_store.py`
+- `src/ui/app_shell.py`
+- `src/ui/views/home_view.py`
+- `src/ui/views/settings_view.py`
+- `tests/test_api_client.py`
+- `tests/test_api_client_v2.py`
+- `tests/test_module_button_control.py`
+- `tests/test_module_panels.py`
+- `pyproject.toml`
+- `docs/decisions.md`
+- `docs/topics/server_architecture_refactoring.md`
+- `docs/topics/INDEX.md`
+- `docs/handoff.md`
+
+## Затронутые темы
+- [Камера](camera.md) — 2026-12-04 затронуты общие служебные файлы `docs/topics/INDEX.md`, `docs/handoff.md`, а также `src/ui/views/home_view.py`, `src/ui/views/settings_view.py`; проверить при возобновлении.
+- [Подключение к mib_server](mib_server.md) — 2026-12-04 затронуты общие служебные файлы `docs/topics/INDEX.md`, `docs/handoff.md`, а также `src/core/api_client.py`, `src/core/config.py`; проверить при возобновлении.
+- [Камера](camera.md) — 2026-12-05 затронуты `src/ui/views/home_view.py`, `src/ui/views/settings_view.py`, `src/ui/app_shell.py`; проверить при возобновлении.
+- [Подключение к mib_server](mib_server.md) — 2026-12-05 затронуты `src/core/api_client.py`, `src/core/config.py`, `src/ui/app_shell.py`, `src/ui/views/home_view.py`, `src/ui/views/settings_view.py`; проверить при возобновлении.
+- [Камера](camera.md) — 2026-12-05 изменён `docs/decisions.md`: решение о слабой модели Nemotron 3.5 Lightning; проверить при возобновлении.
+- [Подключение к mib_server](mib_server.md) — 2026-12-05 изменён `docs/decisions.md`: решение о слабой модели Nemotron 3.5 Lightning; проверить при возобновлении.
+
+## Связи
+- [Фиксы подключения модулей](./module_connection_fixes.md) — 2026-12-05 создана тема; общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
+- [Фиксы подключения модулей](./module_connection_fixes.md) — 2026-12-05 изменён `home_view.py`: описание модуля раскрывается текстовым блоком; проверить при возобновлении.
+- [Фиксы подключения модулей](./module_connection_fixes.md) — 2026-12-06 затронуты `api_client.py` и `app_shell.py`: срок токена в часах, устранён дубль сообщения; проверить при возобновлении.
+- [Фиксы подключения модулей](./module_connection_fixes.md) — 2026-12-06 закрыта; проверить при возобновлении.
+- [Рабочие окна модулей](./camera_workspace.md) — 2026-12-06 затронуты `api_client.py`, `app_shell.py`, `home_view.py`, `tests/`; проверить при возобновлении.
+- _заполняется, когда другая тема затронула файлы этой темы_

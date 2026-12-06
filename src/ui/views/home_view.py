@@ -1,0 +1,603 @@
+"""Главный рабочий экран: статус подключения и динамические модули."""
+
+
+import flet as ft
+
+# Бирюзовые тона панелей найденных модулей и контрастный тёмный текст на них.
+MODULE_PANEL_BG = ft.Colors.TEAL_200
+MODULE_DOCS_BG = ft.Colors.TEAL_50
+MODULE_PANEL_TEXT = ft.Colors.BLACK_87
+MODULE_PANEL_TEXT_MUTED = ft.Colors.BLACK_54
+# Активные кнопки панели повторяют стиль «Открыть настройки», неактивные — серые.
+MODULE_BUTTON_STYLE = ft.ButtonStyle(
+    shape=ft.RoundedRectangleBorder(radius=10),
+    padding=ft.Padding.symmetric(horizontal=20, vertical=16),
+)
+
+
+class HomeView(ft.Column):
+    """Главный экран: статус подключения и динамические модули."""
+
+    def __init__(self, on_open_settings, on_check_health, on_refresh_capabilities=None, 
+                 on_health_check_specific=None, on_security_report=None,
+                 on_camera_status=None, on_camera_events=None, on_camera_control=None,
+                 on_open_module=None):
+        """Собирает карточку подключения и динамические модули."""
+        super().__init__()
+        self.on_open_settings = on_open_settings
+        self.on_check_health = on_check_health
+        self.on_open_module = on_open_module
+        self.on_refresh_capabilities = on_refresh_capabilities
+        self.on_health_check_specific = on_health_check_specific
+        self.on_security_report = on_security_report
+        self.on_camera_status = on_camera_status
+        self.on_camera_events = on_camera_events
+        self.on_camera_control = on_camera_control
+        self._has_connection = False
+        self.expand = True
+        self.spacing = 16
+        self.scroll = ft.ScrollMode.AUTO
+        # Растягиваем все карточки на всю ширину экрана
+        self.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
+
+        # Состояние подключения
+        self.status_dot = ft.Container(
+            width=14,
+            height=14,
+            border_radius=7,
+            bgcolor=ft.Colors.GREY_400,
+            tooltip="Не настроено",
+        )
+        self.status_badge = ft.Container(
+            content=self.status_dot,
+            padding=0,
+        )
+
+        self.connection_details = ft.Text(
+            "Адрес сервера не задан. Откройте настройки для подключения.",
+            size=14,
+            color=ft.Colors.ON_SURFACE_VARIANT,
+        )
+        self.action_result_text = ft.Text(
+            "",
+            size=13,
+            color=ft.Colors.ON_SURFACE_VARIANT,
+        )
+
+        # Динамические модули
+        self.modules_container = ft.Column(spacing=16)
+        self.module_panels = ft.Column(spacing=12)
+        self.refresh_button = ft.FilledButton(
+            "Обновить модули",
+            icon=ft.Icons.REFRESH,
+            on_click=self._on_refresh_capabilities,
+            style=ft.ButtonStyle(
+                shape=ft.RoundedRectangleBorder(radius=10),
+                padding=ft.Padding.symmetric(vertical=14),
+            ),
+        )
+        self.loading_text = ft.Text(
+            "Загрузка модулей...",
+            size=14,
+            color=ft.Colors.ON_SURFACE_VARIANT,
+        )
+
+        # Изначально показываем загрузку
+        self.controls = [
+            self._build_connection_card(),
+            ft.Card(
+                elevation=0,
+                bgcolor=ft.Colors.SURFACE,
+                shape=ft.RoundedRectangleBorder(
+                    radius=16,
+                    side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
+                ),
+                content=ft.Container(
+                    padding=16,
+                    content=ft.Column(
+                        spacing=8,
+                        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                        controls=[
+                            ft.Text(
+                                "Модули",
+                                size=18,
+                                weight=ft.FontWeight.W_600,
+                            ),
+                            self.refresh_button,
+                            self.loading_text,
+                            self.modules_container,
+                            self.module_panels,
+                        ],
+                    ),
+                ),
+            ),
+        ]
+
+    def _build_connection_card(self):
+        """Строит карточку подключения."""
+        return ft.Card(
+            elevation=0,
+            bgcolor=ft.Colors.SURFACE,
+            shape=ft.RoundedRectangleBorder(
+                radius=16,
+                side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
+            ),
+            content=ft.Container(
+                padding=16,
+                content=ft.Column(
+                    spacing=12,
+                    horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                    controls=[
+                        ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            controls=[
+                                ft.Text(
+                                    "Подключение к серверу",
+                                    size=18,
+                                    weight=ft.FontWeight.W_600,
+                                    expand=True,
+                                    no_wrap=False,
+                                ),
+                                self.status_badge,
+                            ],
+                        ),
+                        self.connection_details,
+                        self.action_result_text,
+                        ft.FilledButton(
+                            "Открыть настройки",
+                            icon=ft.Icons.SETTINGS,
+                            on_click=self._open_settings,
+                            style=ft.ButtonStyle(
+                                shape=ft.RoundedRectangleBorder(radius=10),
+                                padding=ft.Padding.symmetric(vertical=14),
+                            ),
+                        ),
+                    ],
+                ),
+            ),
+        )
+
+    def set_capabilities(self, capabilities: list, modules_info: dict | None = None):
+        """Обновляет UI на основе полученных возможностей модулей."""
+        self.modules_container.controls = []
+        
+        if not capabilities:
+            self.modules_container.controls.append(
+                ft.Text(
+                    "Нет доступных модулей.",
+                    size=14,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
+                )
+            )
+        else:
+            # Группируем возможности по группам
+            groups = {}
+            for cap in capabilities:
+                group = cap.panel_group or "default"
+                if group not in groups:
+                    groups[group] = []
+                groups[group].append(cap)
+            
+            # Сортируем группы и возможности внутри групп
+            for group_name in sorted(groups.keys()):
+                group_caps = sorted(groups[group_name], key=lambda x: x.sort_order)
+                
+                # Заголовок группы
+                if group_name != "default":
+                    self.modules_container.controls.append(
+                        ft.Text(
+                            group_name,
+                            size=16,
+                            weight=ft.FontWeight.W_600,
+                            color=ft.Colors.ON_SURFACE_VARIANT,
+                        )
+                    )
+                
+                # Карточки возможностей
+                for cap in group_caps:
+                    card = self._build_capability_card(cap)
+                    self.modules_container.controls.append(card)
+        
+        if modules_info:
+            if "error" in modules_info:
+                self.modules_container.controls.append(
+                    ft.Text(
+                        f"Ошибка загрузки модулей: {modules_info['error']}",
+                        size=12,
+                        color=ft.Colors.ERROR,
+                    )
+                )
+            else:
+                self.modules_container.controls.append(
+                    ft.Text(
+                        f"Модулей: {modules_info.get('total', 0)} "
+                        f"(включено: {modules_info.get('enabled', 0)})",
+                        size=12,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
+                        italic=True,
+                    )
+                )
+
+        self.module_panels.controls = []
+        if modules_info and modules_info.get("modules"):
+            self.module_panels.controls = [
+                self._build_module_panel(module) for module in modules_info["modules"]
+            ]
+
+        self.loading_text.visible = False
+        self._safe_update()
+
+    def _async_handler(self, callback, *args):
+        """Создаёт обработчик события Flet для асинхронного колбэка."""
+
+        async def handler(e=None):
+            """Вызывает колбэк с сохранёнными аргументами и ждёт завершения."""
+            await callback(*args)
+
+        return handler
+
+    async def _open_module(self, name: str):
+        """Открывает рабочее окно модуля через колбэк каркаса."""
+        if self.on_open_module is not None:
+            self.on_open_module(name)
+
+    def _module_action(self, name: str):
+        """Возвращает подпись, иконку, обработчик и аргументы действия панели."""
+        if name == "health":
+            return (
+                "Работа со здоровьем",
+                ft.Icons.MONITOR_HEART,
+                self._open_module,
+                ("health",),
+            )
+        if name == "camera":
+            return "Работа с камерой", ft.Icons.CAMERA_ALT, self._open_module, (name,)
+        return "Установить", ft.Icons.BUILD, None, ()
+
+    def _build_module_panel(self, module: dict):
+        """Строит панель модуля с рабочим действием и описанием."""
+        action_title, action_icon, action_handler, action_args = self._module_action(
+            module.get("name", "")
+        )
+        docs_text = ft.Text(
+            module.get("instructions")
+            or module.get("description")
+            or "Описание отсутствует.",
+            size=12,
+            color=MODULE_PANEL_TEXT_MUTED,
+            no_wrap=False,
+            selectable=True,
+        )
+        docs_section = ft.Container(
+            padding=12,
+            bgcolor=MODULE_DOCS_BG,
+            border_radius=8,
+            visible=False,
+            content=ft.Column(
+                spacing=6,
+                controls=[
+                    ft.Text(
+                        "Описание",
+                        size=12,
+                        weight=ft.FontWeight.W_600,
+                        color=MODULE_PANEL_TEXT,
+                    ),
+                    docs_text,
+                ],
+            ),
+        )
+        docs_button = ft.FilledButton(
+            "Описание",
+            icon=ft.Icons.EXPAND_MORE,
+            style=MODULE_BUTTON_STYLE,
+            on_click=lambda e, section=docs_section, button=None: self._toggle_module_docs(
+                section, button or docs_button
+            ),
+        )
+        return ft.Container(
+            padding=12,
+            bgcolor=MODULE_PANEL_BG,
+            border_radius=8,
+            content=ft.Column(
+                spacing=8,
+                controls=[
+                    ft.Text(
+                        module.get("title") or module.get("name", "Без названия"),
+                        size=14,
+                        weight=ft.FontWeight.W_600,
+                        color=MODULE_PANEL_TEXT,
+                    ),
+                    ft.Text(
+                        module.get("description", ""),
+                        size=12,
+                        color=MODULE_PANEL_TEXT_MUTED,
+                    ),
+                    ft.Row(
+                        controls=[
+                            ft.FilledButton(
+                                action_title,
+                                icon=action_icon,
+                                disabled=action_handler is None,
+                                bgcolor=(
+                                    ft.Colors.GREY_400 if action_handler is None else None
+                                ),
+                                color=(
+                                    MODULE_PANEL_TEXT if action_handler is None else None
+                                ),
+                                style=MODULE_BUTTON_STYLE,
+                                on_click=(
+                                    self._async_handler(action_handler, *action_args)
+                                    if action_handler is not None
+                                    else None
+                                ),
+                            ),
+                            docs_button,
+                        ],
+                    ),
+                    docs_section,
+                ],
+            ),
+        )
+
+    def _toggle_module_docs(self, section: ft.Container, button: ft.FilledButton):
+        """Раскрывает или сворачивает описание и обновляет подпись кнопки."""
+        expanded = not section.visible
+        section.visible = expanded
+        button.content = "Скрыть описание" if expanded else "Описание"
+        button.icon = ft.Icons.EXPAND_LESS if expanded else ft.Icons.EXPAND_MORE
+        self._safe_update()
+
+    def _build_capability_card(self, capability):
+        """Строит карточку возможности модуля."""
+        # Определяем специфичное поведение для разных типов возможностей
+        if capability.key == "health_status":
+            button = ft.FilledTonalButton(
+                "Проверить здоровье",
+                on_click=self._async_handler(self._on_health_check),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        elif capability.key.startswith("health_check_"):
+            check_name = capability.key.replace("health_check_", "")
+            button = ft.FilledTonalButton(
+                f"Проверить {check_name}",
+                on_click=self._async_handler(
+                    self._on_health_check_specific, check_name
+                ),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        elif capability.key == "security_report":
+            button = ft.FilledTonalButton(
+                "Отчёт безопасности",
+                on_click=self._async_handler(self._on_security_report),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        elif capability.key == "camera_status":
+            button = ft.FilledTonalButton(
+                "Статус камеры",
+                on_click=self._async_handler(self._on_camera_status),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        elif capability.key == "camera_events":
+            button = ft.FilledTonalButton(
+                "События камеры",
+                on_click=self._async_handler(self._on_camera_events),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        elif capability.key == "camera_control":
+            button = ft.FilledTonalButton(
+                "Управление камерой",
+                on_click=self._async_handler(self._on_camera_control),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+        else:
+            # Заглушка для неизвестных возможностей
+            button = ft.FilledTonalButton(
+                capability.title,
+                on_click=lambda e: self._on_capability_click(capability),
+                style=ft.ButtonStyle(
+                    shape=ft.RoundedRectangleBorder(radius=10),
+                    padding=ft.Padding.symmetric(vertical=12),
+                ),
+            )
+
+        card = ft.Card(
+            elevation=0,
+            bgcolor=ft.Colors.SURFACE,
+            shape=ft.RoundedRectangleBorder(
+                radius=16,
+                side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
+            ),
+            content=ft.Container(
+                padding=16,
+                content=ft.Column(
+                    spacing=8,
+                    horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                    controls=[
+                        ft.Text(
+                            capability.title,
+                            size=16,
+                            weight=ft.FontWeight.W_600,
+                        ),
+                        ft.Text(
+                            capability.description,
+                            size=14,
+                            color=ft.Colors.ON_SURFACE_VARIANT,
+                        ),
+                        button,
+                    ],
+                ),
+            ),
+        )
+        return card
+
+    def _on_capability_click(self, capability):
+        """Обрабатывает клик по возможности модуля."""
+        # Заглушка - в реальном приложении здесь будет вызов соответствующего API
+        self._show_message(f"Заглушка: {capability.title} - {capability.description}")
+
+    async def _on_refresh_capabilities(self, e):
+        """Обновляет список модулей и возможностей."""
+        if self.on_refresh_capabilities is None or not self._has_connection:
+            return
+
+        self.loading_text.visible = True
+        self.refresh_button.disabled = True
+        self._safe_update()
+        try:
+            # Вызываем колбэк для обновления capabilities
+            await self.on_refresh_capabilities()
+        except Exception as error:
+            self.set_capabilities([], {"error": str(error)})
+        finally:
+            self.loading_text.visible = False
+            self.refresh_button.disabled = not self._has_connection
+            self._safe_update()
+
+    def _show_message(self, message: str):
+        """Показывает сообщение о действии с возможностью модуля."""
+        self.set_action_result(message)
+
+    # Специфичные обработчики для модуля health
+    async def _on_health_check_specific(self, check_name: str):
+        """Выполняет конкретную проверку здоровья."""
+        if self.on_health_check_specific:
+            try:
+                result = await self.on_health_check_specific(check_name)
+                self.set_health_result(result.message, error=not result.ok)
+            except Exception as e:
+                self.set_health_result(f"Ошибка: {e!s}", error=True)
+
+    async def _on_security_report(self):
+        """Получает и показывает отчёт безопасности."""
+        if self.on_security_report:
+            try:
+                await self.on_security_report()
+            except Exception as e:
+                self.set_health_result(f"Ошибка: {e!s}", error=True)
+
+    # Специфичные обработчики для модуля camera
+    async def _on_camera_status(self):
+        """Получает и показывает статус камеры."""
+        if hasattr(self, 'on_camera_status'):
+            try:
+                await self.on_camera_status()
+            except Exception as e:
+                self.set_health_result(f"Ошибка: {e!s}", error=True)
+
+    async def _on_camera_events(self):
+        """Показывает события камеры."""
+        if hasattr(self, 'on_camera_events'):
+            try:
+                await self.on_camera_events()
+            except Exception as e:
+                self.set_health_result(f"Ошибка: {e!s}", error=True)
+
+    async def _on_camera_control(self):
+        """Открывает управление камерой."""
+        if hasattr(self, 'on_camera_control'):
+            try:
+                await self.on_camera_control()
+            except Exception as e:
+                self.set_health_result(f"Ошибка: {e!s}", error=True)
+
+    def set_connection_summary(
+        self,
+        status: str,
+        details: str,
+        is_configured: bool = False,
+        has_connection: bool | None = None,
+    ):
+        """Обновляет статус подключения и доступность действий."""
+        self.connection_details.value = details
+        self.status_dot.tooltip = status
+
+        if status == "Подключено":
+            self.status_dot.bgcolor = ft.Colors.GREEN_500
+        elif status in ("Ошибка подключения", "Не авторизован"):
+            self.status_dot.bgcolor = ft.Colors.RED_500
+        else:
+            self.status_dot.bgcolor = ft.Colors.GREY_400
+
+        # Обновляем доступность действий по факту подключения
+        if has_connection is None:
+            has_connection = is_configured
+        self._has_connection = has_connection
+        self.refresh_button.disabled = not has_connection
+        if not is_configured:
+            self.loading_text.value = "Укажите адрес сервера в настройках."
+            self.modules_container.controls = [
+                ft.Text(
+                    "Доступно после подключения к серверу.",
+                    size=14,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
+                )
+            ]
+        else:
+            if self.loading_text.value == "Укажите адрес сервера в настройках.":
+                self.loading_text.value = "Загрузка модулей..."
+        self._safe_update()
+
+    def _safe_update(self):
+        """Обновляет экран, игнорируя ошибку вне активной страницы."""
+        try:
+            self.update()
+        except RuntimeError:
+            pass
+
+
+    def _open_settings(self, e):
+        """Открывает экран настроек по нажатию кнопки."""
+        self.on_open_settings()
+
+    def _on_camera(self, e):
+        """Заглушка: реальная работа с камерой появится на следующих шагах."""
+        self.camera_hint.value = "Камера: заглушка, функционал появится на следующих шагах."
+        self._safe_update()
+
+    async def _on_health_check(self, e=None):
+        """Проверяет здоровье сервера и показывает результат."""
+        if self.on_check_health is None:
+            self.set_health_result("Проверка пока не подключена.", error=True)
+            return
+
+        self.set_health_result("Проверяем здоровье сервера...")
+
+        try:
+            result = await self.on_check_health()
+        except Exception:
+            self.set_health_result("Неожиданная ошибка при проверке.", error=True)
+            return
+        finally:
+            self._safe_update()
+
+        self.set_health_result(result.message, error=not result.ok)
+
+    def set_health_result(self, message: str, *, error: bool = False):
+        """Показывает результат проверки здоровья на главном экране."""
+        self.set_action_result(message, error=error)
+
+    def set_action_result(self, message: str, *, error: bool = False):
+        """Показывает результат действия сервера в карточке подключения."""
+        self.action_result_text.value = message
+        self.action_result_text.color = ft.Colors.ERROR if error else ft.Colors.ON_SURFACE
+        self._safe_update()
+

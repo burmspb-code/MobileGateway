@@ -1,0 +1,53 @@
+---
+title: Камера
+status: active
+created: 2026-11-28
+---
+
+## Цель
+Пошагово добавить работу с камерой в MobileGateway; шаг 1 — кнопка-заглушка.
+
+## Решено
+- Кнопка «Камера» расположена в карточке «Действия сервера»; по нажатию показывается заглушка, реальное действие — шаг 2.
+- Кнопка растянута на ширину карточки через `horizontal_alignment=ft.CrossAxisAlignment.STRETCH` у внутреннего `Column`.
+- Docstring для каждой новой функции/метода/property и класса — общее правило: `docs/INDEX.md`, глобальный `AGENTS.md`, `_agent-kit/AGENTS.md`.
+
+## Сделано
+- Шаг 1: на главный экран добавлена кнопка «Камера» в карточке «Действия сервера». По нажатию показывается текст-заглушка.
+- Ревью кода: расставлены docstring во всех функциях, методах и классах `main.py` и `src/`.
+- Ревью: удалено мёртвое предупреждение в `SettingsView.revert()` — текст попадал в скрытый экран настроек сразу после перехода на главную.
+- Закреплено общее правило docstring для новых функций: в `docs/INDEX.md` (этот проект), в глобальном `AGENTS.md` (все проекты) и в `_agent-kit/AGENTS.md` (новые проекты); решение записано в `docs/decisions.md`.
+
+## Блокировка
+Нет.
+
+## Следующий шаг
+Шаг 2: уточнить и реализовать действие кнопки (сейчас заглушка).
+
+## Файлы
+- `src/ui/views/home_view.py`
+- `src/ui/app_shell.py`
+- `src/ui/views/settings_view.py`
+- `src/core/config.py`
+- `src/core/api_client.py`
+- `src/core/settings_store.py`
+- `main.py`
+- `docs/INDEX.md`
+- `docs/decisions.md`
+- `docs/topics/INDEX.md`
+- `docs/topics/camera.md`
+- `docs/topics/closed/start.md`
+- `docs/topics/closed/step_2.md`
+- `docs/handoff.md`
+
+## Затронутые темы
+- [Реализация шага №2](closed/step_2.md) — 2026-11-28 затронуты общие файлы UI/core: кнопка «Камера» и docstring; проверить при возобновлении.
+- [Старт](closed/start.md) — 2026-11-28 уточнены правила проекта и решение в `docs/INDEX.md`, `docs/decisions.md`; проверить при возобновлении.
+
+## Связи
+- [Подключение к mib_server](mib_server.md) — 2026-12-01 затронуты общие файлы UI/core (`home_view.py`, `settings_view.py`, `app_shell.py`, `config.py`, `settings_store.py`); проверить при возобновлении.
+- [Рефакторинг по архитектуре сервера](server_architecture_refactoring.md) — 2026-12-04 затронуты общие служебные файлы `docs/topics/INDEX.md`, `docs/handoff.md`, а также `src/ui/views/home_view.py`, `src/ui/views/settings_view.py`; проверить при возобновлении.
+- [Рефакторинг по архитектуре сервера](server_architecture_refactoring.md) — 2026-12-05 изменены `home_view.py`, `settings_view.py`, `app_shell.py`: иерархия кнопок обновления; проверить при возобновлении.
+- [Рефакторинг по архитектуре сервера](server_architecture_refactoring.md) — 2026-12-05 изменён `docs/decisions.md`: добавлено решение о слабой модели Nemotron 3.5 Lightning; проверить при возобновлении.
+- [Фиксы подключения модулей](module_connection_fixes.md) — 2026-12-05 создана тема; общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
+- _заполняется, когда другая тема затронула файлы этой темы_

@@ -1,0 +1,162 @@
+"""Тесты индикации подключения на главном экране."""
+
+import asyncio
+
+import flet as ft
+
+from src.core.api_client import TokenCheckResult
+from src.core.config import ConnectionSettings
+from src.ui.app_shell import AppShell
+
+
+class _Page:
+    """Минимальная имитация страницы Flet."""
+
+    def __init__(self):
+        """Создаёт страницу без дополнительных возможностей."""
+        self.appbar = None
+
+    def update(self):
+        """Пустое обновление."""
+        return None
+
+    def run_task(self, coroutine):
+        """Игнорирует корутину, не запуская её."""
+        pass
+
+
+class _ApiClient:
+    """Имитация клиента с заданным результатом проверки токена."""
+
+    def __init__(self, result: TokenCheckResult):
+        """Сохраняет результат проверки."""
+        self._result = result
+
+    async def check_token(self, settings: ConnectionSettings) -> TokenCheckResult:
+        """Возвращает заданный результат."""
+        return self._result
+
+    async def get_modules_info(self, settings: ConnectionSettings):
+        """Имитация получения информации о модулях."""
+        return None
+
+
+class _Store:
+    """Имитация хранилища с заданными настройками."""
+
+    def __init__(self, settings: ConnectionSettings):
+        """Сохраняет настройки для теста."""
+        self._settings = settings
+
+    def load(self) -> ConnectionSettings:
+        """Возвращает заданные настройки."""
+        return self._settings
+
+    def save(self, settings: ConnectionSettings) -> None:
+        """Ничего не сохраняет."""
+        return None
+
+
+def _shell(settings: ConnectionSettings) -> AppShell:
+    """Создаёт каркас приложения с фиктивной страницей."""
+    return AppShell(_Page(), settings_store=_Store(settings))
+
+
+def test_open_camera_module_view_and_back():
+    """Кнопка панели открывает окно камеры, «Назад» возвращает домой."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+
+    shell.open_module("camera")
+
+    assert shell.current_view == "module:camera"
+    assert shell.content_host.content is shell.camera_view
+    assert shell.title.value == "Камера"
+    assert shell.back_button.visible
+    assert shell.settings_button.visible
+
+    shell._go_back(None)
+
+    assert shell.current_view == "home"
+    assert shell.content_host.content is shell.home_view
+    assert not shell.back_button.visible
+
+
+def test_open_health_module_view_and_back():
+    """Окно здоровья открывается по имени модуля и возвращает домой."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+
+    shell.open_module("health")
+
+    assert shell.current_view == "module:health"
+    assert shell.content_host.content is shell.health_view
+    assert shell.title.value == "Здоровье сервера"
+    assert shell.back_button.visible
+
+    shell._go_back(None)
+    assert shell.current_view == "home"
+
+
+def test_status_green_when_token_exists():
+    """С токеном индикатор зелёный и говорит «Подключено»."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+
+    shell.update_connection_status(
+        status="Подключено",
+        details="Адрес: https://example.test\nТокен получен, можно работать.",
+        is_configured=True
+    )
+
+    assert shell.home_view.status_dot.tooltip == "Подключено"
+    assert shell.home_view.status_dot.bgcolor == ft.Colors.GREEN_500
+
+
+def test_status_red_without_token():
+    """С адресом, но без токена индикатор красный."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test"))
+
+    shell.update_connection_status(
+        status="Не авторизован",
+        details="Адрес: https://example.test\nТокен не получен — откройте настройки и выполните вход.",
+        is_configured=True
+    )
+
+    assert shell.home_view.status_dot.tooltip == "Не авторизован"
+    assert shell.home_view.status_dot.bgcolor == ft.Colors.RED_500
+
+
+def test_status_grey_without_address():
+    """Без адреса сервера индикатор серый."""
+    shell = _shell(ConnectionSettings())
+
+    shell.update_connection_status(
+        status="Не настроено",
+        details="Адрес сервера не задан. Откройте настройки для подключения.",
+        is_configured=False
+    )
+
+    assert shell.home_view.status_dot.tooltip == "Не настроено"
+    assert shell.home_view.status_dot.bgcolor == ft.Colors.GREY_400
+
+
+def test_startup_check_marks_expired_token_red():
+    """При истёкшем токене после проверки индикатор красный и есть предупреждение."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="old"))
+    shell.api_client = _ApiClient(TokenCheckResult(False, "Токен истёк — выполните вход"))
+
+    asyncio.run(shell._validate_session())
+
+    assert shell.home_view.status_dot.tooltip == "Ошибка подключения"
+    assert shell.home_view.status_dot.bgcolor == ft.Colors.RED_500
+
+
+def test_startup_check_marks_valid_token_green():
+    """При действующем токене после проверки индикатор зелёный."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="fresh"))
+    shell.api_client = _ApiClient(TokenCheckResult(True, "Токен действителен."))
+
+    asyncio.run(shell._validate_session())
+
+    assert shell.home_view.status_dot.tooltip == "Подключено"
+    assert shell.home_view.status_dot.bgcolor == ft.Colors.GREEN_500
+    assert shell.home_view.action_result_text.value == ""
+    assert shell.home_view.connection_details.value.count("Токен") == 1

@@ -151,6 +151,7 @@ class CameraView(ft.Column):
 
     def _video_error(self, e=None):
         """Сообщает, что сервер или плеер не смог открыть видео."""
+        self._set_camera_unavailable()
         self._set_result(
             "Не удалось воспроизвести видео: проверьте поток на сервере.",
             error=True,
@@ -214,6 +215,22 @@ class CameraView(ft.Column):
         self.camera_indicator.bgcolor = color
         self.camera_indicator.tooltip = tooltip
 
+    def _set_camera_unavailable(self):
+        """Помечает индикатор, что доступ к камере потерян из-за ошибки."""
+        self.camera_indicator.bgcolor = ft.Colors.ORANGE_400
+        self.camera_indicator.tooltip = "Нет доступа к камере"
+
+    async def refresh_indicator(self):
+        """Обновляет индикатор при входе в окно, не меняя текст результата."""
+        try:
+            status = await self.on_status()
+        except Exception:
+            self._set_camera_unavailable()
+            self._safe_update()
+            return
+        self._set_camera_online(status.get("camera_online"))
+        self._safe_update()
+
     def _format_status(self, status: dict) -> str:
         """Форматирует статус камеры в читаемый текст."""
         lines = [
@@ -233,6 +250,7 @@ class CameraView(ft.Column):
         try:
             status = await self.on_status()
         except Exception as error:
+            self._set_camera_unavailable()
             self._set_result(f"Ошибка получения статуса: {error}", error=True)
             return
         self.events_list.controls = []
@@ -294,6 +312,7 @@ class CameraView(ft.Column):
         try:
             events = await self.on_events(20)
         except Exception as error:
+            self._set_camera_unavailable()
             self._set_result(f"Ошибка получения событий: {error}", error=True)
             return
         self.events_list.controls = (
@@ -317,6 +336,7 @@ class CameraView(ft.Column):
         try:
             result = await self.on_control(profile)
         except Exception as error:
+            self._set_camera_unavailable()
             self._set_result(f"Ошибка управления камерой: {error}", error=True)
             return
         actual = result.get("profile", profile)
@@ -358,6 +378,7 @@ class CameraView(ft.Column):
             status = await self.on_status()
         except Exception:
             status = None
+            self._set_camera_unavailable()
         if status is not None:
             online = status.get("camera_online")
             self._set_camera_online(online)
@@ -369,6 +390,7 @@ class CameraView(ft.Column):
         try:
             data = await self.on_live()
         except Exception as error:
+            self._set_camera_unavailable()
             self._set_result(f"Ошибка открытия видео: {error}", error=True)
             return
         if isinstance(data, dict):
@@ -393,6 +415,7 @@ class CameraView(ft.Column):
         try:
             url = await self.on_snapshot(event)
         except Exception as error:
+            self._set_camera_unavailable()
             self._set_result(f"Ошибка открытия снимка: {error}", error=True)
             return
         self.snapshot_image.src = url
@@ -404,6 +427,7 @@ class CameraView(ft.Column):
         try:
             url = await self.on_clip(event)
         except Exception as error:
+            self._set_camera_unavailable()
             self._set_result(f"Ошибка открытия клипа: {error}", error=True)
             return
         self._cancel_live_refresh()

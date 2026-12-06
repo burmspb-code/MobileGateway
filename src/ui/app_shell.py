@@ -135,6 +135,8 @@ class AppShell(ft.Column):
             return
         self.current_view = f"module:{name}"
         self._render()
+        if name == "camera":
+            self._page.run_task(self.camera_view.refresh_indicator)
 
     def _go_back(self, e):
         """Возвращает на основной экран, проверяя несохранённые настройки."""

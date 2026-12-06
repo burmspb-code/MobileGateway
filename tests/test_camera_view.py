@@ -77,10 +77,12 @@ def test_camera_view_handles_empty_events_and_errors():
     view.on_status = AsyncMock(side_effect=RuntimeError("нет сети"))
     asyncio.run(view._show_status())
     assert "Ошибка получения статуса" in view.result_text.value
+    assert view.camera_indicator.bgcolor == ft.Colors.ORANGE_400
 
     view.on_live = AsyncMock(side_effect=RuntimeError("нет потока"))
     asyncio.run(view._show_live())
     assert "Ошибка открытия видео" in view.result_text.value
+    assert view.camera_indicator.bgcolor == ft.Colors.ORANGE_400
 
 
 def test_camera_buttons_use_same_filled_style_and_new_labels():
@@ -126,6 +128,24 @@ def test_live_opens_video():
     assert view.video_container.visible
     assert view.video.playlist[0].resource == "http://example.test/live.m3u8?token=x"
     assert "Токен действует 10 минут" in view.result_text.value
+
+
+def test_refresh_indicator_reads_status_without_changing_result():
+    """Обновление индикатора не меняет текст результата и показывает ошибку."""
+    view = _view({"camera_online": True}, [], {})
+    before = view.result_text.value
+
+    asyncio.run(view.refresh_indicator())
+
+    assert view.camera_indicator.bgcolor == ft.Colors.GREEN_500
+    assert view.result_text.value == before
+
+    view.on_status = AsyncMock(side_effect=RuntimeError("нет связи"))
+    asyncio.run(view.refresh_indicator())
+
+    assert view.camera_indicator.bgcolor == ft.Colors.ORANGE_400
+    assert view.camera_indicator.tooltip == "Нет доступа к камере"
+    assert view.result_text.value == before
 
 
 def test_lifetime_message_uses_expires_in():

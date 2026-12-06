@@ -21,7 +21,7 @@ class _Page:
         return None
 
     def run_task(self, coroutine):
-        """Игнорирует корутину, не запуская её."""
+        """Игнорирует задачу, не запуская её."""
         pass
 
 
@@ -84,6 +84,36 @@ def test_open_camera_module_view_and_back():
     assert shell.current_view == "home"
     assert shell.content_host.content is shell.home_view
     assert not shell.back_button.visible
+
+
+class _TaskPage(_Page):
+    """Страница, запоминающая корутины вместо их запуска."""
+
+    def __init__(self):
+        """Готовит список переданных корутин."""
+        super().__init__()
+        self.tasks = []
+
+    def run_task(self, coroutine):
+        """Сохраняет задачу, не запуская её."""
+        self.tasks.append(coroutine)
+
+
+def test_opening_camera_refreshes_indicator():
+    """При входе в окно камеры запускается обновление индикатора."""
+    page = _TaskPage()
+    shell = AppShell(
+        page,
+        settings_store=_Store(
+            ConnectionSettings(api_url="https://example.test", api_token="token")
+        ),
+    )
+
+    shell.open_module("camera")
+
+    assert any(
+        task.__qualname__.endswith("refresh_indicator") for task in page.tasks
+    )
 
 
 def test_open_health_module_view_and_back():

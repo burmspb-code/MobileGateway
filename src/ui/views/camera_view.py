@@ -347,26 +347,28 @@ class CameraView(ft.Column):
         self._safe_update()
 
     def _format_stream_message(
-        self, status: dict | None, quality: str, playlist: str, expires_in: int
+        self, status: dict | None, quality: str, playlist: str
     ) -> str:
-        """Собирает сообщение над видео с параметрами потока и токена."""
+        """Собирает сообщение над видео с параметрами потока."""
         quality_name = "экономный поток" if quality == "sub" else "основной поток"
-        parts = [f"Live-поток открыт: {quality_name}"]
+        parts = [quality_name]
         if status:
             fps = status.get("camera_fps")
             if fps:
                 parts.append(f"FPS: {fps}")
             connection = status.get("connection_quality")
             if connection and connection != "unknown":
-                parts.append(f"качество: {connection}")
+                parts.append(f"качество RTSP: {connection}")
         params = self._parse_stream_params(playlist)
+        resolution = params["resolution"]
+        if resolution:
+            parts.append(f"разрешение: {resolution}")
         bitrate = self._format_bitrate(params["bitrate"])
         if bitrate:
             parts.append(bitrate)
         codec = self._format_codec(params["codec"])
         if codec:
             parts.append(codec)
-        parts.append(f"токен на {self._format_lifetime(expires_in)}")
         return " · ".join(parts)
 
     @staticmethod
@@ -374,9 +376,16 @@ class CameraView(ft.Column):
         """Извлекает битрейт и кодек из мастер-плейлиста HLS."""
         bitrate_match = re.search(r"BANDWIDTH=(\d+)", playlist)
         codec_match = re.search(r'CODECS="([^"]+)"', playlist)
+        resolution_match = re.search(r"RESOLUTION=(\d+)x(\d+)", playlist)
+        resolution = (
+            f"{resolution_match.group(1)}x{resolution_match.group(2)}"
+            if resolution_match
+            else None
+        )
         return {
             "bitrate": int(bitrate_match.group(1)) if bitrate_match else None,
             "codec": codec_match.group(1) if codec_match else None,
+            "resolution": resolution,
         }
 
     @staticmethod
@@ -398,18 +407,6 @@ class CameraView(ft.Column):
         if codec.startswith("avc"):
             return "H.264"
         return codec.split(",")[0]
-
-    @staticmethod
-    def _format_lifetime(expires_in: int) -> str:
-        """Форматирует срок жизни токена в минутах с русским склонением."""
-        minutes = max(1, int(expires_in) // 60)
-        if minutes % 10 == 1 and minutes % 100 != 11:
-            word = "минута"
-        elif 2 <= minutes % 10 <= 4 and not 12 <= minutes % 100 <= 14:
-            word = "минуты"
-        else:
-            word = "минут"
-        return f"{minutes} {word}"
 
     def _schedule_live_refresh(self, expires_in: int):
         """Планирует обновление HLS-токена до окончания срока действия."""
@@ -464,7 +461,7 @@ class CameraView(ft.Column):
         self.video_container.visible = True
         self._live_active = True
         self._schedule_live_refresh(expires_in)
-        self._set_result(self._format_stream_message(status, quality, playlist, expires_in))
+        self._set_result(self._format_stream_message(status, quality, playlist))
 
     async def _open_snapshot(self, event: dict):
         """Открывает снимок выбранного события."""

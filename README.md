@@ -5,7 +5,7 @@
 ## Как устроено
 
 - `AGENTS.md` — правила работы: команды `/o/*`, docstrings, проверки, коммиты.
-- `docs/workflow.md` — сценарии команд: `/o/start`, `/o/finish`, `/o/switch`, `/o/close`, `/o/archive`, `/o/topics`.
+- `docs/workflow.md` — сценарии команд: `/o/start`, `/o/finish`, `/o/switch`, `/o/close`, `/o/archive`, `/o/topics`, `/o/one-model`.
 - `opencode.json` — модели и агенты (`agents`), порог автокомпактизации 80% (`compaction.buffer: "20%"`).
 - `.opencode/commands/o/` — команды с префиксом `o` (orchestration); модель привязывается через YAML-frontmatter.
 - `docs/topics/` — карточки тем; реестр — `docs/topics/INDEX.md`, закрытые темы — в `docs/topics/closed/`.
@@ -31,14 +31,16 @@
 | `/o/update` | Обновить все агентские файлы проекта из `_agent-kit` |
 | `/o/model-strong` | Переключить основную модель: H4 flash Free ↔ DeepSeek V4.1 Flash Free |
 | `/o/model-weak` | Переключить слабую модель: GLM-4.7-Flash ↔ Nemotron 3.5 Lightning |
+| `/o/one-model` | Одна модель: перевести оркестрацию на сильную модель или вернуть слабую |
 
 Коммиты делаются с сообщением вида `[тема] кратко`, код и документация — вместе.
 
 ## Модели
 
 - Основная (сложные задачи, код, ревью, архитектура): `opencode/hy4-flash-free` — H4 flash Free OpenCode.
-- Слабая (команды, рутина, компактизация): `zai/glm-4.7-flash` — GLM-4.7-Flash, подключена через `agents` в `opencode.json` и frontmatter команд.
-- Резерв слабой: `neuralgate/nvidia/nemotron-3.5-lightning:free` — Nemotron 3.5 Lightning через провайдера `neuralgate`; ключ задаётся переменной `NEURALGATE_API_KEY` на сервере OpenCode, в конфиге хранится только ссылка на неё. Включается командой `/o/model-weak`.
+- Слабая по умолчанию (команды, рутина, компактизация): `zai/glm-4.7-flash` — GLM-4.7-Flash. Фактический выбор — в `opencode.json` проекта.
+- Резерв слабой: `neuralgate/nvidia/nemotron-3.5-lightning:free` — Nemotron 3.5 Lightning через `neuralgate`, ключ через `NEURALGATE_API_KEY`.
+- Если слабые модели недоступны: `/o/one-model` временно переводит слабых агентов и команды на сильную модель; повторный вызов возвращает слабую.
 
 ## Проверки
 

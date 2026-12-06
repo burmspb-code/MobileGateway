@@ -79,11 +79,15 @@
 
 ## `/o/model-strong`
 
-Переключи только основную модель: `opencode/hy4-flash-free` ↔ `opencode/deepseek-v4.1-flash-free`. Текущую определи по `model` и `agents.build.model` в `opencode.json`. Меняй эти два поля в `opencode.json` проекта и kit, а также ID основной модели в документах; слабые модели и `compaction.buffer` не трогай. Покажи активную модель и список изменённых файлов; коммит — по общему правилу.
+Переключи только основную модель: `opencode/hy4-flash-free` ↔ `opencode/deepseek-v4.1-flash-free`. Текущую определи по `model` и `agents.build.model` в `opencode.json`. Меняй эти два поля в `opencode.json` текущего проекта, а также ID основной модели в документах; слабые модели и `compaction.buffer` не трогай. Покажи активную модель и список изменённых файлов; коммит — по общему правилу.
 
 ## `/o/model-weak`
 
-Переключи только слабую модель: `zai/glm-4.7-flash` ↔ `neuralgate/nvidia/nemotron-3.5-lightning:free`. Текущую определи по слабым агентам в `opencode.json`. Меняй `agents.interviewer.model`, `agents.finisher.model`, `agents.session_compactor.model`, `agents.compaction.model` в проекте и kit, `model:` во frontmatter команд (`model-strong.md` и `model-weak.md` не трогай) и ID слабой модели в документах. Перед переключением на резерв проверь `NEURALGATE_API_KEY` на сервере OpenCode: ключ в `opencode.json` не хранится. Покажи активную модель и список изменённых файлов; коммит — по общему правилу.
+Переключи только слабую модель: `zai/glm-4.7-flash` ↔ `neuralgate/nvidia/nemotron-3.5-lightning:free`. Текущую определи по слабым агентам в `opencode.json`. Меняй `agents.interviewer.model`, `agents.finisher.model`, `agents.session_compactor.model`, `agents.compaction.model` в текущем проекте, `model:` во frontmatter команд (`model-strong.md`, `model-weak.md` и `one-model.md` не трогай) и ID слабой модели в документах. Перед переключением на резерв проверь `NEURALGATE_API_KEY` на сервере OpenCode: ключ в `opencode.json` не хранится. Покажи активную модель и список изменённых файлов; коммит — по общему правилу.
+
+## `/o/one-model`
+
+Переведи оркестрацию на одну сильную модель, если слабые модели недоступны, или верни слабую модель обратно. У команды нет `model:` во frontmatter — она работает на модели сессии. Сильная модель — `model` и `agents.build.model` в `opencode.json`; при включении замени четыре слабых поля и `model:` во frontmatter команд на её ID, предыдущую слабую модель запомни строкой в `docs/handoff.md`; при возврате восстанови её из этой строки (по умолчанию `zai/glm-4.7-flash`). `model-strong.md`, `model-weak.md` и `one-model.md` не меняй. `compaction.buffer` и провайдеры не трогай. `_agent-kit` не меняй: выбор моделей локальный. Покажи режим, модель и список изменённых файлов; `ruff check .` и коммит — по общему правилу.
 
 ## Связи
 

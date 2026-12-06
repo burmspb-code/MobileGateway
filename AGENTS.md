@@ -69,8 +69,15 @@
 Настройка живёт в `opencode.json` (V2): `model` — основная модель, `agents` — агенты, `compaction` — автокомпактизация.
 
 - **Основная модель:** H4 flash Free OpenCode (`opencode/hy4-flash-free`) — сложные задачи, код, ревью, архитектура.
-- **Слабая модель:** GLM-4.7-Flash (`zai/glm-4.7-flash`) — субагенты `interviewer`, `finisher`, `session_compactor` и `agents.compaction.model`.
-- **Команды:** `/o/start`, `/o/finish`, `/o/topics`, `/o/switch`, `/o/close`, `/o/archive`, `/o/docs`, `/o/help`, `/o/update`, `/o/model-strong`, `/o/model-weak` — модель привязывается через YAML-frontmatter (`model:`), а не текстом в теле. `model-strong.md` и `model-weak.md` намеренно без `model:`, чтобы команды работали на модели сессии.
+- **Слабая модель (общий дефолт):** GLM-4.7-Flash (`zai/glm-4.7-flash`) — субагенты `interviewer`, `finisher`, `session_compactor` и `agents.compaction.model`; фактический выбор хранится в `opencode.json` конкретного проекта и может отличаться.
+- **Команды:** `/o/start`, `/o/finish`, `/o/topics`, `/o/switch`, `/o/close`, `/o/archive`, `/o/docs`, `/o/help`, `/o/update`, `/o/model-strong`, `/o/model-weak`, `/o/one-model` — модель привязывается через YAML-frontmatter (`model:`), а не текстом в теле. `model-strong.md`, `model-weak.md` и `one-model.md` намеренно без `model:`, чтобы команды работали на модели сессии.
 - **Компактизация:** `compaction.buffer: "20%"` — автокомпактизация при 80% контекста.
+- **Одна модель:** `/o/one-model` временно переводит слабых агентов и frontmatter команд на сильную модель, если слабые недоступны; повторный вызов возвращает слабую модель.
 
 Пользователь пишет промты — агент выполняет их. История решений — в `docs/decisions.md`; карточки тем описывают работу конкретного проекта и в шаблон не входят.
+
+## Режимы моделей
+
+- Команды `/o/model-strong`, `/o/model-weak` и `/o/one-model` универсальны и есть в каждом проекте.
+- Общий дефолт (в `_agent-kit`): основная `opencode/hy4-flash-free`, слабая `zai/glm-4.7-flash`, резерв слабой `neuralgate/nvidia/nemotron-3.5-lightning:free`.
+- Переключение моделей касается только текущего проекта: `_agent-kit` не меняется, `/o/update` сохраняет локальный выбор моделей.

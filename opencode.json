@@ -4,7 +4,9 @@
   "providers": {
     "neuralgate": {
       "name": "NeuralGate",
-      "env": ["NEURALGATE_API_KEY"],
+      "env": [
+        "NEURALGATE_API_KEY"
+      ],
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": {
         "baseURL": "https://api.neuralgate.ru/v1",

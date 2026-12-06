@@ -1,7 +1,8 @@
 ---
 title: Фиксы подключения модулей
-status: active
+status: closed
 created: 2026-12-05
+closed: 2026-12-06
 ---
 
 ## Цель

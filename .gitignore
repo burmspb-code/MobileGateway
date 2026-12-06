@@ -9,6 +9,14 @@ __pycache__/
 .venv/
 venv/
 
+# Локальные данные и конфигурация сервера (перенесено из API-server,
+# чтобы автозагрузка kit не теряла эти правила)
+.idea/
+data/
+/docs/private/
+/config/health-checks.json
+connection_settings.json
+
 # Команды оркестрации /o/* хранятся в git (решение 2026-12-05)
 !.opencode/
 !.opencode/commands/

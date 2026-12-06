@@ -9,13 +9,19 @@ import flet as ft
 from src.ui.views.camera_view import CameraView
 
 
-def _view(status: dict, events: list, control_result: dict, live_url: str = "http://x/live.m3u8"):
+def _view(
+    status: dict,
+    events: list,
+    control_result: dict,
+    live_url: str = "http://x/live.m3u8",
+    expires_in: int = 600,
+):
     """Создаёт окно камеры с предсказуемыми ответами API."""
     return CameraView(
         on_status=AsyncMock(return_value=status),
         on_events=AsyncMock(return_value=events),
         on_control=AsyncMock(return_value=control_result),
-        on_live=AsyncMock(return_value=live_url),
+        on_live=AsyncMock(return_value={"url": live_url, "expires_in": expires_in}),
         on_snapshot=AsyncMock(return_value="http://x/snapshot.jpg"),
         on_clip=AsyncMock(return_value="http://x/clip.mp4"),
     )
@@ -81,7 +87,12 @@ def test_camera_buttons_use_same_filled_style_and_new_labels():
     """Все кнопки действий имеют такой же фон, как «Статус»."""
     view = _view({}, [], {})
     rows = [control for control in view.controls if isinstance(control, ft.Row)]
-    buttons = [button for row in rows for button in row.controls]
+    buttons = [
+        control
+        for row in rows
+        for control in row.controls
+        if isinstance(control, ft.FilledButton)
+    ]
 
     assert [button.content for button in buttons] == [
         "Статус",
@@ -114,7 +125,51 @@ def test_live_opens_video():
 
     assert view.video_container.visible
     assert view.video.playlist[0].resource == "http://example.test/live.m3u8?token=x"
-    assert "Токен действует 5 минут" in view.result_text.value
+    assert "Токен действует 10 минут" in view.result_text.value
+
+
+def test_lifetime_message_uses_expires_in():
+    """Срок жизни токена выводится с правильным склонением."""
+    assert CameraView._format_lifetime(60) == "1 минута"
+    assert CameraView._format_lifetime(300) == "5 минут"
+    assert CameraView._format_lifetime(600) == "10 минут"
+
+
+def test_live_refresh_reopens_stream():
+    """По истечении задержки поток открывается заново с новым токеном."""
+    view = _view({}, [], {})
+    asyncio.run(view._show_live())
+    view.on_live.reset_mock()
+
+    asyncio.run(view._refresh_live(0))
+
+    assert view.on_live.await_count == 1
+    assert view.video_container.visible
+
+
+def test_camera_indicator_shows_online_and_offline():
+    """Индикатор отражает онлайн и оффлайн статус камеры."""
+    view = _view({"profile": "armed", "camera_online": True}, [], {})
+
+    asyncio.run(view._show_status())
+    assert view.camera_indicator.bgcolor == ft.Colors.GREEN_500
+    assert view.camera_indicator.tooltip == "Камера онлайн"
+
+    view.on_status = AsyncMock(return_value={"profile": "armed", "camera_online": False})
+    asyncio.run(view._show_status())
+    assert view.camera_indicator.bgcolor == ft.Colors.RED_500
+    assert view.camera_indicator.tooltip == "Камера оффлайн"
+
+
+def test_live_blocked_when_camera_offline():
+    """При оффлайн камере live не открывается и показывается причина."""
+    view = _view({"camera_online": False}, [], {})
+
+    asyncio.run(view._show_live())
+
+    assert not view.video_container.visible
+    assert "Камера оффлайн" in view.result_text.value
+    view.on_live.assert_not_awaited()
 
 
 def test_event_media_buttons_are_active():
@@ -160,4 +215,5 @@ def test_hide_result_clears_state_and_video():
     assert view.video.playlist == []
     assert not view.snapshot_container.visible
     assert view.snapshot_image.src == ""
+    assert view.camera_indicator.bgcolor == ft.Colors.GREY_400
     assert view.clear_button.disabled

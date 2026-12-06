@@ -1,5 +1,6 @@
 """Окно работы с камерой: статус, события и управление профилем."""
 
+import asyncio
 from datetime import datetime
 
 import flet as ft
@@ -19,6 +20,8 @@ class CameraView(ft.Column):
         self.on_snapshot = on_snapshot
         self.on_clip = on_clip
         self._armed = False
+        self._live_active = False
+        self._live_refresh_task = None
         self.expand = True
         self.scroll = ft.ScrollMode.AUTO
         self.spacing = 12
@@ -31,6 +34,13 @@ class CameraView(ft.Column):
             selectable=True,
         )
         self.events_list = ft.Column(spacing=6)
+        self.camera_indicator = ft.Container(
+            width=12,
+            height=12,
+            border_radius=6,
+            bgcolor=ft.Colors.GREY_400,
+            tooltip="Состояние камеры не проверялось",
+        )
         self.video = fv.Video(
             playlist=[],
             autoplay=True,
@@ -64,7 +74,12 @@ class CameraView(ft.Column):
         )
 
         self.controls = [
-            ft.Text("Камера", size=20, weight=ft.FontWeight.W_600),
+            ft.Row(
+                controls=[
+                    ft.Text("Камера", size=20, weight=ft.FontWeight.W_600),
+                    self.camera_indicator,
+                ]
+            ),
             ft.Text(
                 "Статус, события и управление профилем.",
                 size=13,
@@ -154,10 +169,13 @@ class CameraView(ft.Column):
         self.result_text.value = "Выберите действие с камерой."
         self.result_text.color = ft.Colors.BLACK_54
         self.events_list.controls = []
+        self._cancel_live_refresh()
+        self._live_active = False
         self.video.playlist = []
         self.video_container.visible = False
         self.snapshot_container.visible = False
         self.snapshot_image.src = ""
+        self._set_camera_online(None)
         self.clear_button.disabled = True
         self.clear_button.bgcolor = ft.Colors.GREY_400
         self._safe_update()
@@ -168,6 +186,33 @@ class CameraView(ft.Column):
             self.update()
         except RuntimeError:
             pass
+
+    def _cancel_live_refresh(self):
+        """Отменяет запланированное обновление HLS-токена."""
+        task = self._live_refresh_task
+        self._live_refresh_task = None
+        if task is None or task.done():
+            return
+        try:
+            current = asyncio.current_task()
+        except RuntimeError:
+            current = None
+        if task is not current:
+            task.cancel()
+
+    def _set_camera_online(self, online: bool | None):
+        """Подсвечивает индикатор камеры по результату проверки статуса."""
+        if online is None:
+            color = ft.Colors.GREY_400
+            tooltip = "Состояние камеры не проверялось"
+        elif online:
+            color = ft.Colors.GREEN_500
+            tooltip = "Камера онлайн"
+        else:
+            color = ft.Colors.RED_500
+            tooltip = "Камера оффлайн"
+        self.camera_indicator.bgcolor = color
+        self.camera_indicator.tooltip = tooltip
 
     def _format_status(self, status: dict) -> str:
         """Форматирует статус камеры в читаемый текст."""
@@ -191,6 +236,7 @@ class CameraView(ft.Column):
             self._set_result(f"Ошибка получения статуса: {error}", error=True)
             return
         self.events_list.controls = []
+        self._set_camera_online(status.get("camera_online"))
         self._update_arm_state(status.get("profile") == "armed")
         self._set_result(self._format_status(status))
 
@@ -279,16 +325,68 @@ class CameraView(ft.Column):
         self._set_result(f"Профиль '{actual}' установлен: {state}")
         self._safe_update()
 
+    @staticmethod
+    def _format_lifetime(expires_in: int) -> str:
+        """Форматирует срок жизни токена в минутах с русским склонением."""
+        minutes = max(1, int(expires_in) // 60)
+        if minutes % 10 == 1 and minutes % 100 != 11:
+            word = "минута"
+        elif 2 <= minutes % 10 <= 4 and not 12 <= minutes % 100 <= 14:
+            word = "минуты"
+        else:
+            word = "минут"
+        return f"{minutes} {word}"
+
+    def _schedule_live_refresh(self, expires_in: int):
+        """Планирует обновление HLS-токена до окончания срока действия."""
+        if self.parent is None:
+            return
+        self._cancel_live_refresh()
+        delay = max(int(expires_in) - 30, 5)
+        self._live_refresh_task = asyncio.create_task(self._refresh_live(delay))
+
+    async def _refresh_live(self, delay: float):
+        """Обновляет токен и перезапускает поток, если live ещё открыт."""
+        await asyncio.sleep(delay)
+        if not self._live_active:
+            return
+        await self._show_live()
+
     async def _show_live(self):
-        """Получает live-токен и открывает видео в текущем времени."""
+        """Проверяет камеру, получает HLS-токен и открывает поток."""
         try:
-            url = await self.on_live()
+            status = await self.on_status()
+        except Exception:
+            status = None
+        if status is not None:
+            online = status.get("camera_online")
+            self._set_camera_online(online)
+            if online is False:
+                self._cancel_live_refresh()
+                self._live_active = False
+                self._set_result("Камера оффлайн — поток недоступен.", error=True)
+                return
+        try:
+            data = await self.on_live()
         except Exception as error:
             self._set_result(f"Ошибка открытия видео: {error}", error=True)
             return
+        if isinstance(data, dict):
+            url = data.get("url", "")
+            expires_in = int(data.get("expires_in", 300))
+        else:
+            url = data
+            expires_in = 300
+        if not url:
+            self._set_result("Сервер не вернул адрес live-потока.", error=True)
+            return
         self.video.playlist = [fv.VideoMedia(resource=url)]
         self.video_container.visible = True
-        self._set_result("Live-поток открыт. Токен действует 5 минут.")
+        self._live_active = True
+        self._schedule_live_refresh(expires_in)
+        self._set_result(
+            f"Live-поток открыт. Токен действует {self._format_lifetime(expires_in)}."
+        )
 
     async def _open_snapshot(self, event: dict):
         """Открывает снимок выбранного события."""
@@ -308,6 +406,8 @@ class CameraView(ft.Column):
         except Exception as error:
             self._set_result(f"Ошибка открытия клипа: {error}", error=True)
             return
+        self._cancel_live_refresh()
+        self._live_active = False
         self.video.playlist = [fv.VideoMedia(resource=url)]
         self.video_container.visible = True
         self._set_result("Клип события открыт.")

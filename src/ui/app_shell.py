@@ -438,15 +438,15 @@ class AppShell(ft.Column):
         """Возвращает базовый адрес сервера без пути API для медиа."""
         return self.connection_settings.normalized().api_url.rstrip("/")
 
-    async def _camera_live_data(self) -> str:
-        """Возвращает абсолютный адрес live-потока с коротким токеном."""
+    async def _camera_live_data(self) -> dict:
+        """Возвращает абсолютный адрес live-потока и срок жизни токена."""
         result = await self.api_client.get_camera_live_token(self.connection_settings)
         url = result.get("url", "")
         if not url:
             raise ValueError("Сервер не вернул адрес live-потока.")
-        if url.startswith("http://") or url.startswith("https://"):
-            return url
-        return f"{self._media_base_url()}{url}"
+        if not (url.startswith("http://") or url.startswith("https://")):
+            url = f"{self._media_base_url()}{url}"
+        return {"url": url, "expires_in": int(result.get("expires_in", 300))}
 
     def _media_url(self, url: str) -> str:
         """Превращает относительный URL медиа в абсолютный."""

@@ -177,7 +177,10 @@ def test_live_url_does_not_duplicate_api_suffix():
 
     url = asyncio.run(shell._camera_live_data())
 
-    assert url == "https://example.test/api/mib/camera/live/main.m3u8?token=x"
+    assert url == {
+        "url": "https://example.test/api/mib/camera/live/main.m3u8?token=x",
+        "expires_in": 300,
+    }
 
 
 def test_media_url_does_not_duplicate_api_prefix():

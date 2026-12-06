@@ -1,6 +1,7 @@
 """Окно работы с камерой: статус, события и управление профилем."""
 
 import asyncio
+import re
 from datetime import datetime
 
 import flet as ft
@@ -345,6 +346,59 @@ class CameraView(ft.Column):
         self._set_result(f"Профиль '{actual}' установлен: {state}")
         self._safe_update()
 
+    def _format_stream_message(
+        self, status: dict | None, quality: str, playlist: str, expires_in: int
+    ) -> str:
+        """Собирает сообщение над видео с параметрами потока и токена."""
+        quality_name = "экономный поток" if quality == "sub" else "основной поток"
+        parts = [f"Live-поток открыт: {quality_name}"]
+        if status:
+            fps = status.get("camera_fps")
+            if fps:
+                parts.append(f"FPS: {fps}")
+            connection = status.get("connection_quality")
+            if connection and connection != "unknown":
+                parts.append(f"качество: {connection}")
+        params = self._parse_stream_params(playlist)
+        bitrate = self._format_bitrate(params["bitrate"])
+        if bitrate:
+            parts.append(bitrate)
+        codec = self._format_codec(params["codec"])
+        if codec:
+            parts.append(codec)
+        parts.append(f"токен на {self._format_lifetime(expires_in)}")
+        return " · ".join(parts)
+
+    @staticmethod
+    def _parse_stream_params(playlist: str) -> dict:
+        """Извлекает битрейт и кодек из мастер-плейлиста HLS."""
+        bitrate_match = re.search(r"BANDWIDTH=(\d+)", playlist)
+        codec_match = re.search(r'CODECS="([^"]+)"', playlist)
+        return {
+            "bitrate": int(bitrate_match.group(1)) if bitrate_match else None,
+            "codec": codec_match.group(1) if codec_match else None,
+        }
+
+    @staticmethod
+    def _format_bitrate(bitrate: int | None) -> str:
+        """Форматирует битрейт потока в читаемый вид."""
+        if not bitrate:
+            return ""
+        if bitrate >= 1_000_000:
+            return f"{bitrate / 1_000_000:.1f} Мбит/с".replace(".", ",")
+        return f"{bitrate // 1000} кбит/с"
+
+    @staticmethod
+    def _format_codec(codec: str | None) -> str:
+        """Превращает кодек из плейлиста в короткое название."""
+        if not codec:
+            return ""
+        if codec.startswith("hvc"):
+            return "HEVC"
+        if codec.startswith("avc"):
+            return "H.264"
+        return codec.split(",")[0]
+
     @staticmethod
     def _format_lifetime(expires_in: int) -> str:
         """Форматирует срок жизни токена в минутах с русским склонением."""
@@ -396,9 +450,13 @@ class CameraView(ft.Column):
         if isinstance(data, dict):
             url = data.get("url", "")
             expires_in = int(data.get("expires_in", 300))
+            quality = data.get("quality", "main")
+            playlist = data.get("playlist", "")
         else:
             url = data
             expires_in = 300
+            quality = "main"
+            playlist = ""
         if not url:
             self._set_result("Сервер не вернул адрес live-потока.", error=True)
             return
@@ -406,9 +464,7 @@ class CameraView(ft.Column):
         self.video_container.visible = True
         self._live_active = True
         self._schedule_live_refresh(expires_in)
-        self._set_result(
-            f"Live-поток открыт. Токен действует {self._format_lifetime(expires_in)}."
-        )
+        self._set_result(self._format_stream_message(status, quality, playlist, expires_in))
 
     async def _open_snapshot(self, event: dict):
         """Открывает снимок выбранного события."""

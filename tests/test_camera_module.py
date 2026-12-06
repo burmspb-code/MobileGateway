@@ -206,3 +206,27 @@ def test_error_handling_invalid_profile():
         assert False, "Expected ValueError"
     except ValueError as e:
         assert "Сервер ответил ошибкой (422)" in str(e)
+
+
+def test_get_camera_live_playlist_success():
+    """Мастер-плейлист запрашивается с HLS-токеном в query."""
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Фиксирует адрес и возвращает плейлист."""
+        captured["url"] = str(request.url)
+        return httpx.Response(
+            200,
+            text='#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=192000,CODECS="hvc1.1.6.L153.B0"\n'
+            "/api/mib/camera/live/hls/playlist.m3u8?id=abc&token=t\n",
+        )
+
+    client = ApiClient(transport=httpx.MockTransport(handler))
+    playlist = asyncio.run(
+        client.get_camera_live_playlist(_settings("access"), "main", "hls-token")
+    )
+
+    assert "BANDWIDTH=192000" in playlist
+    assert captured["url"] == (
+        "https://example.test/api/mib/camera/live/main.m3u8?token=hls-token"
+    )

@@ -41,6 +41,12 @@ class _ApiClient:
         """Возвращает заданный адрес live-потока."""
         return self._live_result
 
+    async def get_camera_live_playlist(
+        self, settings: ConnectionSettings, quality: str, token: str
+    ) -> str:
+        """Имитирует мастер-плейлист без параметров кодирования."""
+        return ""
+
     async def get_modules_info(self, settings: ConnectionSettings):
         """Имитация получения информации о модулях."""
         return None
@@ -202,14 +208,20 @@ def test_live_url_does_not_duplicate_api_suffix():
     shell = _shell(ConnectionSettings(api_url="https://example.test/api", api_token="token"))
     shell.api_client = _ApiClient(
         TokenCheckResult(True, "Токен действителен."),
-        {"url": "/api/mib/camera/live/main.m3u8?token=x"},
+        {
+            "url": "/api/mib/camera/live/main.m3u8?token=x",
+            "token": "x",
+            "expires_in": 600,
+        },
     )
 
     url = asyncio.run(shell._camera_live_data())
 
     assert url == {
         "url": "https://example.test/api/mib/camera/live/main.m3u8?token=x",
-        "expires_in": 300,
+        "expires_in": 600,
+        "quality": "main",
+        "playlist": "",
     }
 
 

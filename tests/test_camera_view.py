@@ -15,13 +15,22 @@ def _view(
     control_result: dict,
     live_url: str = "http://x/live.m3u8",
     expires_in: int = 600,
+    quality: str = "main",
+    playlist: str = "",
 ):
     """Создаёт окно камеры с предсказуемыми ответами API."""
     return CameraView(
         on_status=AsyncMock(return_value=status),
         on_events=AsyncMock(return_value=events),
         on_control=AsyncMock(return_value=control_result),
-        on_live=AsyncMock(return_value={"url": live_url, "expires_in": expires_in}),
+        on_live=AsyncMock(
+            return_value={
+                "url": live_url,
+                "expires_in": expires_in,
+                "quality": quality,
+                "playlist": playlist,
+            }
+        ),
         on_snapshot=AsyncMock(return_value="http://x/snapshot.jpg"),
         on_clip=AsyncMock(return_value="http://x/clip.mp4"),
     )
@@ -127,7 +136,8 @@ def test_live_opens_video():
 
     assert view.video_container.visible
     assert view.video.playlist[0].resource == "http://example.test/live.m3u8?token=x"
-    assert "Токен действует 10 минут" in view.result_text.value
+    assert "основной поток" in view.result_text.value
+    assert "токен на 10 минут" in view.result_text.value
 
 
 def test_refresh_indicator_reads_status_without_changing_result():
@@ -165,6 +175,28 @@ def test_live_refresh_reopens_stream():
 
     assert view.on_live.await_count == 1
     assert view.video_container.visible
+
+
+def test_live_message_shows_stream_parameters():
+    """Над видео выводятся качество, FPS, битрейт, кодек и срок токена."""
+    view = _view(
+        {"camera_online": True, "camera_fps": 5.0, "connection_quality": "excellent"},
+        [],
+        {},
+        live_url="http://x/sub.m3u8?token=x",
+        quality="sub",
+        playlist='#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=192000,CODECS="hvc1.1.6.L153.B0"\n',
+    )
+
+    asyncio.run(view._show_live())
+
+    message = view.result_text.value
+    assert "экономный поток" in message
+    assert "FPS: 5.0" in message
+    assert "качество: excellent" in message
+    assert "192 кбит/с" in message
+    assert "HEVC" in message
+    assert "токен на 10 минут" in message
 
 
 def test_camera_indicator_shows_online_and_offline():

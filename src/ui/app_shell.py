@@ -441,14 +441,29 @@ class AppShell(ft.Column):
         return self.connection_settings.normalized().api_url.rstrip("/")
 
     async def _camera_live_data(self) -> dict:
-        """Возвращает абсолютный адрес live-потока и срок жизни токена."""
+        """Возвращает адрес потока, срок токена и параметры из плейлиста."""
         result = await self.api_client.get_camera_live_token(self.connection_settings)
         url = result.get("url", "")
         if not url:
             raise ValueError("Сервер не вернул адрес live-потока.")
         if not (url.startswith("http://") or url.startswith("https://")):
             url = f"{self._media_base_url()}{url}"
-        return {"url": url, "expires_in": int(result.get("expires_in", 300))}
+        quality = "sub" if "/sub.m3u8" in url else "main"
+        playlist = ""
+        token = result.get("token", "")
+        if token:
+            try:
+                playlist = await self.api_client.get_camera_live_playlist(
+                    self.connection_settings, quality, token
+                )
+            except Exception:
+                playlist = ""
+        return {
+            "url": url,
+            "expires_in": int(result.get("expires_in", 300)),
+            "quality": quality,
+            "playlist": playlist,
+        }
 
     def _media_url(self, url: str) -> str:
         """Превращает относительный URL медиа в абсолютный."""

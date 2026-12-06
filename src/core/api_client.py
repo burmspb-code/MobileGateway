@@ -686,6 +686,36 @@ class ApiClient:
         """Получает короткоживущий HLS-токен и адрес live-потока."""
         return await self.get_media_token(settings, "/api/mib/camera/live/token")
 
+    async def get_camera_live_playlist(
+        self, settings: ConnectionSettings, quality: str, token: str
+    ) -> str:
+        """Получает мастер-плейлист live-потока с параметрами кодирования."""
+        if quality not in ("main", "sub"):
+            raise ValueError("Неизвестное качество live-потока.")
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}/api/mib/camera/live/{quality}.m3u8"
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, params={"token": token})
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении плейлиста")
+
+        if response.status_code == 401:
+            raise ValueError("Токен потока недействителен или истёк.")
+        if response.status_code == 404:
+            raise ValueError("Поток камеры недоступен.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+        return response.text
+
     async def get_camera_status(self, settings: ConnectionSettings) -> dict:
         """Получает статус камеры."""
         normalized = settings.normalized()

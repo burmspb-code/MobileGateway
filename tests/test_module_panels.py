@@ -44,11 +44,11 @@ def test_invalid_stored_timeout_falls_back_to_20(tmp_path):
 def test_module_panels_build_and_toggle_docs():
     """Панели модулей показывают рабочее действие и кнопку описания."""
     check_health = AsyncMock()
-    camera_status = AsyncMock()
+    open_module = MagicMock()
     home = HomeView(
         on_open_settings=lambda: None,
         on_check_health=check_health,
-        on_camera_status=camera_status,
+        on_open_module=open_module,
     )
     home.set_capabilities(
         [],
@@ -85,7 +85,7 @@ def test_module_panels_build_and_toggle_docs():
     assert action_button.content == "Проверить здоровье"
     assert action_button.bgcolor is None
     camera_panel = home.module_panels.controls[1].content.controls
-    assert camera_panel[2].controls[0].content == "Статус камеры"
+    assert camera_panel[2].controls[0].content == "Работа с камерой"
     assert not docs_button.disabled
     assert isinstance(docs_button, ft.FilledButton)
     assert docs_button.bgcolor is None  # фон «Открыть настройки» из темы
@@ -107,7 +107,7 @@ def test_module_panels_build_and_toggle_docs():
     asyncio.run(action_button.on_click(None))
     check_health.assert_awaited_once()
     asyncio.run(camera_panel[2].controls[0].on_click(None))
-    camera_status.assert_awaited_once()
+    open_module.assert_called_once_with("camera")
 
 
 def test_click_handlers_are_awaitable():

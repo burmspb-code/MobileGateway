@@ -20,11 +20,13 @@ class HomeView(ft.Column):
 
     def __init__(self, on_open_settings, on_check_health, on_refresh_capabilities=None, 
                  on_health_check_specific=None, on_security_report=None,
-                 on_camera_status=None, on_camera_events=None, on_camera_control=None):
+                 on_camera_status=None, on_camera_events=None, on_camera_control=None,
+                 on_open_module=None):
         """Собирает карточку подключения и динамические модули."""
         super().__init__()
         self.on_open_settings = on_open_settings
         self.on_check_health = on_check_health
+        self.on_open_module = on_open_module
         self.on_refresh_capabilities = on_refresh_capabilities
         self.on_health_check_specific = on_health_check_specific
         self.on_security_report = on_security_report
@@ -235,17 +237,27 @@ class HomeView(ft.Column):
 
         return handler
 
+    async def _open_module(self, name: str):
+        """Открывает рабочее окно модуля через колбэк каркаса."""
+        if self.on_open_module is not None:
+            self.on_open_module(name)
+
     def _module_action(self, name: str):
-        """Возвращает подпись, иконку и обработчик действия для панели модуля."""
+        """Возвращает подпись, иконку, обработчик и аргументы действия панели."""
         if name == "health":
-            return "Проверить здоровье", ft.Icons.MONITOR_HEART, self._on_health_check
+            return (
+                "Проверить здоровье",
+                ft.Icons.MONITOR_HEART,
+                self._on_health_check,
+                (),
+            )
         if name == "camera":
-            return "Статус камеры", ft.Icons.CAMERA_ALT, self._on_camera_status
-        return "Установить", ft.Icons.BUILD, None
+            return "Работа с камерой", ft.Icons.CAMERA_ALT, self._open_module, (name,)
+        return "Установить", ft.Icons.BUILD, None, ()
 
     def _build_module_panel(self, module: dict):
         """Строит панель модуля с рабочим действием и описанием."""
-        action_title, action_icon, action_handler = self._module_action(
+        action_title, action_icon, action_handler, action_args = self._module_action(
             module.get("name", "")
         )
         docs_text = ft.Text(
@@ -315,7 +327,7 @@ class HomeView(ft.Column):
                                 ),
                                 style=MODULE_BUTTON_STYLE,
                                 on_click=(
-                                    self._async_handler(action_handler)
+                                    self._async_handler(action_handler, *action_args)
                                     if action_handler is not None
                                     else None
                                 ),

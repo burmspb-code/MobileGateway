@@ -2,6 +2,7 @@
 
 ## Активные темы
 - [server_architecture_refactoring](./server_architecture_refactoring.md) - Рефакторинг по архитектуре сервера 🔄
+- [camera_workspace](./camera_workspace.md) - Рабочие окна модулей 🔄
 
 ## Завершённые темы
 - [health_module](./health_module.md) - Реализация модуля Health ✅

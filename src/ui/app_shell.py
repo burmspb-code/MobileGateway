@@ -10,6 +10,7 @@ from src.core.api_client import (
 )
 from src.core.config import ConnectionSettings
 from src.core.settings_store import SettingsStore
+from src.ui.views.camera_view import CameraView
 from src.ui.views.home_view import HomeView
 from src.ui.views.settings_view import SettingsView
 
@@ -46,6 +47,12 @@ class AppShell(ft.Column):
             on_camera_status=self._on_camera_status,
             on_camera_events=self._on_camera_events,
             on_camera_control=self._on_camera_control,
+            on_open_module=self.open_module,
+        )
+        self.camera_view = CameraView(
+            on_status=self._camera_status_data,
+            on_events=self._camera_events_data,
+            on_control=self._camera_control_data,
         )
         self.settings_view = SettingsView(
             initial=self.connection_settings,
@@ -111,6 +118,13 @@ class AppShell(ft.Column):
         
         # Обновляем состояние кнопки обновления модулей после перехода на экран
         self.settings_view.update_connection_state(self._has_connection())
+
+    def open_module(self, name: str):
+        """Открывает рабочее окно модуля по его имени."""
+        if name != "camera":
+            return
+        self.current_view = "module:camera"
+        self._render()
 
     def _go_back(self, e):
         """Возвращает на основной экран, проверяя несохранённые настройки."""
@@ -292,6 +306,11 @@ class AppShell(ft.Column):
             self.settings_button.visible = False
             self.title.value = "Настройки"
             self.content_host.content = self.settings_view
+        elif self.current_view == "module:camera":
+            self.back_button.visible = True
+            self.settings_button.visible = True
+            self.title.value = "Камера"
+            self.content_host.content = self.camera_view
         else:
             self.back_button.visible = False
             self.settings_button.visible = True
@@ -368,55 +387,53 @@ class AppShell(ft.Column):
         except Exception as e:
             self._show_message(f"Ошибка при получении отчёта безопасности: {e!s}", error=True)
 
+    async def _camera_status_data(self) -> dict:
+        """Возвращает статус камеры с сервера."""
+        return await self.api_client.get_camera_status(self.connection_settings)
+
+    async def _camera_events_data(self, limit: int = 20) -> list:
+        """Возвращает последние события камеры с сервера."""
+        return await self.api_client.get_camera_events(
+            self.connection_settings, limit=limit
+        )
+
+    async def _camera_control_data(self, profile: str) -> dict:
+        """Устанавливает профиль камеры и возвращает ответ сервера."""
+        return await self.api_client.control_camera(self.connection_settings, profile)
+
     async def _on_camera_status(self):
-        """Получает и показывает статус камеры."""
+        """Показывает краткий статус камеры на главном экране."""
         try:
-            status = await self.api_client.get_camera_status(self.connection_settings)
+            status = await self._camera_status_data()
             message = f"Статус камеры: {status.get('profile', 'unknown')}"
             if status.get('camera_online'):
                 message += f", онлайн, FPS: {status.get('camera_fps', 0)}"
-                message += f", качество: {status.get('connection_quality', 'unknown')}"
-                if status.get('detection_enabled'):
-                    message += ", обнаружение включено"
             else:
                 message += ", оффлайн"
-            
             self._show_message(message)
         except Exception as e:
             self._show_message(f"Ошибка при получении статуса камеры: {e!s}", error=True)
 
     async def _on_camera_events(self):
-        """Показывает события камеры."""
+        """Показывает краткий список событий на главном экране."""
         try:
-            events = await self.api_client.get_camera_events(self.connection_settings, limit=10)
+            events = await self._camera_events_data(10)
             if not events:
                 self._show_message("Нет событий камеры")
                 return
-                
             message = f"Найдено {len(events)} событий:\n"
-            for event in events[:5]:  # Показываем только первые 5
-                time_str = f"{event.get('time', 0):.0f}"
-                label = event.get('label', 'unknown')
-                score = event.get('score', 0)
-                has_media = "снимок" if event.get('has_snapshot') else ""
-                has_media += " и клип" if event.get('has_clip') and has_media else " клип" if event.get('has_clip') else ""
-                
-                message += f"- {time_str}: {label} (доверие: {score:.2f}) {has_media}\n"
-            
-            if len(events) > 5:
-                message += f"... и ещё {len(events) - 5} событий"
-                
+            for event in events[:5]:
+                message += (
+                    f"- {event.get('time', 0):.0f}: {event.get('label', 'unknown')} "
+                    f"({event.get('score', 0):.2f})\n"
+                )
             self._show_message(message)
         except Exception as e:
             self._show_message(f"Ошибка при получении событий камеры: {e!s}", error=True)
 
     async def _on_camera_control(self):
-        """Открывает управление камерой."""
-        try:
-            # В реальном приложении здесь будет диалог выбора профиля
-            self._show_message("Заглушка: управление камерой")
-        except Exception as e:
-            self._show_message(f"Ошибка при управлении камерой: {e!s}", error=True)
+        """Перенаправляет к управлению профилем в окне камеры."""
+        self._show_message("Откройте «Работа с камерой» для управления профилем.")
 
     async def _on_module_toggle(self, module_name: str, enable: bool):
         """Переключает состояние модуля (включение/отключение)."""

@@ -62,6 +62,25 @@ def _shell(settings: ConnectionSettings) -> AppShell:
     return AppShell(_Page(), settings_store=_Store(settings))
 
 
+def test_open_camera_module_view_and_back():
+    """Кнопка панели открывает окно камеры, «Назад» возвращает домой."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+
+    shell.open_module("camera")
+
+    assert shell.current_view == "module:camera"
+    assert shell.content_host.content is shell.camera_view
+    assert shell.title.value == "Камера"
+    assert shell.back_button.visible
+    assert shell.settings_button.visible
+
+    shell._go_back(None)
+
+    assert shell.current_view == "home"
+    assert shell.content_host.content is shell.home_view
+    assert not shell.back_button.visible
+
+
 def test_status_green_when_token_exists():
     """С токеном индикатор зелёный и говорит «Подключено»."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))

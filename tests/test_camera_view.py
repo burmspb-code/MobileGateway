@@ -16,6 +16,8 @@ def _view(status: dict, events: list, control_result: dict, live_url: str = "htt
         on_events=AsyncMock(return_value=events),
         on_control=AsyncMock(return_value=control_result),
         on_live=AsyncMock(return_value=live_url),
+        on_snapshot=AsyncMock(return_value="http://x/snapshot.jpg"),
+        on_clip=AsyncMock(return_value="http://x/clip.mp4"),
     )
 
 
@@ -95,6 +97,12 @@ def test_camera_buttons_use_same_filled_style_and_new_labels():
     assert card.bgcolor == ft.Colors.TEAL_200
     clear_button = card.content.content.controls[0].controls[1]
     assert clear_button.content == "Очистить"
+    assert clear_button.tooltip == "Очистить вывод"
+    assert clear_button.disabled
+    assert clear_button.bgcolor == ft.Colors.GREY_400
+
+    view._set_result("Есть состояние")
+    assert not clear_button.disabled
     assert clear_button.bgcolor == ft.Colors.RED_700
 
 
@@ -107,6 +115,33 @@ def test_live_opens_video():
     assert view.video_container.visible
     assert view.video.playlist[0].resource == "http://example.test/live.m3u8?token=x"
     assert "Токен действует 5 минут" in view.result_text.value
+
+
+def test_event_media_buttons_are_active():
+    """Кнопки снимка и клипа активны и открывают медиа события."""
+    view = _view({}, [], {})
+    event = {
+        "id": "e1",
+        "time": 1796025539.0,
+        "label": "person",
+        "score": 0.8,
+        "has_snapshot": True,
+        "has_clip": True,
+    }
+    row = view._build_event_row(event).content.controls[2]
+    snapshot_button, clip_button = row.controls
+    assert not snapshot_button.disabled
+    assert not clip_button.disabled
+
+    asyncio.run(snapshot_button.on_click(None))
+    assert view.snapshot_container.visible
+    assert view.snapshot_image.src == "http://x/snapshot.jpg"
+    view.on_snapshot.assert_awaited_once_with(event)
+
+    asyncio.run(clip_button.on_click(None))
+    assert view.video_container.visible
+    assert view.video.playlist[0].resource == "http://x/clip.mp4"
+    view.on_clip.assert_awaited_once_with(event)
 
 
 def test_hide_result_clears_state_and_video():
@@ -123,3 +158,6 @@ def test_hide_result_clears_state_and_video():
     assert view.events_list.controls == []
     assert not view.video_container.visible
     assert view.video.playlist == []
+    assert not view.snapshot_container.visible
+    assert view.snapshot_image.src == ""
+    assert view.clear_button.disabled

@@ -9,13 +9,15 @@ import flet_video as fv
 class CameraView(ft.Column):
     """Рабочее окно модуля камеры с действиями по его API-эндпоинтам."""
 
-    def __init__(self, on_status, on_events, on_control, on_live):
-        """Собирает кнопки действий, состояние и видеоплеер."""
+    def __init__(self, on_status, on_events, on_control, on_live, on_snapshot, on_clip):
+        """Собирает кнопки действий, состояние, снимок и видеоплеер."""
         super().__init__()
         self.on_status = on_status
         self.on_events = on_events
         self.on_control = on_control
         self.on_live = on_live
+        self.on_snapshot = on_snapshot
+        self.on_clip = on_clip
         self._armed = False
         self.expand = True
         self.scroll = ft.ScrollMode.AUTO
@@ -29,17 +31,36 @@ class CameraView(ft.Column):
             selectable=True,
         )
         self.events_list = ft.Column(spacing=6)
-        self.video = fv.Video(playlist=[], autoplay=True, expand=True)
+        self.video = fv.Video(
+            playlist=[],
+            autoplay=True,
+            expand=True,
+            on_error=self._video_error,
+        )
         self.video_container = ft.Container(
             visible=False,
             height=260,
             content=self.video,
+        )
+        self.snapshot_image = ft.Image(src="", fit=ft.BoxFit.CONTAIN)
+        self.snapshot_container = ft.Container(
+            visible=False,
+            height=220,
+            content=self.snapshot_image,
         )
         self.arm_button = ft.FilledButton(
             "Охрана",
             icon=ft.Icons.LOCK_OPEN,
             tooltip="Поставить на охрану",
             on_click=self._make_handler(self._toggle_arm),
+        )
+        self.clear_button = ft.FilledButton(
+            "Очистить",
+            disabled=True,
+            bgcolor=ft.Colors.GREY_400,
+            color=ft.Colors.WHITE,
+            tooltip="Очистить вывод",
+            on_click=self._hide_result,
         )
 
         self.controls = [
@@ -91,17 +112,12 @@ class CameraView(ft.Column):
                                         size=14,
                                         weight=ft.FontWeight.W_600,
                                     ),
-                                    ft.FilledButton(
-                                        "Очистить",
-                                        bgcolor=ft.Colors.RED_700,
-                                        color=ft.Colors.WHITE,
-                                        tooltip="Скрыть состояние",
-                                        on_click=self._hide_result,
-                                    ),
+                                    self.clear_button,
                                 ],
                             ),
                             self.result_text,
                             self.events_list,
+                            self.snapshot_container,
                             self.video_container,
                         ],
                     ),
@@ -118,10 +134,19 @@ class CameraView(ft.Column):
 
         return handler
 
+    def _video_error(self, e=None):
+        """Сообщает, что сервер или плеер не смог открыть видео."""
+        self._set_result(
+            "Не удалось воспроизвести видео: проверьте поток на сервере.",
+            error=True,
+        )
+
     def _set_result(self, message: str, *, error: bool = False):
         """Выводит текстовый результат действия в окне камеры."""
         self.result_text.value = message
         self.result_text.color = ft.Colors.RED_900 if error else ft.Colors.BLACK_87
+        self.clear_button.disabled = False
+        self.clear_button.bgcolor = ft.Colors.RED_700
         self._safe_update()
 
     def _hide_result(self, e=None):
@@ -131,6 +156,10 @@ class CameraView(ft.Column):
         self.events_list.controls = []
         self.video.playlist = []
         self.video_container.visible = False
+        self.snapshot_container.visible = False
+        self.snapshot_image.src = ""
+        self.clear_button.disabled = True
+        self.clear_button.bgcolor = ft.Colors.GREY_400
         self._safe_update()
 
     def _safe_update(self):
@@ -175,7 +204,7 @@ class CameraView(ft.Column):
             return str(event.get("time", "неизвестно"))
 
     def _build_event_row(self, event: dict) -> ft.Control:
-        """Строит строку события с заготовками под снимок и клип."""
+        """Строит строку события с кнопками снимка и клипа."""
         return ft.Container(
             padding=8,
             bgcolor=ft.Colors.SURFACE,
@@ -198,13 +227,15 @@ class CameraView(ft.Column):
                         controls=[
                             ft.FilledButton(
                                 "Снимок",
-                                disabled=True,
-                                tooltip="Медиа подключим на следующем шаге",
+                                disabled=not event.get("has_snapshot"),
+                                tooltip="Открыть снимок события",
+                                on_click=self._make_handler(self._open_snapshot, event),
                             ),
                             ft.FilledButton(
                                 "Клип",
-                                disabled=True,
-                                tooltip="Медиа подключим на следующем шаге",
+                                disabled=not event.get("has_clip"),
+                                tooltip="Воспроизвести клип события",
+                                on_click=self._make_handler(self._open_clip, event),
                             ),
                         ],
                     ),
@@ -258,3 +289,25 @@ class CameraView(ft.Column):
         self.video.playlist = [fv.VideoMedia(resource=url)]
         self.video_container.visible = True
         self._set_result("Live-поток открыт. Токен действует 5 минут.")
+
+    async def _open_snapshot(self, event: dict):
+        """Открывает снимок выбранного события."""
+        try:
+            url = await self.on_snapshot(event)
+        except Exception as error:
+            self._set_result(f"Ошибка открытия снимка: {error}", error=True)
+            return
+        self.snapshot_image.src = url
+        self.snapshot_container.visible = True
+        self._set_result("Снимок события открыт.")
+
+    async def _open_clip(self, event: dict):
+        """Воспроизводит клип выбранного события."""
+        try:
+            url = await self.on_clip(event)
+        except Exception as error:
+            self._set_result(f"Ошибка открытия клипа: {error}", error=True)
+            return
+        self.video.playlist = [fv.VideoMedia(resource=url)]
+        self.video_container.visible = True
+        self._set_result("Клип события открыт.")

@@ -54,6 +54,8 @@ class AppShell(ft.Column):
             on_events=self._camera_events_data,
             on_control=self._camera_control_data,
             on_live=self._camera_live_data,
+            on_snapshot=self._camera_snapshot_url,
+            on_clip=self._camera_clip_url,
         )
         self.settings_view = SettingsView(
             initial=self.connection_settings,
@@ -411,6 +413,22 @@ class AppShell(ft.Column):
         if url.startswith("http://") or url.startswith("https://"):
             return url
         return f"{self.connection_settings.api_url.rstrip('/')}{url}"
+
+    def _media_url(self, url: str) -> str:
+        """Превращает относительный URL медиа в абсолютный."""
+        if not url:
+            raise ValueError("Сервер не вернул адрес медиа.")
+        if url.startswith("http://") or url.startswith("https://"):
+            return url
+        return f"{self.connection_settings.api_url.rstrip('/')}{url}"
+
+    async def _camera_snapshot_url(self, event: dict) -> str:
+        """Возвращает абсолютный адрес снимка события."""
+        return self._media_url(event.get("snapshot_url", ""))
+
+    async def _camera_clip_url(self, event: dict) -> str:
+        """Возвращает абсолютный адрес клипа события."""
+        return self._media_url(event.get("clip_url", ""))
 
     async def _on_camera_status(self):
         """Показывает краткий статус камеры на главном экране."""

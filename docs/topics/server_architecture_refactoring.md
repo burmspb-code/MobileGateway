@@ -62,7 +62,8 @@ created: 2026-12-04
 - [Подключение к mib_server](mib_server.md) — 2026-12-05 изменён `docs/decisions.md`: решение о слабой модели Nemotron 3.5 Lightning; проверить при возобновлении.
 
 ## Связи
-- [Фиксы подключения модулей](module_connection_fixes.md) — 2026-12-05 создана тема; общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
-- [Фиксы подключения модулей](module_connection_fixes.md) — 2026-12-05 изменён `home_view.py`: описание модуля раскрывается текстовым блоком; проверить при возобновлении.
-- [Фиксы подключения модулей](module_connection_fixes.md) — 2026-12-06 затронуты `api_client.py` и `app_shell.py`: срок токена в часах, устранён дубль сообщения; проверить при возобновлении.
+- [Фиксы подключения модулей](./module_connection_fixes.md) — 2026-12-05 создана тема; общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
+- [Фиксы подключения модулей](./module_connection_fixes.md) — 2026-12-05 изменён `home_view.py`: описание модуля раскрывается текстовым блоком; проверить при возобновлении.
+- [Фиксы подключения модулей](./module_connection_fixes.md) — 2026-12-06 затронуты `api_client.py` и `app_shell.py`: срок токена в часах, устранён дубль сообщения; проверить при возобновлении.
+- [Фиксы подключения модулей](./module_connection_fixes.md) — 2026-12-06 закрыта; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

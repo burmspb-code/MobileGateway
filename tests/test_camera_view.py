@@ -70,14 +70,30 @@ def test_camera_view_handles_empty_events_and_errors():
     assert "Ошибка получения статуса" in view.result_text.value
 
 
-def test_camera_click_handlers_are_awaitable():
-    """Кнопки окна используют асинхронные обработчики для Flet."""
+def test_camera_buttons_use_same_filled_style_and_new_labels():
+    """Все кнопки действий имеют такой же фон, как «Статус»."""
     view = _view({}, [], {})
-    buttons = [
-        control
-        for control in view.controls
-        if isinstance(control, ft.Row)
+    rows = [control for control in view.controls if isinstance(control, ft.Row)]
+    buttons = [button for row in rows for button in row.controls]
+
+    assert [button.content for button in buttons] == [
+        "Статус",
+        "События",
+        "Охрана",
+        "Снять с Охраны",
     ]
-    handlers = [button.on_click for row in buttons for button in row.controls]
-    assert len(handlers) == 4
-    assert all(inspect.iscoroutinefunction(handler) for handler in handlers)
+    assert all(isinstance(button, ft.FilledButton) for button in buttons)
+    assert all(button.bgcolor is None for button in buttons)
+    assert all(inspect.iscoroutinefunction(button.on_click) for button in buttons)
+
+
+def test_hide_result_clears_state():
+    """Кнопка закрытия очищает показанную информацию и события."""
+    view = _view({}, [{"id": "e1", "time": 1796025539.0, "label": "person"}], {})
+    asyncio.run(view._show_events())
+    assert len(view.events_list.controls) == 1
+
+    view._hide_result()
+
+    assert view.result_text.value == "Выберите действие с камерой."
+    assert view.events_list.controls == []

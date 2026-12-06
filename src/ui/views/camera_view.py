@@ -42,7 +42,7 @@ class CameraView(ft.Column):
                         icon=ft.Icons.MONITOR_HEART,
                         on_click=self._make_handler(self._show_status),
                     ),
-                    ft.FilledTonalButton(
+                    ft.FilledButton(
                         "События",
                         icon=ft.Icons.EVENT,
                         on_click=self._make_handler(self._show_events),
@@ -53,12 +53,12 @@ class CameraView(ft.Column):
                 wrap=True,
                 controls=[
                     ft.FilledButton(
-                        "Вооружить",
+                        "Охрана",
                         icon=ft.Icons.LOCK,
                         on_click=self._make_handler(self._set_profile, "armed"),
                     ),
-                    ft.FilledTonalButton(
-                        "Разоружить",
+                    ft.FilledButton(
+                        "Снять с Охраны",
                         icon=ft.Icons.LOCK_OPEN,
                         on_click=self._make_handler(self._set_profile, "disarmed"),
                     ),
@@ -72,7 +72,21 @@ class CameraView(ft.Column):
                     content=ft.Column(
                         spacing=8,
                         controls=[
-                            ft.Text("Результат", size=14, weight=ft.FontWeight.W_600),
+                            ft.Row(
+                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                                controls=[
+                                    ft.Text(
+                                        "Состояние",
+                                        size=14,
+                                        weight=ft.FontWeight.W_600,
+                                    ),
+                                    ft.IconButton(
+                                        icon=ft.Icons.CLOSE,
+                                        tooltip="Скрыть состояние",
+                                        on_click=self._hide_result,
+                                    ),
+                                ],
+                            ),
                             self.result_text,
                             self.events_list,
                         ],
@@ -94,6 +108,13 @@ class CameraView(ft.Column):
         """Выводит текстовый результат действия в окне камеры."""
         self.result_text.value = message
         self.result_text.color = ft.Colors.ERROR if error else ft.Colors.ON_SURFACE
+        self._safe_update()
+
+    def _hide_result(self, e=None):
+        """Скрывает показанную информацию и очищает список событий."""
+        self.result_text.value = "Выберите действие с камерой."
+        self.result_text.color = ft.Colors.ON_SURFACE_VARIANT
+        self.events_list.controls = []
         self._safe_update()
 
     def _safe_update(self):
@@ -158,12 +179,12 @@ class CameraView(ft.Column):
                     ),
                     ft.Row(
                         controls=[
-                            ft.OutlinedButton(
+                            ft.FilledButton(
                                 "Снимок",
                                 disabled=True,
                                 tooltip="Медиа подключим на следующем шаге",
                             ),
-                            ft.OutlinedButton(
+                            ft.FilledButton(
                                 "Клип",
                                 disabled=True,
                                 tooltip="Медиа подключим на следующем шаге",

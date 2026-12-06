@@ -1,6 +1,6 @@
 ---
 description: Показать реестр активных и ожидающих тем
-model: zai/glm-4.7-flash
+model: neuralgate/nvidia/nemotron-3.5-lightning:free
 ---
 
 Выполни сценарий «`/o/topics`» из `docs/workflow.md`: прочитай `docs/topics/INDEX.md` и покажи активные и ожидающие темы через встроенный инструмент выбора — короткое название, статус и следующий шаг в описании.

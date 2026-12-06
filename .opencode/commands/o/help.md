@@ -1,6 +1,6 @@
 ---
 description: Показать список всех доступных команд `/o/*` с описаниями
-model: zai/glm-4.7-flash
+model: neuralgate/nvidia/nemotron-3.5-lightning:free
 ---
 
 Покажи на экране список всех доступных команд оркестрации.

@@ -38,7 +38,7 @@
 ## Модели
 
 - Основная (сложные задачи, код, ревью, архитектура): `opencode/hy4-flash-free` — H4 flash Free OpenCode.
-- Слабая по умолчанию (команды, рутина, компактизация): `zai/glm-4.7-flash` — GLM-4.7-Flash. Фактический выбор — в `opencode.json` проекта.
+- Слабая по умолчанию (команды, рутина, компактизация): `neuralgate/nvidia/nemotron-3.5-lightning:free` — Nemotron 3.5 Lightning. Фактический выбор — в `opencode.json` проекта.
 - Резерв слабой: `neuralgate/nvidia/nemotron-3.5-lightning:free` — Nemotron 3.5 Lightning через `neuralgate`, ключ через `NEURALGATE_API_KEY`.
 - Если слабые модели недоступны: `/o/one-model` временно переводит слабых агентов и команды на сильную модель; повторный вызов возвращает слабую.
 

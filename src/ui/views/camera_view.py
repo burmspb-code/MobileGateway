@@ -49,6 +49,22 @@ class CameraView(ft.Column):
             selectable=True,
         )
         self.save_progress = ft.ProgressRing(width=16, height=16, visible=False)
+        self.stream_info_checkbox = ft.Checkbox(
+            label="Параметры видео",
+            value=False,
+            on_change=self._toggle_stream_info,
+        )
+        self.stream_info_above = ft.Text(
+            "", size=12, color=ft.Colors.BLACK_87, selectable=True
+        )
+        self.stream_info_overlay_text = ft.Text("", size=12, color=ft.Colors.WHITE)
+        self.stream_info_overlay = ft.Container(
+            visible=False,
+            content=self.stream_info_overlay_text,
+            bgcolor=ft.Colors.with_opacity(0.65, ft.Colors.BLACK),
+            padding=8,
+            alignment=ft.Alignment.TOP_LEFT,
+        )
         self.events_list = ft.Column(spacing=6)
         self.camera_indicator = ft.Container(
             width=12,
@@ -66,7 +82,19 @@ class CameraView(ft.Column):
         self.video_container = ft.Container(
             visible=False,
             height=260,
-            content=self.video,
+            content=ft.Stack(
+                controls=[self.video, self.stream_info_overlay],
+                expand=True,
+            ),
+        )
+        self.video_section = ft.Column(
+            visible=False,
+            spacing=4,
+            controls=[
+                self.stream_info_checkbox,
+                self.stream_info_above,
+                self.video_container,
+            ],
         )
         self.snapshot_image = ft.Image(src="", fit=ft.BoxFit.CONTAIN)
         self.snapshot_container = ft.Container(
@@ -152,7 +180,7 @@ class CameraView(ft.Column):
                             ),
                             self.events_list,
                             self.snapshot_container,
-                            self.video_container,
+                            self.video_section,
                         ],
                     ),
                 ),
@@ -192,12 +220,31 @@ class CameraView(ft.Column):
         self._cancel_live_refresh()
         self._live_active = False
         self.video.playlist = []
-        self.video_container.visible = False
+        self._set_video_visible(False)
+        self._set_stream_info("")
         self.snapshot_container.visible = False
         self.snapshot_image.src = ""
         self.clear_button.disabled = True
         self.clear_button.bgcolor = ft.Colors.GREY_400
         self._safe_update()
+
+    def _toggle_stream_info(self, e=None):
+        """Размещает параметры видео поверх плеера или сразу над ним."""
+        overlay = self.stream_info_checkbox.value
+        self.stream_info_overlay.visible = overlay
+        self.stream_info_above.visible = not overlay
+        self._safe_update()
+
+    def _set_video_visible(self, visible: bool):
+        """Показывает или скрывает блок видео вместе с его параметрами."""
+        self.video_section.visible = visible
+        self.video_container.visible = visible
+        self._toggle_stream_info()
+
+    def _set_stream_info(self, message: str):
+        """Записывает параметры потока в оба варианта отображения."""
+        self.stream_info_above.value = message
+        self.stream_info_overlay_text.value = message
 
     def _safe_update(self):
         """Обновляет окно, игнорируя ошибку вне активной страницы."""
@@ -493,10 +540,11 @@ class CameraView(ft.Column):
             self._set_result("Сервер не вернул адрес live-потока.", error=True)
             return
         self.video.playlist = [fv.VideoMedia(resource=url)]
-        self.video_container.visible = True
+        self._set_video_visible(True)
         self._live_active = True
         self._schedule_live_refresh(expires_in)
-        self._set_result(self._format_stream_message(status, quality, playlist))
+        self._set_stream_info(self._format_stream_message(status, quality, playlist))
+        self._set_result("Видео открыто.")
 
     async def _open_snapshot(self, event: dict):
         """Открывает снимок выбранного события."""
@@ -521,7 +569,8 @@ class CameraView(ft.Column):
         self._cancel_live_refresh()
         self._live_active = False
         self.video.playlist = [fv.VideoMedia(resource=url)]
-        self.video_container.visible = True
+        self._set_video_visible(True)
+        self._set_stream_info("Клип события")
         self._set_result("Клип события открыт.")
 
     @staticmethod

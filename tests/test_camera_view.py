@@ -156,7 +156,8 @@ def test_live_opens_video():
 
     assert view.video_container.visible
     assert view.video.playlist[0].resource == "http://example.test/live.m3u8?token=x"
-    assert view.result_text.value == "основной поток"
+    assert view.stream_info_above.value == "основной поток"
+    assert view.stream_info_overlay_text.value == "основной поток"
 
 
 def test_refresh_indicator_reads_status_without_changing_result():
@@ -205,7 +206,7 @@ def test_live_message_shows_stream_parameters():
 
     asyncio.run(view._show_live())
 
-    message = view.result_text.value
+    message = view.stream_info_above.value
     assert message.startswith("экономный поток")
     assert "FPS: 5.0" in message
     assert "качество RTSP: excellent" in message
@@ -213,6 +214,24 @@ def test_live_message_shows_stream_parameters():
     assert "192 кбит/с" in message
     assert "HEVC" in message
     assert "токен" not in message
+
+
+def test_stream_info_checkbox_switches_overlay_and_above():
+    """Галочка переносит параметры видео поверх плеера или над ним."""
+    view = _view({}, [], {})
+    asyncio.run(view._show_live())
+
+    assert view.stream_info_checkbox.label == "Параметры видео"
+    assert not view.stream_info_checkbox.value
+    assert view.stream_info_above.visible
+    assert not view.stream_info_overlay.visible
+
+    view.stream_info_checkbox.value = True
+    view._toggle_stream_info()
+
+    assert not view.stream_info_above.visible
+    assert view.stream_info_overlay.visible
+    assert view.stream_info_overlay.content.value == view.stream_info_above.value
 
 
 def test_camera_indicator_shows_online_and_offline():
@@ -335,7 +354,10 @@ def test_hide_result_clears_state_and_video():
     assert view.result_text.value == "Выберите действие с камерой."
     assert view.events_list.controls == []
     assert not view.video_container.visible
+    assert not view.video_section.visible
     assert view.video.playlist == []
+    assert view.stream_info_above.value == ""
+    assert view.stream_info_overlay_text.value == ""
     assert not view.snapshot_container.visible
     assert view.snapshot_image.src == ""
     assert view.camera_indicator.bgcolor == ft.Colors.GREEN_500

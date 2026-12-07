@@ -289,6 +289,34 @@ def test_save_snapshot_and_clip_write_bytes():
     assert picker.calls[1]["src_bytes"] == b"clip"
 
 
+def test_save_shows_progress_until_download_finishes():
+    """Во время загрузки файла видны прогресс и уведомление, затем они скрываются."""
+    view = _view({}, [], {})
+    seen: list[tuple[bool, str]] = []
+
+    async def download(event):
+        """Фиксирует состояние индикации в момент загрузки."""
+        seen.append((view.save_progress.visible, view.result_text.value))
+        return b"snapshot"
+
+    view.on_save_snapshot = AsyncMock(side_effect=download)
+    asyncio.run(view._save_snapshot({"id": "e1"}))
+
+    assert seen == [(True, "Загружаю снимок…")]
+    assert not view.save_progress.visible
+    assert "Файл сохранён" in view.result_text.value
+
+
+def test_save_hides_progress_when_media_is_empty():
+    """При пустом ответе сервера прогресс скрывается и показывается ошибка."""
+    view = _view({}, [], {}, snapshot_bytes=b"")
+
+    asyncio.run(view._save_snapshot({"id": "e1"}))
+
+    assert not view.save_progress.visible
+    assert "пустое медиа" in view.result_text.value
+
+
 def test_hide_result_clears_state_and_video():
     """Кнопка «Очистить» убирает состояние, события и видео, но не индикатор."""
     view = _view(

@@ -48,6 +48,7 @@ class CameraView(ft.Column):
             color=ft.Colors.BLACK_54,
             selectable=True,
         )
+        self.save_progress = ft.ProgressRing(width=16, height=16, visible=False)
         self.events_list = ft.Column(spacing=6)
         self.camera_indicator = ft.Container(
             width=12,
@@ -145,7 +146,10 @@ class CameraView(ft.Column):
                                     self.clear_button,
                                 ],
                             ),
-                            self.result_text,
+                            ft.Row(
+                                controls=[self.result_text, self.save_progress],
+                                spacing=8,
+                            ),
                             self.events_list,
                             self.snapshot_container,
                             self.video_container,
@@ -533,35 +537,43 @@ class CameraView(ft.Column):
         suffix: str,
         title: str,
         allowed_extensions: list[str],
+        label: str,
     ):
-        """Скачивает медиа и сохраняет его через системный диалог."""
+        """Скачивает медиа и сохраняет его, показывая прогресс пользователю."""
         if callback is None or self.file_picker is None:
             self._set_result("Сохранение недоступно.", error=True)
             return
+        self.save_progress.visible = True
+        self._set_result(f"Загружаю {label}…")
         try:
-            data = await callback(event)
-        except Exception as error:
-            self._set_camera_unavailable()
-            self._set_result(f"Ошибка загрузки медиа: {error}", error=True)
-            return
-        if not data:
-            self._set_result("Сервер вернул пустое медиа.", error=True)
-            return
-        try:
-            path = await self.file_picker.save_file(
-                dialog_title=title,
-                file_name=self._safe_media_name(event, suffix),
-                file_type=ft.FilePickerFileType.CUSTOM,
-                allowed_extensions=allowed_extensions,
-                src_bytes=data,
-            )
-        except Exception as error:
-            self._set_result(f"Ошибка сохранения файла: {error}", error=True)
-            return
-        if path:
-            self._set_result(f"Файл сохранён: {path}")
-        else:
-            self._set_result("Сохранение отменено.")
+            try:
+                data = await callback(event)
+            except Exception as error:
+                self._set_camera_unavailable()
+                self._set_result(f"Ошибка загрузки медиа: {error}", error=True)
+                return
+            if not data:
+                self._set_result("Сервер вернул пустое медиа.", error=True)
+                return
+            self._set_result(f"Сохраняю {label}…")
+            try:
+                path = await self.file_picker.save_file(
+                    dialog_title=title,
+                    file_name=self._safe_media_name(event, suffix),
+                    file_type=ft.FilePickerFileType.CUSTOM,
+                    allowed_extensions=allowed_extensions,
+                    src_bytes=data,
+                )
+            except Exception as error:
+                self._set_result(f"Ошибка сохранения файла: {error}", error=True)
+                return
+            if path:
+                self._set_result(f"Файл сохранён: {path}")
+            else:
+                self._set_result("Сохранение отменено.")
+        finally:
+            self.save_progress.visible = False
+            self._safe_update()
 
     async def _save_snapshot(self, event: dict):
         """Сохраняет снимок события на устройстве."""
@@ -571,6 +583,7 @@ class CameraView(ft.Column):
             "jpg",
             "Сохранить снимок",
             ["jpg"],
+            "снимок",
         )
 
     async def _save_clip(self, event: dict):
@@ -581,4 +594,5 @@ class CameraView(ft.Column):
             "mp4",
             "Сохранить клип",
             ["mp4"],
+            "клип",
         )

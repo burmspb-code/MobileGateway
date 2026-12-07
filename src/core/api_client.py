@@ -9,6 +9,9 @@ from urllib.parse import urlsplit
 import httpx
 
 from src.core.config import (
+    CAMERA_LIVE_INFO_ENDPOINT,
+    CAMERA_LIVE_TOKEN_ENDPOINT,
+    CORE_CAPABILITIES_ENDPOINT,
     CORE_MODULES_ENDPOINT,
     CORE_ROUTES_ENDPOINT,
     CORE_STATUS_ENDPOINT,
@@ -36,6 +39,15 @@ def _request_error_message(error: httpx.RequestError) -> str:
     return reason
 
 
+def _first_int(data: dict, *keys: str) -> int:
+    """Возвращает первое целочисленное значение из списка ключей ответа."""
+    for key in keys:
+        value = data.get(key)
+        if isinstance(value, (int, float)):
+            return int(value)
+    return 0
+
+
 def _format_health_check_result(check_name: str, result: HealthCheck | dict) -> str:
     """Форматирует результат проверки здоровья в читаемое сообщение."""
     if isinstance(result, dict):
@@ -50,6 +62,14 @@ def _format_health_check_result(check_name: str, result: HealthCheck | dict) -> 
     if status == "degraded":
         return f"Проверка '{check_name}' работает с degraded состоянием"
     return f"Проверка '{check_name}' провалилась: {detail}"
+
+
+class LiveStreamUnavailableError(ValueError):
+    """Ошибка: поток камеры временно недоступен (503)."""
+
+
+class LiveTokenExpiredError(ValueError):
+    """Ошибка: HLS-токен недействителен или истёк (401)."""
 
 
 @dataclass
@@ -104,6 +124,7 @@ class ModuleInfo:
     endpoints_count: int
     panels_count: int
     instructions: str = ""
+    client_description: str = ""
 
 
 @dataclass
@@ -398,22 +419,12 @@ class ApiClient:
                 version=module_data.get("version", ""),
                 enabled=module_data.get("enabled", False),
                 present=module_data.get("present", False),
-                endpoints_count=module_data.get("endpoints_count", 0),
-                panels_count=module_data.get("panels_count", 0),
+                endpoints_count=_first_int(
+                    module_data, "endpoints", "endpoints_count"
+                ),
+                panels_count=_first_int(module_data, "panels", "panels_count"),
                 instructions=module_data.get("instructions", ""),
-            ))
-
-        capabilities = []
-        for cap_data in data.get("capabilities", []):
-            capabilities.append(Capability(
-                key=cap_data.get("key", ""),
-                path=cap_data.get("path", ""),
-                method=cap_data.get("method", "GET"),
-                title=cap_data.get("title", ""),
-                description=cap_data.get("description", ""),
-                panel_group=cap_data.get("panel_group"),
-                sort_order=cap_data.get("sort_order", 0),
-                is_panel=cap_data.get("is_panel", False),
+                client_description=module_data.get("client_description", ""),
             ))
 
         return ModuleStatus(
@@ -421,8 +432,55 @@ class ApiClient:
             present=data.get("present", 0),
             enabled=data.get("enabled", 0),
             modules=modules,
-            capabilities=capabilities,
+            capabilities=[],
         )
+
+    async def get_capabilities(self, settings: ConnectionSettings) -> list[Capability]:
+        """Получает панели включённых модулей из /core/capabilities."""
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}{CORE_CAPABILITIES_ENDPOINT}"
+        headers = {}
+        if normalized.api_token:
+            headers["Authorization"] = f"Bearer {normalized.api_token}"
+
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(url, headers=headers)
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении возможностей модулей")
+
+        if response.status_code == 401:
+            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            data = response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+
+        capabilities = []
+        for module_data in data:
+            for panel in module_data.get("panels", []):
+                capabilities.append(Capability(
+                    key=panel.get("key", ""),
+                    path=panel.get("path", ""),
+                    method=panel.get("method", "GET"),
+                    title=panel.get("title", ""),
+                    description=panel.get("description", ""),
+                    panel_group=panel.get("group") or panel.get("panel_group"),
+                    sort_order=_first_int(panel, "order", "sort_order"),
+                    is_panel=True,
+                ))
+        return capabilities
 
     async def get_routes(self, settings: ConnectionSettings) -> dict:
         """Получает дерево маршрутов подключённых модулей."""
@@ -684,7 +742,52 @@ class ApiClient:
     # Методы для модуля camera
     async def get_camera_live_token(self, settings: ConnectionSettings) -> dict:
         """Получает короткоживущий HLS-токен и адрес live-потока."""
-        return await self.get_media_token(settings, "/api/mib/camera/live/token")
+        return await self.get_media_token(settings, CAMERA_LIVE_TOKEN_ENDPOINT)
+
+    async def get_camera_live_info(
+        self,
+        settings: ConnectionSettings,
+        token: str,
+        quality: str = "main",
+    ) -> dict:
+        """Бронирует поток и возвращает параметры с готовым URL плейлиста."""
+        if quality not in ("main", "sub"):
+            raise ValueError("Неизвестное качество live-потока.")
+        if not token:
+            raise ValueError("HLS-токен не получен.")
+
+        normalized = settings.normalized()
+        errors = normalized.validate()
+        if errors:
+            raise ValueError(errors[0])
+
+        url = f"{normalized.api_url}{CAMERA_LIVE_INFO_ENDPOINT}"
+        try:
+            async with self._create_client(normalized.timeout) as client:
+                response = await client.get(
+                    url, params={"token": token, "quality": quality}
+                )
+        except httpx.RequestError as error:
+            raise ValueError(_request_error_message(error))
+        except Exception:
+            raise ValueError("Неожиданная ошибка при получении параметров потока")
+
+        if response.status_code == 401:
+            raise LiveTokenExpiredError("Токен потока недействителен или истёк.")
+        if response.status_code == 503:
+            raise LiveStreamUnavailableError(
+                "Поток камеры недоступен — попробуйте позже."
+            )
+        if response.status_code == 429:
+            raise ValueError("Слишком много запросов, попробуйте позже.")
+        if not 200 <= response.status_code < 300:
+            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
+
+        try:
+            data = response.json()
+        except ValueError:
+            raise ValueError("Сервер вернул некорректный ответ.")
+        return data
 
     async def get_camera_live_playlist(
         self, settings: ConnectionSettings, quality: str, token: str
@@ -707,9 +810,11 @@ class ApiClient:
             raise ValueError("Неожиданная ошибка при получении плейлиста")
 
         if response.status_code == 401:
-            raise ValueError("Токен потока недействителен или истёк.")
-        if response.status_code == 404:
-            raise ValueError("Поток камеры недоступен.")
+            raise LiveTokenExpiredError("Токен потока недействителен или истёк.")
+        if response.status_code in (404, 503):
+            raise LiveStreamUnavailableError(
+                "Поток камеры недоступен — попробуйте позже."
+            )
         if response.status_code == 429:
             raise ValueError("Слишком много запросов, попробуйте позже.")
         if not 200 <= response.status_code < 300:
@@ -782,58 +887,34 @@ class ApiClient:
         except ValueError:
             raise ValueError("Сервер вернул некорректный ответ.")
 
-    async def get_camera_snapshot(self, settings: ConnectionSettings, event_id: str) -> bytes:
-        """Получает снимок с камеры."""
+    async def get_camera_media(
+        self,
+        settings: ConnectionSettings,
+        url: str,
+        range_header: str | None = None,
+    ) -> bytes:
+        """Загружает снимок или клип по готовому URL из ответа /events."""
         normalized = settings.normalized()
         errors = normalized.validate()
         if errors:
             raise ValueError(errors[0])
 
-        url = f"{normalized.api_url}/api/mib/camera/events/{event_id}/snapshot.jpg"
+        target = url if url.startswith(("http://", "https://")) else (
+            f"{normalized.api_url}{url}"
+        )
         headers = {}
-        if normalized.api_token:
-            headers["Authorization"] = f"Bearer {normalized.api_token}"
-
-        try:
-            async with self._create_client(normalized.timeout) as client:
-                response = await client.get(url, headers=headers)
-        except httpx.RequestError as error:
-            raise ValueError(_request_error_message(error))
-        except Exception:
-            raise ValueError("Неожиданная ошибка при получении снимка")
-
-        if response.status_code == 401:
-            raise ValueError("Токен недействителен или истёк — выполните вход заново.")
-        if response.status_code == 429:
-            raise ValueError("Слишком много запросов, попробуйте позже.")
-        if response.status_code == 404:
-            raise ValueError("Сервер ответил ошибкой (404)")
-        if not 200 <= response.status_code < 300:
-            raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
-
-        return response.content
-
-    async def get_camera_clip(self, settings: ConnectionSettings, event_id: str, range_header: str = None) -> bytes:
-        """Получает клип с камеры."""
-        normalized = settings.normalized()
-        errors = normalized.validate()
-        if errors:
-            raise ValueError(errors[0])
-
-        url = f"{normalized.api_url}/api/mib/camera/events/{event_id}/clip.mp4"
-        headers = {}
-        if normalized.api_token:
+        if "token=" not in urlsplit(target).query and normalized.api_token:
             headers["Authorization"] = f"Bearer {normalized.api_token}"
         if range_header:
             headers["Range"] = range_header
 
         try:
             async with self._create_client(normalized.timeout) as client:
-                response = await client.get(url, headers=headers)
+                response = await client.get(target, headers=headers)
         except httpx.RequestError as error:
             raise ValueError(_request_error_message(error))
         except Exception:
-            raise ValueError("Неожиданная ошибка при получении клипа")
+            raise ValueError("Неожиданная ошибка при получении медиа")
 
         if response.status_code == 401:
             raise ValueError("Токен недействителен или истёк — выполните вход заново.")
@@ -845,6 +926,28 @@ class ApiClient:
             raise ValueError(f"Сервер ответил ошибкой ({response.status_code})")
 
         return response.content
+
+    async def get_camera_snapshot(self, settings: ConnectionSettings, event_id: str) -> bytes:
+        """Получает снимок события по его ID."""
+        normalized = settings.normalized()
+        return await self.get_camera_media(
+            settings,
+            f"{normalized.api_url}/api/mib/camera/events/{event_id}/snapshot.jpg",
+        )
+
+    async def get_camera_clip(
+        self,
+        settings: ConnectionSettings,
+        event_id: str,
+        range_header: str | None = None,
+    ) -> bytes:
+        """Получает клип события по его ID, поддерживая Range."""
+        normalized = settings.normalized()
+        return await self.get_camera_media(
+            settings,
+            f"{normalized.api_url}/api/mib/camera/events/{event_id}/clip.mp4",
+            range_header=range_header,
+        )
 
     async def control_camera(self, settings: ConnectionSettings, profile: str) -> dict:
         """Управляет камерой (смена профиля)."""

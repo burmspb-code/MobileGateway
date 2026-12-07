@@ -7,6 +7,8 @@ from datetime import datetime
 import flet as ft
 import flet_video as fv
 
+from src.core.api_client import LiveStreamUnavailableError, LiveTokenExpiredError
+
 
 class CameraView(ft.Column):
     """Рабочее окно модуля камеры с действиями по его API-эндпоинтам."""
@@ -37,6 +39,7 @@ class CameraView(ft.Column):
         self._armed = False
         self._live_active = False
         self._live_refresh_task = None
+        self._live_retrying = False
         self.expand = True
         self.scroll = ft.ScrollMode.AUTO
         self.spacing = 12
@@ -264,9 +267,10 @@ class CameraView(ft.Column):
             pass
 
     def _cancel_live_refresh(self):
-        """Отменяет запланированное обновление HLS-токена."""
+        """Отменяет запланированное обновление токена или повтор потока."""
         task = self._live_refresh_task
         self._live_refresh_task = None
+        self._live_retrying = False
         if task is None or task.done():
             return
         try:
@@ -439,7 +443,7 @@ class CameraView(ft.Column):
         self._safe_update()
 
     def _format_stream_message(
-        self, status: dict | None, quality: str, playlist: str
+        self, status: dict | None, quality: str, info: dict | str
     ) -> str:
         """Собирает сообщение над видео с параметрами потока."""
         quality_name = "Экономный поток" if quality == "sub" else "Основной поток"
@@ -451,7 +455,20 @@ class CameraView(ft.Column):
             connection = status.get("connection_quality")
             if connection and connection != "unknown":
                 parts.append(f"качество RTSP: {connection}")
-        params = self._parse_stream_params(playlist)
+        if isinstance(info, dict) and any(
+            key in info for key in ("codec", "bitrate_bps", "width", "height")
+        ):
+            width = info.get("width")
+            height = info.get("height")
+            params = {
+                "bitrate": info.get("bitrate_bps"),
+                "codec": info.get("codec") or None,
+                "resolution": f"{width}x{height}" if width and height else None,
+            }
+        else:
+            # Старый ответ с текстом мастер-плейлиста ещё может прийти от сервера.
+            playlist = info.get("playlist", "") if isinstance(info, dict) else info
+            params = self._parse_stream_params(playlist)
         resolution = params["resolution"]
         if resolution:
             parts.append(f"разрешение: {resolution}")
@@ -509,10 +526,11 @@ class CameraView(ft.Column):
         self._live_refresh_task = asyncio.create_task(self._refresh_live(delay))
 
     async def _refresh_live(self, delay: float):
-        """Обновляет токен и перезапускает поток, если live ещё открыт."""
+        """Обновляет токен или повторяет открытие потока после ошибки."""
         await asyncio.sleep(delay)
-        if not self._live_active:
+        if not self._live_active and not self._live_retrying:
             return
+        self._live_retrying = False
         await self._show_live()
 
     async def _show_live(self):
@@ -532,6 +550,18 @@ class CameraView(ft.Column):
                 return
         try:
             data = await self.on_live()
+        except LiveStreamUnavailableError as error:
+            self._set_camera_unavailable()
+            self._set_result(f"{error} Повторим через 2 секунды.", error=True)
+            self._live_retrying = True
+            self._schedule_live_refresh(2)
+            return
+        except LiveTokenExpiredError as error:
+            self._set_camera_unavailable()
+            self._set_result(f"{error} Запросим новый токен.", error=True)
+            self._live_retrying = True
+            self._schedule_live_refresh(1)
+            return
         except Exception as error:
             self._set_camera_unavailable()
             self._set_result(f"Ошибка открытия видео: {error}", error=True)
@@ -540,12 +570,12 @@ class CameraView(ft.Column):
             url = data.get("url", "")
             expires_in = int(data.get("expires_in", 300))
             quality = data.get("quality", "main")
-            playlist = data.get("playlist", "")
+            info = data
         else:
             url = data
             expires_in = 300
             quality = "main"
-            playlist = ""
+            info = ""
         if not url:
             self._set_result("Сервер не вернул адрес live-потока.", error=True)
             return
@@ -553,7 +583,7 @@ class CameraView(ft.Column):
         self._set_video_visible(True)
         self._live_active = True
         self._schedule_live_refresh(expires_in)
-        self._set_stream_info(self._format_stream_message(status, quality, playlist))
+        self._set_stream_info(self._format_stream_message(status, quality, info))
         self._set_result("Видео открыто.")
 
     async def _open_snapshot(self, event: dict):

@@ -29,10 +29,16 @@ class _Page:
 class _ApiClient:
     """Имитация клиента с заданным результатом проверки токена."""
 
-    def __init__(self, result: TokenCheckResult, live_result: dict | None = None):
-        """Сохраняет результат проверки и ответ live-токена."""
+    def __init__(
+        self,
+        result: TokenCheckResult,
+        live_result: dict | None = None,
+        live_info: dict | None = None,
+    ):
+        """Сохраняет результат проверки, живой токен и параметры потока."""
         self._result = result
         self._live_result = live_result or {}
+        self._live_info = live_info or {}
 
     async def check_token(self, settings: ConnectionSettings) -> TokenCheckResult:
         """Возвращает заданный результат."""
@@ -41,6 +47,12 @@ class _ApiClient:
     async def get_camera_live_token(self, settings: ConnectionSettings) -> dict:
         """Возвращает заданный адрес live-потока."""
         return self._live_result
+
+    async def get_camera_live_info(
+        self, settings: ConnectionSettings, token: str, quality: str = "main"
+    ) -> dict:
+        """Возвращает заданные параметры забронированного потока."""
+        return self._live_info
 
     async def get_camera_live_playlist(
         self, settings: ConnectionSettings, quality: str, token: str
@@ -59,6 +71,16 @@ class _ApiClient:
     ) -> bytes:
         """Возвращает фиктивные байты клипа."""
         return b"clip"
+
+    async def get_camera_media(
+        self, settings: ConnectionSettings, url: str, range_header: str | None = None
+    ) -> bytes:
+        """Возвращает фиктивные байты медиа по готовому URL."""
+        return b"media"
+
+    async def get_capabilities(self, settings: ConnectionSettings) -> list:
+        """Возвращает пустой список панелей."""
+        return []
 
     async def get_modules_info(self, settings: ConnectionSettings):
         """Имитация получения информации о модулях."""
@@ -243,15 +265,31 @@ def test_live_url_does_not_duplicate_api_suffix():
             "token": "x",
             "expires_in": 600,
         },
+        {
+            "quality": "main",
+            "playlist_url": "/api/mib/camera/live/hls/playlist.m3u8?id=07&token=x",
+            "codec": "hvc1.1.6.L153.B0",
+            "bitrate_bps": 192000,
+            "width": 1280,
+            "height": 720,
+            "expires_in": 600,
+        },
     )
 
-    url = asyncio.run(shell._camera_live_data())
+    result = asyncio.run(shell._camera_live_data())
 
-    assert url == {
-        "url": "https://example.test/api/mib/camera/live/main.m3u8?token=x",
+    assert result == {
+        "url": (
+            "https://example.test/api/mib/camera/live/hls/playlist.m3u8"
+            "?id=07&token=x"
+        ),
         "expires_in": 600,
         "quality": "main",
         "playlist": "",
+        "codec": "hvc1.1.6.L153.B0",
+        "bitrate_bps": 192000,
+        "width": 1280,
+        "height": 720,
     }
 
 

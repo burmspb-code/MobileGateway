@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 
 import flet as ft
 
+from src.core.api_client import LiveStreamUnavailableError
 from src.ui.views.camera_view import CameraView
 
 
@@ -214,6 +215,53 @@ def test_live_message_shows_stream_parameters():
     assert "192 кбит/с" in message
     assert "HEVC" in message
     assert "токен" not in message
+
+
+def test_live_message_uses_info_from_live_endpoint():
+    """Параметры потока берутся из ответа /live/info, а не из плейлиста."""
+    view = _view(
+        {"camera_online": True, "camera_fps": 5.0, "connection_quality": "excellent"},
+        [],
+        {},
+    )
+    view.on_live = AsyncMock(
+        return_value={
+            "url": "http://x/live/hls/playlist.m3u8?id=07&token=hls",
+            "expires_in": 300,
+            "quality": "main",
+            "playlist": "",
+            "codec": "hvc1.1.6.L153.B0",
+            "bitrate_bps": 192000,
+            "width": 1280,
+            "height": 720,
+        }
+    )
+
+    asyncio.run(view._show_live())
+
+    message = view.stream_info_above.value
+    assert "разрешение: 1280x720" in message
+    assert "192 кбит/с" in message
+    assert "HEVC" in message
+    assert view.video.playlist[0].resource.endswith("id=07&token=hls")
+
+
+def test_live_unavailable_schedules_retry_without_player():
+    """При 503 плеер не открывается, а повтор запланирован через 2 секунды."""
+    view = _view({}, [], {})
+    scheduled: list[int] = []
+    view._schedule_live_refresh = lambda delay: scheduled.append(delay)
+    view.on_live = AsyncMock(
+        side_effect=LiveStreamUnavailableError("Поток камеры недоступен.")
+    )
+
+    asyncio.run(view._show_live())
+
+    assert not view.video_container.visible
+    assert "Повторим через 2 секунды" in view.result_text.value
+    assert view._live_retrying
+    assert scheduled == [2]
+    view._cancel_live_refresh()
 
 
 def test_stream_info_checkbox_switches_overlay_and_above():

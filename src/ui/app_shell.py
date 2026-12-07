@@ -355,31 +355,41 @@ class AppShell(ft.Column):
             # Показываем загрузку
             self.home_view.set_capabilities([])
             
-            # Получаем информацию о модулях
+            # Получаем каталог модулей и панели из отдельного эндпоинта.
             modules_info = await self.api_client.get_modules_info(self.connection_settings)
-            
+            try:
+                capabilities = await self.api_client.get_capabilities(
+                    self.connection_settings
+                )
+                capabilities_error = ""
+            except Exception as error:
+                capabilities = []
+                capabilities_error = str(error)
+
+            module_payload = {
+                "total": modules_info.total,
+                "present": modules_info.present,
+                "enabled": modules_info.enabled,
+                "modules": [
+                    {
+                        "name": module.name,
+                        "title": module.title,
+                        "description": module.description,
+                        "client_description": module.client_description,
+                        "prefix": module.prefix,
+                        "version": module.version,
+                        "enabled": module.enabled,
+                        "present": module.present,
+                        "instructions": module.instructions,
+                    }
+                    for module in modules_info.modules
+                ],
+            }
+            if capabilities_error:
+                module_payload["error"] = capabilities_error
+
             # Обновляем UI: возможности и предварительные панели модулей
-            self.home_view.set_capabilities(
-                modules_info.capabilities,
-                {
-                    "total": modules_info.total,
-                    "present": modules_info.present,
-                    "enabled": modules_info.enabled,
-                    "modules": [
-                        {
-                            "name": module.name,
-                            "title": module.title,
-                            "description": module.description,
-                            "prefix": module.prefix,
-                            "version": module.version,
-                            "enabled": module.enabled,
-                            "present": module.present,
-                            "instructions": module.instructions,
-                        }
-                        for module in modules_info.modules
-                    ],
-                }
-            )
+            self.home_view.set_capabilities(capabilities, module_payload)
         except Exception as e:
             # В случае ошибки показываем пустой список с сообщением об ошибке
             self.home_view.set_capabilities(
@@ -446,28 +456,32 @@ class AppShell(ft.Column):
         return self.connection_settings.normalized().api_url.rstrip("/")
 
     async def _camera_live_data(self) -> dict:
-        """Возвращает адрес потока, срок токена и параметры из плейлиста."""
-        result = await self.api_client.get_camera_live_token(self.connection_settings)
-        url = result.get("url", "")
-        if not url:
-            raise ValueError("Сервер не вернул адрес live-потока.")
-        if not (url.startswith("http://") or url.startswith("https://")):
-            url = f"{self._media_base_url()}{url}"
-        quality = "sub" if "/sub.m3u8" in url else "main"
-        playlist = ""
-        token = result.get("token", "")
-        if token:
-            try:
-                playlist = await self.api_client.get_camera_live_playlist(
-                    self.connection_settings, quality, token
-                )
-            except Exception:
-                playlist = ""
+        """Получает hls-токен, бронирует поток и возвращает URL его плейлиста."""
+        token_data = await self.api_client.get_camera_live_token(
+            self.connection_settings
+        )
+        token = token_data.get("token", "")
+        if not token:
+            raise ValueError("Сервер не вернул HLS-токен.")
+        token_url = token_data.get("url", "")
+        quality = "sub" if "/sub.m3u8" in token_url else "main"
+
+        info = await self.api_client.get_camera_live_info(
+            self.connection_settings, token, quality=quality
+        )
+        playlist_url = info.get("playlist_url", "")
+        if not playlist_url:
+            raise ValueError("Сервер не вернул адрес live-плейлиста.")
+
         return {
-            "url": url,
-            "expires_in": int(result.get("expires_in", 300)),
-            "quality": quality,
-            "playlist": playlist,
+            "url": self._media_url(playlist_url),
+            "expires_in": int(info.get("expires_in") or token_data.get("expires_in", 300)),
+            "quality": info.get("quality", quality),
+            "playlist": "",
+            "codec": info.get("codec", ""),
+            "bitrate_bps": info.get("bitrate_bps", 0),
+            "width": info.get("width"),
+            "height": info.get("height"),
         }
 
     def _media_url(self, url: str) -> str:
@@ -487,13 +501,23 @@ class AppShell(ft.Column):
         return self._media_url(event.get("clip_url", ""))
 
     async def _camera_snapshot_bytes(self, event: dict) -> bytes:
-        """Скачивает байты снимка события для сохранения на устройстве."""
+        """Скачивает байты снимка по URL события с media-токеном."""
+        url = event.get("snapshot_url", "")
+        if url:
+            return await self.api_client.get_camera_media(
+                self.connection_settings, self._media_url(url)
+            )
         return await self.api_client.get_camera_snapshot(
             self.connection_settings, str(event.get("id", ""))
         )
 
     async def _camera_clip_bytes(self, event: dict) -> bytes:
-        """Скачивает байты клипа события для сохранения на устройстве."""
+        """Скачивает байты клипа по URL события с media-токеном."""
+        url = event.get("clip_url", "")
+        if url:
+            return await self.api_client.get_camera_media(
+                self.connection_settings, self._media_url(url)
+            )
         return await self.api_client.get_camera_clip(
             self.connection_settings, str(event.get("id", ""))
         )
@@ -590,6 +614,7 @@ class AppShell(ft.Column):
                             "name": module.name,
                             "title": module.title,
                             "description": module.description,
+                            "client_description": module.client_description,
                             "version": module.version,
                             "enabled": module.enabled,
                             "present": module.present,

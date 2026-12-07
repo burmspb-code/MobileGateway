@@ -14,6 +14,8 @@ CORE_CAPABILITIES_ENDPOINT = "/api/mib/core/capabilities"
 CORE_ROUTES_ENDPOINT = "/api/mib/core/routes"
 MODULE_ENABLE_ENDPOINT = "/api/mib/core/modules/{name}/enable"
 MODULE_DISABLE_ENDPOINT = "/api/mib/core/modules/{name}/disable"
+CAMERA_LIVE_TOKEN_ENDPOINT = "/api/mib/camera/live/token"
+CAMERA_LIVE_INFO_ENDPOINT = "/api/mib/camera/live/info"
 
 # Загружаем переменные из локального файла .env (если он существует в корне проекта).
 # В упакованном мобильном приложении find_dotenv() может выбросить AssertionError,

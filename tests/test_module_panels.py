@@ -94,15 +94,15 @@ def test_module_panels_build_and_toggle_docs():
     assert not docs_section.visible
     assert docs_text.value == "Документация health"
     assert docs_text.selectable
-    assert docs_button.content == "Описание"
+    assert docs_button.content == "Документация"
 
     docs_button.on_click(None)
     assert docs_section.visible
-    assert docs_button.content == "Скрыть описание"
+    assert docs_button.content == "Скрыть документацию"
 
     docs_button.on_click(None)
     assert not docs_section.visible
-    assert docs_button.content == "Описание"
+    assert docs_button.content == "Документация"
 
     asyncio.run(action_button.on_click(None))
     asyncio.run(camera_panel[2].controls[0].on_click(None))
@@ -145,7 +145,7 @@ def test_unknown_module_action_stays_disabled():
 
 
 def test_app_shell_passes_module_instructions_to_panels():
-    """Каркас передаёт инструкции модулей в панели главного экрана."""
+    """Каркас передаёт документацию и пользовательское описание модулей."""
     store = MagicMock()
     store.load.return_value = ConnectionSettings(
         api_url="https://example.test", api_token="token"
@@ -154,7 +154,8 @@ def test_app_shell_passes_module_instructions_to_panels():
     module = ModuleInfo(
         name="health",
         title="Здоровье",
-        description="Проверки",
+        description="Проверки состояния сервера",
+        client_description="Проверки и отчёт о безопасности",
         prefix="/api/mib/health",
         version="1.0.0",
         enabled=True,
@@ -172,9 +173,25 @@ def test_app_shell_passes_module_instructions_to_panels():
             capabilities=[],
         )
     )
+    shell.api_client.get_capabilities = AsyncMock(
+        return_value=[
+            Capability(
+                key="health_status",
+                path="/api/mib/health/checks",
+                method="GET",
+                title="Здоровье",
+                description="Проверить сервис",
+                panel_group=None,
+                sort_order=0,
+                is_panel=True,
+            )
+        ]
+    )
 
     asyncio.run(shell._refresh_capabilities())
 
     assert len(shell.home_view.module_panels.controls) == 1
     panel = shell.home_view.module_panels.controls[0].content.controls
+    assert panel[1].value == "Проверки и отчёт о безопасности"
     assert panel[3].content.controls[1].value == "Инструкция по health"
+    assert len(shell.home_view.modules_container.controls) >= 1

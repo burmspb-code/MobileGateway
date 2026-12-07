@@ -260,10 +260,13 @@ class HomeView(ft.Column):
         action_title, action_icon, action_handler, action_args = self._module_action(
             module.get("name", "")
         )
-        docs_text = ft.Text(
-            module.get("instructions")
+        user_description = (
+            module.get("client_description")
             or module.get("description")
-            or "Описание отсутствует.",
+            or "Описание отсутствует."
+        )
+        docs_text = ft.Text(
+            module.get("instructions") or "Документация отсутствует.",
             size=12,
             color=MODULE_PANEL_TEXT_MUTED,
             no_wrap=False,
@@ -278,7 +281,7 @@ class HomeView(ft.Column):
                 spacing=6,
                 controls=[
                     ft.Text(
-                        "Описание",
+                        "Документация",
                         size=12,
                         weight=ft.FontWeight.W_600,
                         color=MODULE_PANEL_TEXT,
@@ -288,7 +291,7 @@ class HomeView(ft.Column):
             ),
         )
         docs_button = ft.FilledButton(
-            "Описание",
+            "Документация",
             icon=ft.Icons.EXPAND_MORE,
             style=MODULE_BUTTON_STYLE,
             on_click=lambda e, section=docs_section, button=None: self._toggle_module_docs(
@@ -309,7 +312,7 @@ class HomeView(ft.Column):
                         color=MODULE_PANEL_TEXT,
                     ),
                     ft.Text(
-                        module.get("description", ""),
+                        user_description,
                         size=12,
                         color=MODULE_PANEL_TEXT_MUTED,
                     ),
@@ -344,7 +347,7 @@ class HomeView(ft.Column):
         """Раскрывает или сворачивает описание и обновляет подпись кнопки."""
         expanded = not section.visible
         section.visible = expanded
-        button.content = "Скрыть описание" if expanded else "Описание"
+        button.content = "Скрыть документацию" if expanded else "Документация"
         button.icon = ft.Icons.EXPAND_LESS if expanded else ft.Icons.EXPAND_MORE
         self._safe_update()
 

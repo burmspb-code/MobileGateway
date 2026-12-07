@@ -45,11 +45,16 @@ MobileGateway/
 
 ## API интеграция
 
-Приложение использует API-server 2.0 с следующими эндпоинтами:
+Приложение использует API-server 2.0 с следующими эндпоинтами (базовый адрес — без суффикса `/api`, все пути начинаются с `/api/mib/`; актуальный контракт — `API-server/docs/Мобильное-приложение-камера.md` v1.2):
 
-### Core API
+### Аутентификация и Core API
+- `POST /api/mib/auth/login` - долгоживущий `access`-токен
+- `GET /api/mib/health` - публичный self-check сервиса
 - `GET /api/mib/core/status` - состояние сервиса и счётчики модулей
-- `GET /api/mib/core/capabilities` - список доступных модулей и возможностей
+- `GET /api/mib/core/modules` - каталог модулей (`endpoints`, `panels`, `client_description`, `instructions`)
+- `GET /api/mib/core/capabilities` - включённые модули и их панели для клиентского UI
+- `GET /api/mib/core/routes` - дерево маршрутов
+- `POST /api/mib/core/modules/{name}/enable|disable` - переключатель модуля (после рестарта)
 
 ### Health модуль
 - `GET /api/mib/health/checks` - список проверок здоровья
@@ -58,13 +63,15 @@ MobileGateway/
 
 ### Camera модуль
 - `GET /api/mib/camera/status` - статус камеры
-- `GET /api/mib/camera/events` - события камеры
+- `GET /api/mib/camera/events` - события с готовыми URL и media-токеном в query
 - `GET /api/mib/camera/events/{id}/snapshot.jpg` - снимок
-- `GET /api/mib/camera/events/{id}/clip.mp4` - видеозапись
-- `POST /api/mib/camera/control` - управление камерой
+- `GET /api/mib/camera/events/{id}/clip.mp4` - клип с поддержкой `Range`
+- `GET /api/mib/camera/live/token` - короткоживущий `hls`-токен
+- `GET /api/mib/camera/live/info` - параметры забронированного потока и `playlist_url`
+- `GET /api/mib/camera/live/hls/playlist.m3u8`, `.../segment.ts` - медиа-плейлист и сегменты (только по токену в query)
+- `POST /api/mib/camera/control` - управление камерой (`armed`/`disarmed`)
 
-### Медиа
-- `GET /api/mib/media/token` - получение токена для доступа к медиа
+Рабочая последовательность live: `/live/token` → `/live/info` → плеер по абсолютному `playlist_url`. На live и медиа лимит 60 req/мин не действует; `hls`- и `media`-токены нельзя использовать для обычных API-вызовов.
 
 ## Текущий статус
 

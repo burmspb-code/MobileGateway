@@ -8,6 +8,7 @@ import flet as ft
 import flet_video as fv
 
 from src.core.api_client import LiveStreamUnavailableError, LiveTokenExpiredError
+from src.core.media_info import parse_mp4_info
 
 
 class CameraView(ft.Column):
@@ -40,6 +41,7 @@ class CameraView(ft.Column):
         self._live_active = False
         self._live_refresh_task = None
         self._live_retrying = False
+        self._clip_info: dict = {}
         self.expand = True
         self.scroll = ft.ScrollMode.AUTO
         self.spacing = 12
@@ -58,7 +60,7 @@ class CameraView(ft.Column):
             on_change=self._toggle_stream_info,
         )
         self.stream_info_above = ft.Text(
-            "", size=12, color=ft.Colors.BLACK_87, selectable=True
+            "", size=12, color=ft.Colors.BLACK_87, selectable=True, visible=False
         )
         self.stream_info_overlay_text = ft.Text("", size=12, color=ft.Colors.WHITE)
         self.stream_info_overlay = ft.Container(
@@ -240,10 +242,10 @@ class CameraView(ft.Column):
             pass
 
     def _toggle_stream_info(self, e=None):
-        """Размещает параметры видео поверх плеера или сразу над ним."""
-        overlay = self.stream_info_checkbox.value
-        self.stream_info_overlay.visible = overlay
-        self.stream_info_above.visible = not overlay
+        """Показывает параметры видео только при включённой галочке."""
+        show = bool(self.stream_info_checkbox.value)
+        self.stream_info_overlay.visible = show
+        self.stream_info_above.visible = False
         self._update_control(self.stream_info_overlay)
         self._update_control(self.stream_info_above)
 
@@ -518,6 +520,22 @@ class CameraView(ft.Column):
             return "H.264"
         return codec.split(",")[0]
 
+    @classmethod
+    def _format_clip_message(cls, info: dict) -> str:
+        """Формирует параметры клипа из данных, прочитанных из MP4."""
+        parts = ["Клип события"]
+        duration = info.get("duration_s")
+        if duration:
+            parts.append(f"{duration:g} с")
+        width = info.get("width")
+        height = info.get("height")
+        if width and height:
+            parts.append(f"разрешение: {width}x{height}")
+        codec = cls._format_codec(info.get("codec"))
+        if codec:
+            parts.append(codec)
+        return " · ".join(parts)
+
     def _schedule_live_refresh(self, expires_in: int):
         """Планирует обновление HLS-токена до окончания срока действия."""
         if self.parent is None:
@@ -600,18 +618,25 @@ class CameraView(ft.Column):
         self._set_result("Снимок события открыт.")
 
     async def _open_clip(self, event: dict):
-        """Воспроизводит клип выбранного события."""
+        """Воспроизводит клип и читает его параметры из MP4 на клиенте."""
         try:
             url = await self.on_clip(event)
         except Exception as error:
             self._set_camera_unavailable()
             self._set_result(f"Ошибка открытия клипа: {error}", error=True)
             return
+        self._clip_info = {}
+        if self.on_save_clip is not None:
+            try:
+                clip_bytes = await self.on_save_clip(event)
+            except Exception:
+                clip_bytes = b""
+            self._clip_info = parse_mp4_info(clip_bytes)
         self._cancel_live_refresh()
         self._live_active = False
         self.video.playlist = [fv.VideoMedia(resource=url)]
         self._set_video_visible(True)
-        self._set_stream_info("Клип события")
+        self._set_stream_info(self._format_clip_message(self._clip_info))
         self._set_result("Клип события открыт.")
 
     @staticmethod

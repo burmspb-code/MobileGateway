@@ -24,6 +24,7 @@ created: 2026-12-07
 - 2026-12-07 создана карточка темы, реестр, handoff, решение в `docs/decisions.md` и связи с двумя затронутыми темами.
 - 2026-12-07 исправлена регрессия главного экрана: карточки и кнопки отдельных эндпоинтов больше не создаются, остаются только панели модулей и краткая сводка; `get_capabilities()` остался в API-клиенте, но больше не запрашивается каркасом.
 - 2026-12-07 исправлен замок охраны при входе в окно камеры: `refresh_indicator()` теперь восстанавливает состояние кнопки из `profile`, а не только индикатор камеры.
+- 2026-12-07 параметры видео скрыты до включения галочки «Параметры видео»; при воспроизведении клипа длительность, кодек и разрешение читаются клиентом из MP4 (`src/core/media_info.py`).
 
 ## Блокировка
 нет
@@ -34,6 +35,7 @@ created: 2026-12-07
 ## Файлы
 - `src/core/api_client.py`
 - `src/core/config.py`
+- `src/core/media_info.py`
 - `src/ui/app_shell.py`
 - `src/ui/views/camera_view.py`
 - `src/ui/views/home_view.py`
@@ -41,6 +43,7 @@ created: 2026-12-07
 - `tests/test_app_shell.py`
 - `tests/test_camera_view.py`
 - `tests/test_camera_module.py`
+- `tests/test_media_info.py`
 - `tests/test_module_panels.py`
 - `docs/INDEX.md`
 - `docs/decisions.md`

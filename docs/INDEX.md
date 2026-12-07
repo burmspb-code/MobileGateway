@@ -65,13 +65,13 @@ MobileGateway/
 - `GET /api/mib/camera/status` - статус камеры
 - `GET /api/mib/camera/events` - события с готовыми URL и media-токеном в query
 - `GET /api/mib/camera/events/{id}/snapshot.jpg` - снимок
-- `GET /api/mib/camera/events/{id}/clip.mp4` - клип с поддержкой `Range`
+- `GET /api/mib/camera/events/{id}/clip.mp4` - клип с поддержкой `Range`; длительность, кодек и разрешение сервер не отдаёт — клиент читает их из MP4-контейнера (`src/core/media_info.py`)
 - `GET /api/mib/camera/live/token` - короткоживущий `hls`-токен
 - `GET /api/mib/camera/live/info` - параметры забронированного потока и `playlist_url`
 - `GET /api/mib/camera/live/hls/playlist.m3u8`, `.../segment.ts` - медиа-плейлист и сегменты (только по токену в query)
 - `POST /api/mib/camera/control` - управление камерой (`armed`/`disarmed`)
 
-Рабочая последовательность live: `/live/token` → `/live/info` → плеер по абсолютному `playlist_url`. На live и медиа лимит 60 req/мин не действует; `hls`- и `media`-токены нельзя использовать для обычных API-вызовов.
+Рабочая последовательность live: `/live/token` → `/live/info` → плеер по абсолютному `playlist_url`. На live и медиа лимит 60 req/мин не действует; `hls`- и `media`-токены нельзя использовать для обычных API-вызовов. Параметры видео в окне камеры показываются только при включённой галочке «Параметры видео».
 
 ## Текущий статус
 

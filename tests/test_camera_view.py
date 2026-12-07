@@ -2,6 +2,7 @@
 
 import asyncio
 import inspect
+import struct
 from unittest.mock import AsyncMock
 
 import flet as ft
@@ -22,6 +23,25 @@ class _Picker:
         """Фиксирует параметры и возвращает путь сохранённого файла."""
         self.calls.append(kwargs)
         return self.path
+
+
+def _mp4_clip_bytes() -> bytes:
+    """Собирает минимальный MP4 с параметрами клипа для теста UI."""
+    def box(kind: str, payload: bytes) -> bytes:
+        """Создаёт MP4-бокс с заданным типом."""
+        return struct.pack(">I", len(payload) + 8) + kind.encode("ascii") + payload
+
+    mvhd = box(
+        "mvhd",
+        b"\x00\x00\x00\x00" + b"\x00" * 8
+        + struct.pack(">II", 1000, 12500) + b"\x00" * 80,
+    )
+    visual = box(
+        "hvc1", b"\x00" * 24 + struct.pack(">HH", 1280, 720) + b"\x00" * 70
+    )
+    stsd = box("stsd", b"\x00" * 4 + struct.pack(">I", 1) + visual)
+    trak = box("trak", box("mdia", box("minf", box("stbl", stsd))))
+    return box("moov", mvhd + trak)
 
 
 def _view(
@@ -276,14 +296,14 @@ def test_live_unavailable_schedules_retry_without_player():
     view._cancel_live_refresh()
 
 
-def test_stream_info_checkbox_switches_overlay_and_above():
-    """Галочка переносит параметры видео поверх плеера или над ним."""
+def test_stream_info_checkbox_shows_params_only_when_checked():
+    """Параметры видео скрыты до включения галочки и показываются поверх плеера."""
     view = _view({}, [], {})
     asyncio.run(view._show_live())
 
     assert view.stream_info_checkbox.label == "Параметры видео"
     assert not view.stream_info_checkbox.value
-    assert view.stream_info_above.visible
+    assert not view.stream_info_above.visible
     assert not view.stream_info_overlay.visible
 
     view.stream_info_checkbox.value = True
@@ -292,6 +312,12 @@ def test_stream_info_checkbox_switches_overlay_and_above():
     assert not view.stream_info_above.visible
     assert view.stream_info_overlay.visible
     assert view.stream_info_overlay.content.value == view.stream_info_above.value
+
+    view.stream_info_checkbox.value = False
+    view._toggle_stream_info()
+
+    assert not view.stream_info_above.visible
+    assert not view.stream_info_overlay.visible
 
 
 def test_stream_overlay_occupies_only_top_corner():
@@ -354,6 +380,27 @@ def test_event_media_buttons_are_active():
     assert view.video_container.visible
     assert view.video.playlist[0].resource == "http://x/clip.mp4"
     view.on_clip.assert_awaited_once_with(event)
+
+
+def test_clip_parameters_are_read_from_mp4_by_client():
+    """Параметры клипа определяются клиентом из MP4 и скрыты до галочки."""
+    view = _view({}, [], {})
+    view.on_save_clip = AsyncMock(return_value=_mp4_clip_bytes())
+
+    asyncio.run(view._open_clip({"id": "e1"}))
+
+    message = view.stream_info_above.value
+    assert message.startswith("Клип события")
+    assert "12.5 с" in message
+    assert "1280x720" in message
+    assert "HEVC" in message
+    assert not view.stream_info_above.visible
+    assert not view.stream_info_overlay.visible
+
+    view.stream_info_checkbox.value = True
+    view._toggle_stream_info()
+    assert view.stream_info_overlay.visible
+    assert view.stream_info_overlay.content.value == message
 
 
 def test_save_snapshot_and_clip_write_bytes():

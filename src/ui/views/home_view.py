@@ -159,10 +159,28 @@ class HomeView(ft.Column):
         )
 
     def set_capabilities(self, capabilities: list, modules_info: dict | None = None):
-        """Обновляет UI на основе полученных возможностей модулей."""
+        """Обновляет главный экран: только панели модулей и краткая сводка."""
         self.modules_container.controls = []
-        
-        if not capabilities:
+
+        if modules_info and "error" in modules_info:
+            self.modules_container.controls.append(
+                ft.Text(
+                    f"Ошибка загрузки модулей: {modules_info['error']}",
+                    size=12,
+                    color=ft.Colors.ERROR,
+                )
+            )
+        elif modules_info and modules_info.get("modules"):
+            self.modules_container.controls.append(
+                ft.Text(
+                    f"Модулей: {modules_info.get('total', 0)} "
+                    f"(включено: {modules_info.get('enabled', 0)})",
+                    size=12,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
+                    italic=True,
+                )
+            )
+        elif not capabilities:
             self.modules_container.controls.append(
                 ft.Text(
                     "Нет доступных модулей.",
@@ -170,54 +188,6 @@ class HomeView(ft.Column):
                     color=ft.Colors.ON_SURFACE_VARIANT,
                 )
             )
-        else:
-            # Группируем возможности по группам
-            groups = {}
-            for cap in capabilities:
-                group = cap.panel_group or "default"
-                if group not in groups:
-                    groups[group] = []
-                groups[group].append(cap)
-            
-            # Сортируем группы и возможности внутри групп
-            for group_name in sorted(groups.keys()):
-                group_caps = sorted(groups[group_name], key=lambda x: x.sort_order)
-                
-                # Заголовок группы
-                if group_name != "default":
-                    self.modules_container.controls.append(
-                        ft.Text(
-                            group_name,
-                            size=16,
-                            weight=ft.FontWeight.W_600,
-                            color=ft.Colors.ON_SURFACE_VARIANT,
-                        )
-                    )
-                
-                # Карточки возможностей
-                for cap in group_caps:
-                    card = self._build_capability_card(cap)
-                    self.modules_container.controls.append(card)
-        
-        if modules_info:
-            if "error" in modules_info:
-                self.modules_container.controls.append(
-                    ft.Text(
-                        f"Ошибка загрузки модулей: {modules_info['error']}",
-                        size=12,
-                        color=ft.Colors.ERROR,
-                    )
-                )
-            else:
-                self.modules_container.controls.append(
-                    ft.Text(
-                        f"Модулей: {modules_info.get('total', 0)} "
-                        f"(включено: {modules_info.get('enabled', 0)})",
-                        size=12,
-                        color=ft.Colors.ON_SURFACE_VARIANT,
-                        italic=True,
-                    )
-                )
 
         self.module_panels.controls = []
         if modules_info and modules_info.get("modules"):

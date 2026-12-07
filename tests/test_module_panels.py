@@ -127,10 +127,41 @@ def test_click_handlers_are_awaitable():
         [capability], {"modules": [{"name": "health", "title": "Здоровье"}]}
     )
     action = home.module_panels.controls[0].content.controls[2].controls[0]
-    card_button = home.modules_container.controls[0].content.content.controls[-1]
 
     assert inspect.iscoroutinefunction(action.on_click)
-    assert inspect.iscoroutinefunction(card_button.on_click)
+    assert callable(
+        home.module_panels.controls[0].content.controls[2].controls[1].on_click
+    )
+
+
+def test_home_shows_only_module_panels_without_endpoint_buttons():
+    """Главный экран не показывает отдельные кнопки для эндпоинтов."""
+    home = _home()
+    capability = Capability(
+        key="health_status",
+        path="/api/mib/health/checks",
+        method="GET",
+        title="Проверить здоровье",
+        description="Проверить доступность сервиса",
+        panel_group="health",
+        sort_order=1,
+        is_panel=True,
+    )
+    home.set_capabilities(
+        [capability],
+        {
+            "total": 1,
+            "enabled": 1,
+            "modules": [{"name": "health", "title": "Здоровье", "client_description": "Проверки"}],
+        },
+    )
+
+    assert not any(
+        isinstance(control, (ft.Card, ft.FilledButton, ft.FilledTonalButton))
+        for control in home.modules_container.controls
+    )
+    assert len(home.module_panels.controls) == 1
+    assert home.module_panels.controls[0].content.controls[1].value == "Проверки"
 
 
 def test_unknown_module_action_stays_disabled():
@@ -173,21 +204,6 @@ def test_app_shell_passes_module_instructions_to_panels():
             capabilities=[],
         )
     )
-    shell.api_client.get_capabilities = AsyncMock(
-        return_value=[
-            Capability(
-                key="health_status",
-                path="/api/mib/health/checks",
-                method="GET",
-                title="Здоровье",
-                description="Проверить сервис",
-                panel_group=None,
-                sort_order=0,
-                is_panel=True,
-            )
-        ]
-    )
-
     asyncio.run(shell._refresh_capabilities())
 
     assert len(shell.home_view.module_panels.controls) == 1

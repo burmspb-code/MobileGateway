@@ -355,16 +355,8 @@ class AppShell(ft.Column):
             # Показываем загрузку
             self.home_view.set_capabilities([])
             
-            # Получаем каталог модулей и панели из отдельного эндпоинта.
+            # Панели главного экрана строятся только по каталогу модулей.
             modules_info = await self.api_client.get_modules_info(self.connection_settings)
-            try:
-                capabilities = await self.api_client.get_capabilities(
-                    self.connection_settings
-                )
-                capabilities_error = ""
-            except Exception as error:
-                capabilities = []
-                capabilities_error = str(error)
 
             module_payload = {
                 "total": modules_info.total,
@@ -385,11 +377,8 @@ class AppShell(ft.Column):
                     for module in modules_info.modules
                 ],
             }
-            if capabilities_error:
-                module_payload["error"] = capabilities_error
-
-            # Обновляем UI: возможности и предварительные панели модулей
-            self.home_view.set_capabilities(capabilities, module_payload)
+            # Обновляем UI: только панели найденных модулей
+            self.home_view.set_capabilities([], module_payload)
         except Exception as e:
             # В случае ошибки показываем пустой список с сообщением об ошибке
             self.home_view.set_capabilities(

@@ -32,6 +32,8 @@ class AppShell(ft.Column):
         self.app_title = app_title
         self.settings_store = settings_store
         self.api_client = api_client
+        self.file_picker = ft.FilePicker()
+        self._page.services.append(self.file_picker)
         self.expand = True
         self.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
 
@@ -57,6 +59,9 @@ class AppShell(ft.Column):
             on_live=self._camera_live_data,
             on_snapshot=self._camera_snapshot_url,
             on_clip=self._camera_clip_url,
+            on_save_snapshot=self._camera_snapshot_bytes,
+            on_save_clip=self._camera_clip_bytes,
+            file_picker=self.file_picker,
         )
         self.health_view = HealthView(
             on_service=self._health_service_data,
@@ -480,6 +485,18 @@ class AppShell(ft.Column):
     async def _camera_clip_url(self, event: dict) -> str:
         """Возвращает абсолютный адрес клипа события."""
         return self._media_url(event.get("clip_url", ""))
+
+    async def _camera_snapshot_bytes(self, event: dict) -> bytes:
+        """Скачивает байты снимка события для сохранения на устройстве."""
+        return await self.api_client.get_camera_snapshot(
+            self.connection_settings, str(event.get("id", ""))
+        )
+
+    async def _camera_clip_bytes(self, event: dict) -> bytes:
+        """Скачивает байты клипа события для сохранения на устройстве."""
+        return await self.api_client.get_camera_clip(
+            self.connection_settings, str(event.get("id", ""))
+        )
 
     async def _on_camera_status(self):
         """Показывает краткий статус камеры на главном экране."""

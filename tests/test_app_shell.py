@@ -15,6 +15,7 @@ class _Page:
     def __init__(self):
         """Создаёт страницу без дополнительных возможностей."""
         self.appbar = None
+        self.services = []
 
     def update(self):
         """Пустое обновление."""
@@ -46,6 +47,18 @@ class _ApiClient:
     ) -> str:
         """Имитирует мастер-плейлист без параметров кодирования."""
         return ""
+
+    async def get_camera_snapshot(
+        self, settings: ConnectionSettings, event_id: str
+    ) -> bytes:
+        """Возвращает фиктивные байты снимка."""
+        return b"snapshot"
+
+    async def get_camera_clip(
+        self, settings: ConnectionSettings, event_id: str
+    ) -> bytes:
+        """Возвращает фиктивные байты клипа."""
+        return b"clip"
 
     async def get_modules_info(self, settings: ConnectionSettings):
         """Имитация получения информации о модулях."""
@@ -120,6 +133,23 @@ def test_opening_camera_refreshes_indicator():
     assert any(
         task.__qualname__.endswith("refresh_indicator") for task in page.tasks
     )
+
+
+def test_camera_view_has_save_callbacks_and_file_picker():
+    """Окно камеры получает диалог сохранения и источники байтов медиа."""
+    page = _Page()
+    shell = AppShell(
+        page,
+        settings_store=_Store(
+            ConnectionSettings(api_url="https://example.test", api_token="token")
+        ),
+        api_client=_ApiClient(TokenCheckResult(True, "Токен действителен.")),
+    )
+
+    assert any(isinstance(service, ft.FilePicker) for service in page.services)
+    assert shell.camera_view.file_picker is shell.file_picker
+    assert asyncio.run(shell.camera_view.on_save_snapshot({"id": "e1"})) == b"snapshot"
+    assert asyncio.run(shell.camera_view.on_save_clip({"id": "e1"})) == b"clip"
 
 
 def test_open_health_module_view_and_back():

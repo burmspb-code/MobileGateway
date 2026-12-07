@@ -9,6 +9,20 @@ import flet as ft
 from src.ui.views.camera_view import CameraView
 
 
+class _Picker:
+    """Имитация системного диалога сохранения файла."""
+
+    def __init__(self, path: str = "/downloads/media"):
+        """Запоминает возвращаемый путь и параметры вызовов."""
+        self.path = path
+        self.calls: list[dict] = []
+
+    async def save_file(self, **kwargs) -> str:
+        """Фиксирует параметры и возвращает путь сохранённого файла."""
+        self.calls.append(kwargs)
+        return self.path
+
+
 def _view(
     status: dict,
     events: list,
@@ -17,6 +31,9 @@ def _view(
     expires_in: int = 600,
     quality: str = "main",
     playlist: str = "",
+    snapshot_bytes: bytes = b"snapshot",
+    clip_bytes: bytes = b"clip",
+    picker=None,
 ):
     """Создаёт окно камеры с предсказуемыми ответами API."""
     return CameraView(
@@ -33,6 +50,9 @@ def _view(
         ),
         on_snapshot=AsyncMock(return_value="http://x/snapshot.jpg"),
         on_clip=AsyncMock(return_value="http://x/clip.mp4"),
+        on_save_snapshot=AsyncMock(return_value=snapshot_bytes),
+        on_save_clip=AsyncMock(return_value=clip_bytes),
+        file_picker=picker or _Picker(),
     )
 
 
@@ -232,9 +252,11 @@ def test_event_media_buttons_are_active():
         "has_clip": True,
     }
     row = view._build_event_row(event).content.controls[2]
-    snapshot_button, clip_button = row.controls
+    snapshot_button, clip_button, save_snapshot, save_clip = row.controls
     assert not snapshot_button.disabled
     assert not clip_button.disabled
+    assert not save_snapshot.disabled
+    assert not save_clip.disabled
 
     asyncio.run(snapshot_button.on_click(None))
     assert view.snapshot_container.visible
@@ -245,6 +267,26 @@ def test_event_media_buttons_are_active():
     assert view.video_container.visible
     assert view.video.playlist[0].resource == "http://x/clip.mp4"
     view.on_clip.assert_awaited_once_with(event)
+
+
+def test_save_snapshot_and_clip_write_bytes():
+    """Кнопки сохранения передают скачанные байты в диалог сохранения."""
+    picker = _Picker("/downloads/media")
+    view = _view({}, [], {}, picker=picker)
+    event = {"id": "e1/2", "has_snapshot": True, "has_clip": True}
+    row = view._build_event_row(event).content.controls[2]
+    _snapshot_button, _clip_button, save_snapshot, save_clip = row.controls
+
+    asyncio.run(save_snapshot.on_click(None))
+
+    assert picker.calls[0]["file_name"] == "e1_2.jpg"
+    assert picker.calls[0]["src_bytes"] == b"snapshot"
+    assert "Файл сохранён" in view.result_text.value
+
+    asyncio.run(save_clip.on_click(None))
+
+    assert picker.calls[1]["file_name"] == "e1_2.mp4"
+    assert picker.calls[1]["src_bytes"] == b"clip"
 
 
 def test_hide_result_clears_state_and_video():

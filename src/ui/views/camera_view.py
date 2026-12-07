@@ -11,8 +11,19 @@ import flet_video as fv
 class CameraView(ft.Column):
     """Рабочее окно модуля камеры с действиями по его API-эндпоинтам."""
 
-    def __init__(self, on_status, on_events, on_control, on_live, on_snapshot, on_clip):
-        """Собирает кнопки действий, состояние, снимок и видеоплеер."""
+    def __init__(
+        self,
+        on_status,
+        on_events,
+        on_control,
+        on_live,
+        on_snapshot,
+        on_clip,
+        on_save_snapshot=None,
+        on_save_clip=None,
+        file_picker=None,
+    ):
+        """Собирает кнопки действий, состояние, снимок, видео и сохранение медиа."""
         super().__init__()
         self.on_status = on_status
         self.on_events = on_events
@@ -20,6 +31,9 @@ class CameraView(ft.Column):
         self.on_live = on_live
         self.on_snapshot = on_snapshot
         self.on_clip = on_clip
+        self.on_save_snapshot = on_save_snapshot
+        self.on_save_clip = on_save_clip
+        self.file_picker = file_picker
         self._armed = False
         self._live_active = False
         self._live_refresh_task = None
@@ -301,6 +315,24 @@ class CameraView(ft.Column):
                                 tooltip="Воспроизвести клип события",
                                 on_click=self._make_handler(self._open_clip, event),
                             ),
+                            ft.IconButton(
+                                ft.Icons.DOWNLOAD,
+                                disabled=(
+                                    not event.get("has_snapshot")
+                                    or self.on_save_snapshot is None
+                                ),
+                                tooltip="Сохранить снимок на устройстве",
+                                on_click=self._make_handler(self._save_snapshot, event),
+                            ),
+                            ft.IconButton(
+                                ft.Icons.VIDEO_CALL,
+                                disabled=(
+                                    not event.get("has_clip")
+                                    or self.on_save_clip is None
+                                ),
+                                tooltip="Сохранить клип на устройстве",
+                                on_click=self._make_handler(self._save_clip, event),
+                            ),
                         ],
                     ),
                 ],
@@ -487,3 +519,66 @@ class CameraView(ft.Column):
         self.video.playlist = [fv.VideoMedia(resource=url)]
         self.video_container.visible = True
         self._set_result("Клип события открыт.")
+
+    @staticmethod
+    def _safe_media_name(event: dict, suffix: str) -> str:
+        """Формирует имя файла из ID события для сохранения."""
+        raw = str(event.get("id", "camera")).replace("/", "_").replace("\\", "_")
+        return f"{raw}.{suffix}"
+
+    async def _save_media(
+        self,
+        event: dict,
+        callback,
+        suffix: str,
+        title: str,
+        allowed_extensions: list[str],
+    ):
+        """Скачивает медиа и сохраняет его через системный диалог."""
+        if callback is None or self.file_picker is None:
+            self._set_result("Сохранение недоступно.", error=True)
+            return
+        try:
+            data = await callback(event)
+        except Exception as error:
+            self._set_camera_unavailable()
+            self._set_result(f"Ошибка загрузки медиа: {error}", error=True)
+            return
+        if not data:
+            self._set_result("Сервер вернул пустое медиа.", error=True)
+            return
+        try:
+            path = await self.file_picker.save_file(
+                dialog_title=title,
+                file_name=self._safe_media_name(event, suffix),
+                file_type=ft.FilePickerFileType.CUSTOM,
+                allowed_extensions=allowed_extensions,
+                src_bytes=data,
+            )
+        except Exception as error:
+            self._set_result(f"Ошибка сохранения файла: {error}", error=True)
+            return
+        if path:
+            self._set_result(f"Файл сохранён: {path}")
+        else:
+            self._set_result("Сохранение отменено.")
+
+    async def _save_snapshot(self, event: dict):
+        """Сохраняет снимок события на устройстве."""
+        await self._save_media(
+            event,
+            self.on_save_snapshot,
+            "jpg",
+            "Сохранить снимок",
+            ["jpg"],
+        )
+
+    async def _save_clip(self, event: dict):
+        """Сохраняет клип события на устройстве."""
+        await self._save_media(
+            event,
+            self.on_save_clip,
+            "mp4",
+            "Сохранить клип",
+            ["mp4"],
+        )

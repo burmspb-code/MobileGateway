@@ -300,7 +300,7 @@ class CameraView(ft.Column):
         self.camera_indicator.tooltip = "Нет доступа к камере"
 
     async def refresh_indicator(self):
-        """Обновляет индикатор при входе в окно, не меняя текст результата."""
+        """Обновляет индикатор и замок охраны при входе в окно."""
         try:
             status = await self.on_status()
         except Exception:
@@ -308,6 +308,7 @@ class CameraView(ft.Column):
             self._safe_update()
             return
         self._set_camera_online(status.get("camera_online"))
+        self._update_arm_state(status.get("profile") == "armed")
         self._safe_update()
 
     def _format_status(self, status: dict) -> str:

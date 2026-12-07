@@ -179,6 +179,18 @@ def test_refresh_indicator_reads_status_without_changing_result():
     assert view.result_text.value == before
 
 
+def test_refresh_indicator_restores_armed_lock():
+    """При входе в окно замок отражает профиль armed из статуса."""
+    view = _view({"camera_online": True, "profile": "armed"}, [], {})
+    assert view.arm_button.icon == ft.Icons.LOCK_OPEN
+
+    asyncio.run(view.refresh_indicator())
+
+    assert view.arm_button.icon == ft.Icons.LOCK
+    assert view.arm_button.tooltip == "Снять с охраны"
+    assert view._armed is True
+
+
 def test_live_refresh_reopens_stream():
     """По истечении задержки поток открывается заново с новым токеном."""
     view = _view({}, [], {})

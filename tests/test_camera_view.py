@@ -156,8 +156,8 @@ def test_live_opens_video():
 
     assert view.video_container.visible
     assert view.video.playlist[0].resource == "http://example.test/live.m3u8?token=x"
-    assert view.stream_info_above.value == "основной поток"
-    assert view.stream_info_overlay_text.value == "основной поток"
+    assert view.stream_info_above.value == "Основной поток"
+    assert view.stream_info_overlay_text.value == "Основной поток"
 
 
 def test_refresh_indicator_reads_status_without_changing_result():
@@ -207,7 +207,7 @@ def test_live_message_shows_stream_parameters():
     asyncio.run(view._show_live())
 
     message = view.stream_info_above.value
-    assert message.startswith("экономный поток")
+    assert message.startswith("Экономный поток")
     assert "FPS: 5.0" in message
     assert "качество RTSP: excellent" in message
     assert "разрешение: 1920x1080" in message
@@ -232,6 +232,14 @@ def test_stream_info_checkbox_switches_overlay_and_above():
     assert not view.stream_info_above.visible
     assert view.stream_info_overlay.visible
     assert view.stream_info_overlay.content.value == view.stream_info_above.value
+
+
+def test_stream_overlay_occupies_only_top_corner():
+    """Оверлей имеет фиксированную ширину и не закрывает весь плеер."""
+    view = _view({}, [], {})
+
+    assert view.stream_info_overlay.width == 260
+    assert view.stream_info_overlay.align == ft.Alignment.TOP_LEFT
 
 
 def test_camera_indicator_shows_online_and_offline():

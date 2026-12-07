@@ -63,7 +63,8 @@ class CameraView(ft.Column):
             content=self.stream_info_overlay_text,
             bgcolor=ft.Colors.with_opacity(0.65, ft.Colors.BLACK),
             padding=8,
-            alignment=ft.Alignment.TOP_LEFT,
+            width=260,
+            align=ft.Alignment.TOP_LEFT,
         )
         self.events_list = ft.Column(spacing=6)
         self.camera_indicator = ft.Container(
@@ -228,18 +229,27 @@ class CameraView(ft.Column):
         self.clear_button.bgcolor = ft.Colors.GREY_400
         self._safe_update()
 
+    def _update_control(self, control):
+        """Обновляет отдельный контрол, игнорируя ошибку вне активной страницы."""
+        try:
+            control.update()
+        except RuntimeError:
+            pass
+
     def _toggle_stream_info(self, e=None):
         """Размещает параметры видео поверх плеера или сразу над ним."""
         overlay = self.stream_info_checkbox.value
         self.stream_info_overlay.visible = overlay
         self.stream_info_above.visible = not overlay
-        self._safe_update()
+        self._update_control(self.stream_info_overlay)
+        self._update_control(self.stream_info_above)
 
     def _set_video_visible(self, visible: bool):
         """Показывает или скрывает блок видео вместе с его параметрами."""
         self.video_section.visible = visible
         self.video_container.visible = visible
         self._toggle_stream_info()
+        self._update_control(self.video_section)
 
     def _set_stream_info(self, message: str):
         """Записывает параметры потока в оба варианта отображения."""
@@ -432,7 +442,7 @@ class CameraView(ft.Column):
         self, status: dict | None, quality: str, playlist: str
     ) -> str:
         """Собирает сообщение над видео с параметрами потока."""
-        quality_name = "экономный поток" if quality == "sub" else "основной поток"
+        quality_name = "Экономный поток" if quality == "sub" else "Основной поток"
         parts = [quality_name]
         if status:
             fps = status.get("camera_fps")

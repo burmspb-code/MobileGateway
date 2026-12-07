@@ -167,7 +167,7 @@ class CameraView(ft.Column):
         self._safe_update()
 
     def _hide_result(self, e=None):
-        """Скрывает состояние, события и видео."""
+        """Скрывает состояние, события и видео, сохраняя индикатор камеры."""
         self.result_text.value = "Выберите действие с камерой."
         self.result_text.color = ft.Colors.BLACK_54
         self.events_list.controls = []
@@ -177,7 +177,6 @@ class CameraView(ft.Column):
         self.video_container.visible = False
         self.snapshot_container.visible = False
         self.snapshot_image.src = ""
-        self._set_camera_online(None)
         self.clear_button.disabled = True
         self.clear_button.bgcolor = ft.Colors.GREY_400
         self._safe_update()

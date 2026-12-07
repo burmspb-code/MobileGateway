@@ -248,12 +248,17 @@ def test_event_media_buttons_are_active():
 
 
 def test_hide_result_clears_state_and_video():
-    """Кнопка «Очистить» убирает состояние, события и видео."""
-    view = _view({}, [{"id": "e1", "time": 1796025539.0, "label": "person"}], {})
+    """Кнопка «Очистить» убирает состояние, события и видео, но не индикатор."""
+    view = _view(
+        {"camera_online": True},
+        [{"id": "e1", "time": 1796025539.0, "label": "person"}],
+        {},
+    )
     asyncio.run(view._show_events())
     asyncio.run(view._show_live())
     assert len(view.events_list.controls) == 1
     assert view.video_container.visible
+    assert view.camera_indicator.bgcolor == ft.Colors.GREEN_500
 
     view._hide_result()
 
@@ -263,5 +268,6 @@ def test_hide_result_clears_state_and_video():
     assert view.video.playlist == []
     assert not view.snapshot_container.visible
     assert view.snapshot_image.src == ""
-    assert view.camera_indicator.bgcolor == ft.Colors.GREY_400
+    assert view.camera_indicator.bgcolor == ft.Colors.GREEN_500
+    assert view.camera_indicator.tooltip == "Камера онлайн"
     assert view.clear_button.disabled

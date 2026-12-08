@@ -325,12 +325,12 @@ class AppShell(ft.Column):
             self.content_host.content = self.settings_view
         elif self.current_view == "module:camera":
             self.back_button.visible = True
-            self.settings_button.visible = True
+            self.settings_button.visible = False
             self.title.value = "Камера"
             self.content_host.content = self.camera_view
         elif self.current_view == "module:health":
             self.back_button.visible = True
-            self.settings_button.visible = True
+            self.settings_button.visible = False
             self.title.value = "Здоровье сервера"
             self.content_host.content = self.health_view
         else:

@@ -118,13 +118,25 @@ def test_open_camera_module_view_and_back():
     assert shell.content_host.content is shell.camera_view
     assert shell.title.value == "Камера"
     assert shell.back_button.visible
-    assert shell.settings_button.visible
+    assert not shell.settings_button.visible
 
     shell._go_back(None)
 
     assert shell.current_view == "home"
     assert shell.content_host.content is shell.home_view
     assert not shell.back_button.visible
+    assert shell.settings_button.visible
+
+
+def test_open_health_module_hides_settings_button():
+    """В окне здоровья шестерёнка настроек подключения не показывается."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+
+    shell.open_module("health")
+
+    assert shell.current_view == "module:health"
+    assert shell.back_button.visible
+    assert not shell.settings_button.visible
 
 
 class _TaskPage(_Page):

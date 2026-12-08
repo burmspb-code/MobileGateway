@@ -193,11 +193,14 @@ class CameraView(ft.Column):
             ),
         ]
 
-    def _make_handler(self, callback, *args):
-        """Создаёт асинхронный обработчик клика для Flet."""
+    def _make_handler(self, callback, *args, disable=None):
+        """Создаёт асинхронный обработчик клика с опциональным отключением кнопки."""
 
         async def handler(e=None):
-            """Вызывает колбэк и дожидается его завершения."""
+            """Отключает кнопку на время действия и ждёт завершения колбэка."""
+            if disable is not None:
+                disable.disabled = True
+                self._update_control(disable)
             await callback(*args)
 
         return handler
@@ -351,6 +354,14 @@ class CameraView(ft.Column):
 
     def _build_event_row(self, event: dict) -> ft.Control:
         """Строит строку события с кнопками снимка и клипа."""
+        clip_button = ft.FilledButton(
+            "Клип",
+            disabled=not event.get("has_clip"),
+            tooltip="Воспроизвести клип события",
+        )
+        clip_button.on_click = self._make_handler(
+            self._open_clip, event, disable=clip_button
+        )
         return ft.Container(
             padding=8,
             bgcolor=ft.Colors.SURFACE,
@@ -377,12 +388,7 @@ class CameraView(ft.Column):
                                 tooltip="Открыть снимок события",
                                 on_click=self._make_handler(self._open_snapshot, event),
                             ),
-                            ft.FilledButton(
-                                "Клип",
-                                disabled=not event.get("has_clip"),
-                                tooltip="Воспроизвести клип события",
-                                on_click=self._make_handler(self._open_clip, event),
-                            ),
+                            clip_button,
                             ft.IconButton(
                                 ft.Icons.DOWNLOAD,
                                 disabled=(

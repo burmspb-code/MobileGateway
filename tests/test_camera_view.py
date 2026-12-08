@@ -379,6 +379,7 @@ def test_event_media_buttons_are_active():
     asyncio.run(clip_button.on_click(None))
     assert view.video_container.visible
     assert view.video.playlist[0].resource == "http://x/clip.mp4"
+    assert clip_button.disabled
     view.on_clip.assert_awaited_once_with(event)
 
 

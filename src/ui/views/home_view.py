@@ -521,18 +521,23 @@ class HomeView(ft.Column):
             has_connection = is_configured
         self._has_connection = has_connection
         self.refresh_button.disabled = not has_connection
-        if not is_configured:
-            self.loading_text.value = "Укажите адрес сервера в настройках."
+        if not has_connection:
+            # Без подключения запросов к серверу нет — снимаем индикацию загрузки.
+            self.loading_text.visible = False
             self.modules_container.controls = [
                 ft.Text(
-                    "Доступно после подключения к серверу.",
+                    (
+                        "Укажите адрес сервера в настройках."
+                        if not is_configured
+                        else "Доступно после подключения к серверу."
+                    ),
                     size=14,
                     color=ft.Colors.ON_SURFACE_VARIANT,
                 )
             ]
         else:
-            if self.loading_text.value == "Укажите адрес сервера в настройках.":
-                self.loading_text.value = "Загрузка модулей..."
+            self.loading_text.visible = True
+            self.loading_text.value = "Загрузка модулей..."
         self._safe_update()
 
     def _safe_update(self):

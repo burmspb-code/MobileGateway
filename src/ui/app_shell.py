@@ -113,9 +113,8 @@ class AppShell(ft.Column):
         self.settings_view.update_connection_state(has_connection)
         
         if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
+            # Загрузку модулей планирует update_connection_status() — не дублируем её здесь.
             self._page.run_task(self._validate_session)
-            # При первом запуске загружаем capabilities
-            self._page.run_task(self._refresh_capabilities)
 
     def _has_connection(self) -> bool:
         """Возвращает True, если есть адрес, токен и настроенный API-клиент."""
@@ -342,11 +341,11 @@ class AppShell(ft.Column):
 
     async def _refresh_capabilities(self):
         """Обновляет список модулей и возможностей с сервера."""
-        if (
-            self._refreshing_capabilities
-            or self.api_client is None
-            or not self.connection_settings.api_token
-        ):
+        if self.api_client is None or not self.connection_settings.api_token:
+            self.home_view.loading_text.visible = False
+            self.home_view._safe_update()
+            return
+        if self._refreshing_capabilities:
             return
 
         self._refreshing_capabilities = True

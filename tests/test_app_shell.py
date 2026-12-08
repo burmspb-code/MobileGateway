@@ -1,6 +1,7 @@
 """Тесты индикации подключения на главном экране."""
 
 import asyncio
+from unittest.mock import MagicMock
 
 import flet as ft
 
@@ -106,6 +107,26 @@ class _Store:
 def _shell(settings: ConnectionSettings) -> AppShell:
     """Создаёт каркас приложения с фиктивной страницей."""
     return AppShell(_Page(), settings_store=_Store(settings))
+
+
+def test_start_without_connection_does_not_poll_modules():
+    """Без токена при старте нет повторяющихся запросов и вечного «Загрузка»."""
+    page = _TaskPage()
+    shell = AppShell(
+        page,
+        settings_store=_Store(
+            ConnectionSettings(api_url="https://example.test", api_token="")
+        ),
+        api_client=MagicMock(),
+    )
+
+    assert page.tasks == []
+    assert not shell.home_view.loading_text.visible
+    assert shell.home_view.refresh_button.disabled
+    assert (
+        shell.home_view.modules_container.controls[0].value
+        == "Доступно после подключения к серверу."
+    )
 
 
 def test_open_camera_module_view_and_back():

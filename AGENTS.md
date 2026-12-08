@@ -44,8 +44,8 @@
 | `/o/docs [тема]` | Прочитать нужный документ по карте документации |
 | `/o/help` | Показать список всех команд `/o/*` с описаниями |
 | `/o/update` | Обновить все агентские файлы проекта из `_agent-kit` |
-| `/o/model-strong` | Переключить основную модель: H4 flash Free ↔ DeepSeek V4.1 Flash Free |
-| `/o/model-weak` | Переключить слабую модель: GLM-4.7-Flash ↔ Nemotron 3.5 Lightning |
+| `/o/model-strong` | Переключить основную модель: Hy4 flash Free ↔ DeepSeek V4.1 Flash Free |
+| `/o/model-weak` | Переключить слабую модель: GLM-4.7-Flash ↔ GLM-4.5-Flash (z.ai) |
 
 Если `/o/start` вызван в середине активной темы — выполнить «`/o/switch`»: зафиксировать текущую тему коммитом и показать список, без вопроса.
 
@@ -68,8 +68,8 @@
 
 Настройка живёт в `opencode.json` (V2): `model` — основная модель, `agents` — агенты, `compaction` — автокомпактизация.
 
-- **Основная модель:** H4 flash Free OpenCode (`opencode/hy4-flash-free`) — сложные задачи, код, ревью, архитектура.
-- **Слабая модель (общий дефолт):** Nemotron 3.5 Lightning (`neuralgate/nvidia/nemotron-3.5-lightning:free`) — субагенты `interviewer`, `finisher`, `session_compactor` и `agents.compaction.model`; фактический выбор хранится в `opencode.json` конкретного проекта и может отличаться.
+- **Основная модель:** Hy4 flash Free OpenCode (`opencode/hy4-flash-free`) — сложные задачи, код, ревью, архитектура.
+- **Слабая модель (общий дефолт):** GLM-4.7-Flash (`zai/glm-4.7-flash`) — субагенты `interviewer`, `finisher`, `session_compactor` и `agents.compaction.model`; фактический выбор хранится в `opencode.json` конкретного проекта и может отличаться.
 - **Команды:** `/o/start`, `/o/finish`, `/o/topics`, `/o/switch`, `/o/close`, `/o/archive`, `/o/docs`, `/o/help`, `/o/update`, `/o/model-strong`, `/o/model-weak`, `/o/one-model` — модель привязывается через YAML-frontmatter (`model:`), а не текстом в теле. `model-strong.md`, `model-weak.md` и `one-model.md` намеренно без `model:`, чтобы команды работали на модели сессии.
 - **Компактизация:** `compaction.buffer: "20%"` — автокомпактизация при 80% контекста.
 - **Одна модель:** `/o/one-model` временно переводит слабых агентов и frontmatter команд на сильную модель, если слабые недоступны; повторный вызов возвращает слабую модель.
@@ -79,5 +79,5 @@
 ## Режимы моделей
 
 - Команды `/o/model-strong`, `/o/model-weak` и `/o/one-model` универсальны и есть в каждом проекте.
-- Общий дефолт (в `_agent-kit`): основная `opencode/hy4-flash-free`, слабая `zai/glm-4.7-flash`, резерв слабой `neuralgate/nvidia/nemotron-3.5-lightning:free`.
+- Общий дефолт (в `_agent-kit`): основная `opencode/hy4-flash-free`, слабая `zai/glm-4.7-flash`, альтернатива `zai/glm-4.5-flash`. Провайдер `neuralgate` удалён из конфигурации.
 - Переключение моделей касается только текущего проекта: `_agent-kit` не меняется, `/o/update` сохраняет локальный выбор моделей.

@@ -216,7 +216,7 @@ class HomeView(ft.Column):
         """Возвращает подпись, иконку, обработчик и аргументы действия панели."""
         if name == "health":
             return (
-                "Работа со здоровьем",
+                "Диагностика",
                 ft.Icons.MONITOR_HEART,
                 self._open_module,
                 ("health",),
@@ -229,6 +229,12 @@ class HomeView(ft.Column):
         """Строит панель модуля с рабочим действием и описанием."""
         action_title, action_icon, action_handler, action_args = self._module_action(
             module.get("name", "")
+        )
+        module_name = module.get("name", "")
+        panel_title = (
+            "Здоровье сервера"
+            if module_name == "health"
+            else module.get("title") or module_name or "Без названия"
         )
         user_description = (
             module.get("client_description")
@@ -276,7 +282,7 @@ class HomeView(ft.Column):
                 spacing=8,
                 controls=[
                     ft.Text(
-                        module.get("title") or module.get("name", "Без названия"),
+                        panel_title,
                         size=14,
                         weight=ft.FontWeight.W_600,
                         color=MODULE_PANEL_TEXT,

@@ -82,7 +82,8 @@ def test_module_panels_build_and_toggle_docs():
     docs_text = docs_section.content.controls[1]
 
     assert not action_button.disabled
-    assert action_button.content == "Работа со здоровьем"
+    assert action_button.content == "Диагностика"
+    assert panel[0].value == "Здоровье сервера"
     assert action_button.bgcolor is None
     camera_panel = home.module_panels.controls[1].content.controls
     assert camera_panel[2].controls[0].content == "Работа с камерой"

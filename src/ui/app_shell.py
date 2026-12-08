@@ -64,7 +64,6 @@ class AppShell(ft.Column):
             file_picker=self.file_picker,
         )
         self.health_view = HealthView(
-            on_service=self._health_service_data,
             on_checks=self._health_checks_data,
             on_check=self._health_check_data,
             on_security=self._health_security_data,
@@ -407,10 +406,6 @@ class AppShell(ft.Column):
             self._show_message(f"Отчёт безопасности получен. Статус: {report.get('status', 'unknown')}")
         except Exception as e:
             self._show_message(f"Ошибка при получении отчёта безопасности: {e!s}", error=True)
-
-    async def _health_service_data(self):
-        """Выполняет публичную проверку доступности сервиса."""
-        return await self.api_client.check_health(self.connection_settings)
 
     async def _health_checks_data(self) -> list:
         """Возвращает список настроенных проверок сервера."""

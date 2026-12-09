@@ -42,7 +42,7 @@ def test_invalid_stored_timeout_falls_back_to_20(tmp_path):
 
 
 def test_module_panels_build_and_toggle_docs():
-    """Панели модулей показывают рабочее действие и кнопку описания."""
+    """Панели модулей показывают рабочее действие и иконку описания в заголовке."""
     check_health = AsyncMock()
     open_module = MagicMock()
     home = HomeView(
@@ -76,34 +76,37 @@ def test_module_panels_build_and_toggle_docs():
     assert home.module_panels.controls[0].bgcolor == ft.Colors.TEAL_200
 
     panel = home.module_panels.controls[0].content.controls
-    action_button, docs_button = panel[2].controls
+    title_row = panel[0]
+    docs_button = title_row.controls[1]
+    action_button = panel[2].controls[0]
     docs_section = panel[3]
     assert docs_section.bgcolor == ft.Colors.TEAL_50
     docs_text = docs_section.content.controls[1]
 
     assert not action_button.disabled
     assert action_button.content == "Диагностика"
-    assert panel[0].value == "Здоровье сервера"
+    assert action_button.expand is True
+    assert title_row.controls[0].value == "Здоровье сервера"
     assert action_button.bgcolor is None
     camera_panel = home.module_panels.controls[1].content.controls
     assert camera_panel[2].controls[0].content == "Работа с камерой"
-    assert not docs_button.disabled
-    assert isinstance(docs_button, ft.FilledButton)
-    assert docs_button.bgcolor is None  # фон «Открыть настройки» из темы
-    assert docs_button.style.padding.left >= 20
-    assert docs_button.style.padding.top >= 16
+    assert isinstance(docs_button, ft.IconButton)
+    assert docs_button.icon == ft.Icons.BOOK
+    assert docs_button.icon_color == "#DC143C"
+    assert docs_button.tooltip == "Документация"
     assert not docs_section.visible
     assert docs_text.value == "Документация health"
     assert docs_text.selectable
-    assert docs_button.content == "Документация"
 
     docs_button.on_click(None)
     assert docs_section.visible
-    assert docs_button.content == "Скрыть документацию"
+    assert docs_button.icon == ft.Icons.MENU_BOOK
+    assert docs_button.tooltip == "Скрыть документацию"
 
     docs_button.on_click(None)
     assert not docs_section.visible
-    assert docs_button.content == "Документация"
+    assert docs_button.icon == ft.Icons.BOOK
+    assert docs_button.tooltip == "Документация"
 
     asyncio.run(action_button.on_click(None))
     asyncio.run(camera_panel[2].controls[0].on_click(None))
@@ -127,12 +130,11 @@ def test_click_handlers_are_awaitable():
     home.set_capabilities(
         [capability], {"modules": [{"name": "health", "title": "Здоровье"}]}
     )
-    action = home.module_panels.controls[0].content.controls[2].controls[0]
+    panel = home.module_panels.controls[0].content.controls
+    action = panel[2].controls[0]
 
     assert inspect.iscoroutinefunction(action.on_click)
-    assert callable(
-        home.module_panels.controls[0].content.controls[2].controls[1].on_click
-    )
+    assert callable(panel[0].controls[1].on_click)
 
 
 def test_home_shows_only_module_panels_without_endpoint_buttons():

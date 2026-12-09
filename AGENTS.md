@@ -63,7 +63,7 @@
 Настройка живёт в `opencode.json` (V2): `model` — основная модель, `agents` — агенты, `compaction` — автокомпактизация.
 
 - **Основная модель:** Hy4 flash Free OpenCode (`opencode/hy4-flash-free`) — сложные задачи, код, ревью, архитектура.
-- **Слабая модель (общий дефолт):** GLM-4.7-Flash (`zai/glm-4.7-flash`) — субагенты `interviewer`, `finisher`, `session_compactor` и `agents.compaction.model`; фактический выбор хранится в `opencode.json` конкретного проекта и может отличаться.
+- **Слабая модель (общий дефолт):** GLM-4.7-Flash (`tokenharbor/deepseek-v4.1-flash:free`) — субагенты `interviewer`, `finisher`, `session_compactor` и `agents.compaction.model`; фактический выбор хранится в `opencode.json` конкретного проекта и может отличаться.
 - **Команды:** `/o/start`, `/o/finish`, `/o/topics`, `/o/switch`, `/o/close`, `/o/archive`, `/o/docs`, `/o/help`, `/o/update`, `/o/model-strong`, `/o/model-weak`, `/o/one-model` — модель привязывается через YAML-frontmatter (`model:`), а не текстом в теле. `model-strong.md`, `model-weak.md` и `one-model.md` намеренно без `model:`, чтобы команды работали на модели сессии.
 - **Компактизация:** `compaction.buffer: "20%"` — автокомпактизация при 80% контекста.
 - **Одна модель:** `/o/one-model` временно переводит слабых агентов и frontmatter команд на сильную модель, если слабые недоступны; повторный вызов возвращает слабую модель.

@@ -6,14 +6,14 @@
 
 | Команда | Что делает | Модель |
 |---|---|---|
-| `/o/start` | Старт — синхронизация наработок, проверки, выбор темы и брифинг | `zai/glm-4.7-flash` |
-| `/o/finish` | Завершение темы — карточка, связи, проверки и коммит | `zai/glm-4.7-flash` |
-| `/o/topics` | Показать все темы: текущую, активные, ожидающие и архивные | `zai/glm-4.7-flash` |
-| `/o/switch` | Сменить текущую тему (аргумент — название или номер) | `zai/glm-4.7-flash` |
-| `/o/close` | Закрыть текущую тему — финиш, архив и коммит | `zai/glm-4.7-flash` |
-| `/o/archive` | Показать закрытые темы — посмотреть или возобновить | `zai/glm-4.7-flash` |
+| `/o/start` | Старт — синхронизация наработок, проверки, выбор темы и брифинг | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/finish` | Завершение темы — карточка, связи, проверки и коммит | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/topics` | Показать все темы: текущую, активные, ожидающие и архивные | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/switch` | Сменить текущую тему (аргумент — название или номер) | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/close` | Закрыть текущую тему — финиш, архив и коммит | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/archive` | Показать закрытые темы — посмотреть или возобновить | `tokenharbor/deepseek-v4.1-flash:free` |
 | `/o/docs` | Прочитать нужный документ проекта по карте документации | `opencode/hy4-flash-free` |
-| `/o/help` | Показать список всех доступных команд `/o/*` с описаниями | `zai/glm-4.7-flash` |
+| `/o/help` | Показать список всех доступных команд `/o/*` с описаниями | `tokenharbor/deepseek-v4.1-flash:free` |
 | `/o/update` | Обновить агентские файлы проекта из `_agent-kit`, сохранив локальный выбор моделей | `opencode/hy4-flash-free` |
 | `/o/model-strong` | Переключить основную модель между Hy4 flash Free и DeepSeek V4.1 Flash Free | `opencode/hy4-flash-free` |
 | `/o/model-weak` | Переключить слабую модель между GLM-4.7-Flash и DeepSeek V4.1 Flash Free (Token Harbor, нужен VPN) | `opencode/hy4-flash-free` |

@@ -1,6 +1,6 @@
 ---
 description: Сменить текущую тему (аргумент — название или номер)
-model: neuralgate/nvidia/nemotron-3.5-lightning:free
+model: tokenharbor/deepseek-v4.1-flash:free
 ---
 
 Выполни сценарий «`/o/switch`» из `docs/workflow.md`. Выбранная тема: $ARGUMENTS.

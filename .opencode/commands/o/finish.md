@@ -1,6 +1,6 @@
 ---
 description: Завершение темы — карточка, связи, проверки и коммит
-model: neuralgate/nvidia/nemotron-3.5-lightning:free
+model: tokenharbor/deepseek-v4.1-flash:free
 ---
 
 Выполни сценарий «`/o/finish`» из `docs/workflow.md`: обнови карточку текущей темы, проверь `git diff --name-only` и добавь связи, обнови реестр, запусти `ruff check .` и сделай коммит `[тема] кратко`.

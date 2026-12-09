@@ -266,10 +266,10 @@ class HomeView(ft.Column):
                 ],
             ),
         )
-        docs_button = ft.FilledButton(
-            "Документация",
-            icon=ft.Icons.EXPAND_MORE,
-            style=MODULE_BUTTON_STYLE,
+        docs_button = ft.IconButton(
+            icon=ft.Icons.BOOK,
+            icon_color="#DC143C",
+            tooltip="Документация",
             on_click=lambda e, section=docs_section, button=None: self._toggle_module_docs(
                 section, button or docs_button
             ),
@@ -281,11 +281,20 @@ class HomeView(ft.Column):
             content=ft.Column(
                 spacing=8,
                 controls=[
-                    ft.Text(
-                        panel_title,
-                        size=14,
-                        weight=ft.FontWeight.W_600,
-                        color=MODULE_PANEL_TEXT,
+                    ft.Row(
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Text(
+                                panel_title,
+                                size=14,
+                                weight=ft.FontWeight.W_600,
+                                color=MODULE_PANEL_TEXT,
+                                expand=True,
+                                no_wrap=False,
+                            ),
+                            docs_button,
+                        ],
                     ),
                     ft.Text(
                         user_description,
@@ -305,13 +314,13 @@ class HomeView(ft.Column):
                                     MODULE_PANEL_TEXT if action_handler is None else None
                                 ),
                                 style=MODULE_BUTTON_STYLE,
+                                expand=True,
                                 on_click=(
                                     self._async_handler(action_handler, *action_args)
                                     if action_handler is not None
                                     else None
                                 ),
                             ),
-                            docs_button,
                         ],
                     ),
                     docs_section,
@@ -319,12 +328,12 @@ class HomeView(ft.Column):
             ),
         )
 
-    def _toggle_module_docs(self, section: ft.Container, button: ft.FilledButton):
-        """Раскрывает или сворачивает описание и обновляет подпись кнопки."""
+    def _toggle_module_docs(self, section: ft.Container, button: ft.IconButton):
+        """Раскрывает документацию и меняет закрытую книгу на раскрытую."""
         expanded = not section.visible
         section.visible = expanded
-        button.content = "Скрыть документацию" if expanded else "Документация"
-        button.icon = ft.Icons.EXPAND_LESS if expanded else ft.Icons.EXPAND_MORE
+        button.icon = ft.Icons.MENU_BOOK if expanded else ft.Icons.BOOK
+        button.tooltip = "Скрыть документацию" if expanded else "Документация"
         self._safe_update()
 
     def _build_capability_card(self, capability):

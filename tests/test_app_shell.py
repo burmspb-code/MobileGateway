@@ -1,6 +1,7 @@
 """Тесты индикации подключения на главном экране."""
 
 import asyncio
+from unittest.mock import MagicMock
 
 import flet as ft
 
@@ -15,26 +16,72 @@ class _Page:
     def __init__(self):
         """Создаёт страницу без дополнительных возможностей."""
         self.appbar = None
+        self.services = []
 
     def update(self):
         """Пустое обновление."""
         return None
 
     def run_task(self, coroutine):
-        """Игнорирует корутину, не запуская её."""
+        """Игнорирует задачу, не запуская её."""
         pass
 
 
 class _ApiClient:
     """Имитация клиента с заданным результатом проверки токена."""
 
-    def __init__(self, result: TokenCheckResult):
-        """Сохраняет результат проверки."""
+    def __init__(
+        self,
+        result: TokenCheckResult,
+        live_result: dict | None = None,
+        live_info: dict | None = None,
+    ):
+        """Сохраняет результат проверки, живой токен и параметры потока."""
         self._result = result
+        self._live_result = live_result or {}
+        self._live_info = live_info or {}
 
     async def check_token(self, settings: ConnectionSettings) -> TokenCheckResult:
         """Возвращает заданный результат."""
         return self._result
+
+    async def get_camera_live_token(self, settings: ConnectionSettings) -> dict:
+        """Возвращает заданный адрес live-потока."""
+        return self._live_result
+
+    async def get_camera_live_info(
+        self, settings: ConnectionSettings, token: str, quality: str = "main"
+    ) -> dict:
+        """Возвращает заданные параметры забронированного потока."""
+        return self._live_info
+
+    async def get_camera_live_playlist(
+        self, settings: ConnectionSettings, quality: str, token: str
+    ) -> str:
+        """Имитирует мастер-плейлист без параметров кодирования."""
+        return ""
+
+    async def get_camera_snapshot(
+        self, settings: ConnectionSettings, event_id: str
+    ) -> bytes:
+        """Возвращает фиктивные байты снимка."""
+        return b"snapshot"
+
+    async def get_camera_clip(
+        self, settings: ConnectionSettings, event_id: str
+    ) -> bytes:
+        """Возвращает фиктивные байты клипа."""
+        return b"clip"
+
+    async def get_camera_media(
+        self, settings: ConnectionSettings, url: str, range_header: str | None = None
+    ) -> bytes:
+        """Возвращает фиктивные байты медиа по готовому URL."""
+        return b"media"
+
+    async def get_capabilities(self, settings: ConnectionSettings) -> list:
+        """Возвращает пустой список панелей."""
+        return []
 
     async def get_modules_info(self, settings: ConnectionSettings):
         """Имитация получения информации о модулях."""
@@ -62,6 +109,26 @@ def _shell(settings: ConnectionSettings) -> AppShell:
     return AppShell(_Page(), settings_store=_Store(settings))
 
 
+def test_start_without_connection_does_not_poll_modules():
+    """Без токена при старте нет повторяющихся запросов и вечного «Загрузка»."""
+    page = _TaskPage()
+    shell = AppShell(
+        page,
+        settings_store=_Store(
+            ConnectionSettings(api_url="https://example.test", api_token="")
+        ),
+        api_client=MagicMock(),
+    )
+
+    assert page.tasks == []
+    assert not shell.home_view.loading_text.visible
+    assert shell.home_view.refresh_button.disabled
+    assert (
+        shell.home_view.modules_container.controls[0].value
+        == "Доступно после подключения к серверу."
+    )
+
+
 def test_open_camera_module_view_and_back():
     """Кнопка панели открывает окно камеры, «Назад» возвращает домой."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
@@ -72,13 +139,72 @@ def test_open_camera_module_view_and_back():
     assert shell.content_host.content is shell.camera_view
     assert shell.title.value == "Камера"
     assert shell.back_button.visible
-    assert shell.settings_button.visible
+    assert not shell.settings_button.visible
 
     shell._go_back(None)
 
     assert shell.current_view == "home"
     assert shell.content_host.content is shell.home_view
     assert not shell.back_button.visible
+    assert shell.settings_button.visible
+
+
+def test_open_health_module_hides_settings_button():
+    """В окне здоровья шестерёнка настроек подключения не показывается."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+
+    shell.open_module("health")
+
+    assert shell.current_view == "module:health"
+    assert shell.back_button.visible
+    assert not shell.settings_button.visible
+
+
+class _TaskPage(_Page):
+    """Страница, запоминающая корутины вместо их запуска."""
+
+    def __init__(self):
+        """Готовит список переданных корутин."""
+        super().__init__()
+        self.tasks = []
+
+    def run_task(self, coroutine):
+        """Сохраняет задачу, не запуская её."""
+        self.tasks.append(coroutine)
+
+
+def test_opening_camera_refreshes_indicator():
+    """При входе в окно камеры запускается обновление индикатора."""
+    page = _TaskPage()
+    shell = AppShell(
+        page,
+        settings_store=_Store(
+            ConnectionSettings(api_url="https://example.test", api_token="token")
+        ),
+    )
+
+    shell.open_module("camera")
+
+    assert any(
+        task.__qualname__.endswith("refresh_indicator") for task in page.tasks
+    )
+
+
+def test_camera_view_has_save_callbacks_and_file_picker():
+    """Окно камеры получает диалог сохранения и источники байтов медиа."""
+    page = _Page()
+    shell = AppShell(
+        page,
+        settings_store=_Store(
+            ConnectionSettings(api_url="https://example.test", api_token="token")
+        ),
+        api_client=_ApiClient(TokenCheckResult(True, "Токен действителен.")),
+    )
+
+    assert any(isinstance(service, ft.FilePicker) for service in page.services)
+    assert shell.camera_view.file_picker is shell.file_picker
+    assert asyncio.run(shell.camera_view.on_save_snapshot({"id": "e1"})) == b"snapshot"
+    assert asyncio.run(shell.camera_view.on_save_clip({"id": "e1"})) == b"clip"
 
 
 def test_open_health_module_view_and_back():
@@ -160,3 +286,60 @@ def test_startup_check_marks_valid_token_green():
     assert shell.home_view.status_dot.bgcolor == ft.Colors.GREEN_500
     assert shell.home_view.action_result_text.value == ""
     assert shell.home_view.connection_details.value.count("Токен") == 1
+
+
+def test_live_url_does_not_duplicate_api_suffix():
+    """Live-адрес не содержит дубль /api при адресе сервера с таким суффиксом."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test/api", api_token="token"))
+    shell.api_client = _ApiClient(
+        TokenCheckResult(True, "Токен действителен."),
+        {
+            "url": "/api/mib/camera/live/main.m3u8?token=x",
+            "token": "x",
+            "expires_in": 600,
+        },
+        {
+            "quality": "main",
+            "playlist_url": "/api/mib/camera/live/hls/playlist.m3u8?id=07&token=x",
+            "codec": "hvc1.1.6.L153.B0",
+            "bitrate_bps": 192000,
+            "width": 1280,
+            "height": 720,
+            "expires_in": 600,
+        },
+    )
+
+    result = asyncio.run(shell._camera_live_data())
+
+    assert result == {
+        "url": (
+            "https://example.test/api/mib/camera/live/hls/playlist.m3u8"
+            "?id=07&token=x"
+        ),
+        "expires_in": 600,
+        "quality": "main",
+        "playlist": "",
+        "codec": "hvc1.1.6.L153.B0",
+        "bitrate_bps": 192000,
+        "width": 1280,
+        "height": 720,
+    }
+
+
+def test_media_url_does_not_duplicate_api_prefix():
+    """Относительный URL медиа использует базу без /api и сохраняет префикс."""
+    shell = _shell(
+        ConnectionSettings(api_url="https://example.test/prefix/api", api_token="token")
+    )
+    url = shell._media_url("/api/mib/camera/events/1/clip.mp4?token=x")
+
+    assert url == "https://example.test/prefix/api/mib/camera/events/1/clip.mp4?token=x"
+
+
+def test_media_url_keeps_absolute_address():
+    """Абсолютный адрес медиа возвращается без изменений."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test/api"))
+
+    assert shell._media_url("https://cdn.test/clip.mp4?token=x") == (
+        "https://cdn.test/clip.mp4?token=x"
+    )

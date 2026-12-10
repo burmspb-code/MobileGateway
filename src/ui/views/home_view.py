@@ -159,10 +159,28 @@ class HomeView(ft.Column):
         )
 
     def set_capabilities(self, capabilities: list, modules_info: dict | None = None):
-        """Обновляет UI на основе полученных возможностей модулей."""
+        """Обновляет главный экран: только панели модулей и краткая сводка."""
         self.modules_container.controls = []
-        
-        if not capabilities:
+
+        if modules_info and "error" in modules_info:
+            self.modules_container.controls.append(
+                ft.Text(
+                    f"Ошибка загрузки модулей: {modules_info['error']}",
+                    size=12,
+                    color=ft.Colors.ERROR,
+                )
+            )
+        elif modules_info and modules_info.get("modules"):
+            self.modules_container.controls.append(
+                ft.Text(
+                    f"Модулей: {modules_info.get('total', 0)} "
+                    f"(включено: {modules_info.get('enabled', 0)})",
+                    size=12,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
+                    italic=True,
+                )
+            )
+        elif not capabilities:
             self.modules_container.controls.append(
                 ft.Text(
                     "Нет доступных модулей.",
@@ -170,54 +188,6 @@ class HomeView(ft.Column):
                     color=ft.Colors.ON_SURFACE_VARIANT,
                 )
             )
-        else:
-            # Группируем возможности по группам
-            groups = {}
-            for cap in capabilities:
-                group = cap.panel_group or "default"
-                if group not in groups:
-                    groups[group] = []
-                groups[group].append(cap)
-            
-            # Сортируем группы и возможности внутри групп
-            for group_name in sorted(groups.keys()):
-                group_caps = sorted(groups[group_name], key=lambda x: x.sort_order)
-                
-                # Заголовок группы
-                if group_name != "default":
-                    self.modules_container.controls.append(
-                        ft.Text(
-                            group_name,
-                            size=16,
-                            weight=ft.FontWeight.W_600,
-                            color=ft.Colors.ON_SURFACE_VARIANT,
-                        )
-                    )
-                
-                # Карточки возможностей
-                for cap in group_caps:
-                    card = self._build_capability_card(cap)
-                    self.modules_container.controls.append(card)
-        
-        if modules_info:
-            if "error" in modules_info:
-                self.modules_container.controls.append(
-                    ft.Text(
-                        f"Ошибка загрузки модулей: {modules_info['error']}",
-                        size=12,
-                        color=ft.Colors.ERROR,
-                    )
-                )
-            else:
-                self.modules_container.controls.append(
-                    ft.Text(
-                        f"Модулей: {modules_info.get('total', 0)} "
-                        f"(включено: {modules_info.get('enabled', 0)})",
-                        size=12,
-                        color=ft.Colors.ON_SURFACE_VARIANT,
-                        italic=True,
-                    )
-                )
 
         self.module_panels.controls = []
         if modules_info and modules_info.get("modules"):
@@ -246,7 +216,7 @@ class HomeView(ft.Column):
         """Возвращает подпись, иконку, обработчик и аргументы действия панели."""
         if name == "health":
             return (
-                "Работа со здоровьем",
+                "Диагностика",
                 ft.Icons.MONITOR_HEART,
                 self._open_module,
                 ("health",),
@@ -260,10 +230,19 @@ class HomeView(ft.Column):
         action_title, action_icon, action_handler, action_args = self._module_action(
             module.get("name", "")
         )
-        docs_text = ft.Text(
-            module.get("instructions")
+        module_name = module.get("name", "")
+        panel_title = (
+            "Здоровье сервера"
+            if module_name == "health"
+            else module.get("title") or module_name or "Без названия"
+        )
+        user_description = (
+            module.get("client_description")
             or module.get("description")
-            or "Описание отсутствует.",
+            or "Описание отсутствует."
+        )
+        docs_text = ft.Text(
+            module.get("instructions") or "Документация отсутствует.",
             size=12,
             color=MODULE_PANEL_TEXT_MUTED,
             no_wrap=False,
@@ -278,7 +257,7 @@ class HomeView(ft.Column):
                 spacing=6,
                 controls=[
                     ft.Text(
-                        "Описание",
+                        "Документация",
                         size=12,
                         weight=ft.FontWeight.W_600,
                         color=MODULE_PANEL_TEXT,
@@ -287,10 +266,10 @@ class HomeView(ft.Column):
                 ],
             ),
         )
-        docs_button = ft.FilledButton(
-            "Описание",
-            icon=ft.Icons.EXPAND_MORE,
-            style=MODULE_BUTTON_STYLE,
+        docs_button = ft.IconButton(
+            icon=ft.Icons.BOOK,
+            icon_color="#DC143C",
+            tooltip="Документация",
             on_click=lambda e, section=docs_section, button=None: self._toggle_module_docs(
                 section, button or docs_button
             ),
@@ -302,14 +281,23 @@ class HomeView(ft.Column):
             content=ft.Column(
                 spacing=8,
                 controls=[
-                    ft.Text(
-                        module.get("title") or module.get("name", "Без названия"),
-                        size=14,
-                        weight=ft.FontWeight.W_600,
-                        color=MODULE_PANEL_TEXT,
+                    ft.Row(
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Text(
+                                panel_title,
+                                size=14,
+                                weight=ft.FontWeight.W_600,
+                                color=MODULE_PANEL_TEXT,
+                                expand=True,
+                                no_wrap=False,
+                            ),
+                            docs_button,
+                        ],
                     ),
                     ft.Text(
-                        module.get("description", ""),
+                        user_description,
                         size=12,
                         color=MODULE_PANEL_TEXT_MUTED,
                     ),
@@ -326,13 +314,13 @@ class HomeView(ft.Column):
                                     MODULE_PANEL_TEXT if action_handler is None else None
                                 ),
                                 style=MODULE_BUTTON_STYLE,
+                                expand=True,
                                 on_click=(
                                     self._async_handler(action_handler, *action_args)
                                     if action_handler is not None
                                     else None
                                 ),
                             ),
-                            docs_button,
                         ],
                     ),
                     docs_section,
@@ -340,12 +328,12 @@ class HomeView(ft.Column):
             ),
         )
 
-    def _toggle_module_docs(self, section: ft.Container, button: ft.FilledButton):
-        """Раскрывает или сворачивает описание и обновляет подпись кнопки."""
+    def _toggle_module_docs(self, section: ft.Container, button: ft.IconButton):
+        """Раскрывает документацию и меняет закрытую книгу на раскрытую."""
         expanded = not section.visible
         section.visible = expanded
-        button.content = "Скрыть описание" if expanded else "Описание"
-        button.icon = ft.Icons.EXPAND_LESS if expanded else ft.Icons.EXPAND_MORE
+        button.icon = ft.Icons.MENU_BOOK if expanded else ft.Icons.BOOK
+        button.tooltip = "Скрыть документацию" if expanded else "Документация"
         self._safe_update()
 
     def _build_capability_card(self, capability):
@@ -542,18 +530,23 @@ class HomeView(ft.Column):
             has_connection = is_configured
         self._has_connection = has_connection
         self.refresh_button.disabled = not has_connection
-        if not is_configured:
-            self.loading_text.value = "Укажите адрес сервера в настройках."
+        if not has_connection:
+            # Без подключения запросов к серверу нет — снимаем индикацию загрузки.
+            self.loading_text.visible = False
             self.modules_container.controls = [
                 ft.Text(
-                    "Доступно после подключения к серверу.",
+                    (
+                        "Укажите адрес сервера в настройках."
+                        if not is_configured
+                        else "Доступно после подключения к серверу."
+                    ),
                     size=14,
                     color=ft.Colors.ON_SURFACE_VARIANT,
                 )
             ]
         else:
-            if self.loading_text.value == "Укажите адрес сервера в настройках.":
-                self.loading_text.value = "Загрузка модулей..."
+            self.loading_text.visible = True
+            self.loading_text.value = "Загрузка модулей..."
         self._safe_update()
 
     def _safe_update(self):

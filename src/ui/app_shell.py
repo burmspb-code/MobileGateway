@@ -32,6 +32,8 @@ class AppShell(ft.Column):
         self.app_title = app_title
         self.settings_store = settings_store
         self.api_client = api_client
+        self.file_picker = ft.FilePicker()
+        self._page.services.append(self.file_picker)
         self.expand = True
         self.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
 
@@ -57,9 +59,11 @@ class AppShell(ft.Column):
             on_live=self._camera_live_data,
             on_snapshot=self._camera_snapshot_url,
             on_clip=self._camera_clip_url,
+            on_save_snapshot=self._camera_snapshot_bytes,
+            on_save_clip=self._camera_clip_bytes,
+            file_picker=self.file_picker,
         )
         self.health_view = HealthView(
-            on_service=self._health_service_data,
             on_checks=self._health_checks_data,
             on_check=self._health_check_data,
             on_security=self._health_security_data,
@@ -109,9 +113,8 @@ class AppShell(ft.Column):
         self.settings_view.update_connection_state(has_connection)
         
         if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
+            # Загрузку модулей планирует update_connection_status() — не дублируем её здесь.
             self._page.run_task(self._validate_session)
-            # При первом запуске загружаем capabilities
-            self._page.run_task(self._refresh_capabilities)
 
     def _has_connection(self) -> bool:
         """Возвращает True, если есть адрес, токен и настроенный API-клиент."""
@@ -135,6 +138,8 @@ class AppShell(ft.Column):
             return
         self.current_view = f"module:{name}"
         self._render()
+        if name == "camera":
+            self._page.run_task(self.camera_view.refresh_indicator)
 
     def _go_back(self, e):
         """Возвращает на основной экран, проверяя несохранённые настройки."""
@@ -318,12 +323,12 @@ class AppShell(ft.Column):
             self.content_host.content = self.settings_view
         elif self.current_view == "module:camera":
             self.back_button.visible = True
-            self.settings_button.visible = True
+            self.settings_button.visible = False
             self.title.value = "Камера"
             self.content_host.content = self.camera_view
         elif self.current_view == "module:health":
             self.back_button.visible = True
-            self.settings_button.visible = True
+            self.settings_button.visible = False
             self.title.value = "Здоровье сервера"
             self.content_host.content = self.health_view
         else:
@@ -336,11 +341,11 @@ class AppShell(ft.Column):
 
     async def _refresh_capabilities(self):
         """Обновляет список модулей и возможностей с сервера."""
-        if (
-            self._refreshing_capabilities
-            or self.api_client is None
-            or not self.connection_settings.api_token
-        ):
+        if self.api_client is None or not self.connection_settings.api_token:
+            self.home_view.loading_text.visible = False
+            self.home_view._safe_update()
+            return
+        if self._refreshing_capabilities:
             return
 
         self._refreshing_capabilities = True
@@ -348,31 +353,30 @@ class AppShell(ft.Column):
             # Показываем загрузку
             self.home_view.set_capabilities([])
             
-            # Получаем информацию о модулях
+            # Панели главного экрана строятся только по каталогу модулей.
             modules_info = await self.api_client.get_modules_info(self.connection_settings)
-            
-            # Обновляем UI: возможности и предварительные панели модулей
-            self.home_view.set_capabilities(
-                modules_info.capabilities,
-                {
-                    "total": modules_info.total,
-                    "present": modules_info.present,
-                    "enabled": modules_info.enabled,
-                    "modules": [
-                        {
-                            "name": module.name,
-                            "title": module.title,
-                            "description": module.description,
-                            "prefix": module.prefix,
-                            "version": module.version,
-                            "enabled": module.enabled,
-                            "present": module.present,
-                            "instructions": module.instructions,
-                        }
-                        for module in modules_info.modules
-                    ],
-                }
-            )
+
+            module_payload = {
+                "total": modules_info.total,
+                "present": modules_info.present,
+                "enabled": modules_info.enabled,
+                "modules": [
+                    {
+                        "name": module.name,
+                        "title": module.title,
+                        "description": module.description,
+                        "client_description": module.client_description,
+                        "prefix": module.prefix,
+                        "version": module.version,
+                        "enabled": module.enabled,
+                        "present": module.present,
+                        "instructions": module.instructions,
+                    }
+                    for module in modules_info.modules
+                ],
+            }
+            # Обновляем UI: только панели найденных модулей
+            self.home_view.set_capabilities([], module_payload)
         except Exception as e:
             # В случае ошибки показываем пустой список с сообщением об ошибке
             self.home_view.set_capabilities(
@@ -402,10 +406,6 @@ class AppShell(ft.Column):
         except Exception as e:
             self._show_message(f"Ошибка при получении отчёта безопасности: {e!s}", error=True)
 
-    async def _health_service_data(self):
-        """Выполняет публичную проверку доступности сервиса."""
-        return await self.api_client.check_health(self.connection_settings)
-
     async def _health_checks_data(self) -> list:
         """Возвращает список настроенных проверок сервера."""
         return await self.api_client.get_health_checks(self.connection_settings)
@@ -434,15 +434,38 @@ class AppShell(ft.Column):
         """Устанавливает профиль камеры и возвращает ответ сервера."""
         return await self.api_client.control_camera(self.connection_settings, profile)
 
-    async def _camera_live_data(self) -> str:
-        """Возвращает абсолютный адрес live-потока с коротким токеном."""
-        result = await self.api_client.get_camera_live_token(self.connection_settings)
-        url = result.get("url", "")
-        if not url:
-            raise ValueError("Сервер не вернул адрес live-потока.")
-        if url.startswith("http://") or url.startswith("https://"):
-            return url
-        return f"{self.connection_settings.api_url.rstrip('/')}{url}"
+    def _media_base_url(self) -> str:
+        """Возвращает базовый адрес сервера без пути API для медиа."""
+        return self.connection_settings.normalized().api_url.rstrip("/")
+
+    async def _camera_live_data(self) -> dict:
+        """Получает hls-токен, бронирует поток и возвращает URL его плейлиста."""
+        token_data = await self.api_client.get_camera_live_token(
+            self.connection_settings
+        )
+        token = token_data.get("token", "")
+        if not token:
+            raise ValueError("Сервер не вернул HLS-токен.")
+        token_url = token_data.get("url", "")
+        quality = "sub" if "/sub.m3u8" in token_url else "main"
+
+        info = await self.api_client.get_camera_live_info(
+            self.connection_settings, token, quality=quality
+        )
+        playlist_url = info.get("playlist_url", "")
+        if not playlist_url:
+            raise ValueError("Сервер не вернул адрес live-плейлиста.")
+
+        return {
+            "url": self._media_url(playlist_url),
+            "expires_in": int(info.get("expires_in") or token_data.get("expires_in", 300)),
+            "quality": info.get("quality", quality),
+            "playlist": "",
+            "codec": info.get("codec", ""),
+            "bitrate_bps": info.get("bitrate_bps", 0),
+            "width": info.get("width"),
+            "height": info.get("height"),
+        }
 
     def _media_url(self, url: str) -> str:
         """Превращает относительный URL медиа в абсолютный."""
@@ -450,7 +473,7 @@ class AppShell(ft.Column):
             raise ValueError("Сервер не вернул адрес медиа.")
         if url.startswith("http://") or url.startswith("https://"):
             return url
-        return f"{self.connection_settings.api_url.rstrip('/')}{url}"
+        return f"{self._media_base_url()}{url}"
 
     async def _camera_snapshot_url(self, event: dict) -> str:
         """Возвращает абсолютный адрес снимка события."""
@@ -459,6 +482,28 @@ class AppShell(ft.Column):
     async def _camera_clip_url(self, event: dict) -> str:
         """Возвращает абсолютный адрес клипа события."""
         return self._media_url(event.get("clip_url", ""))
+
+    async def _camera_snapshot_bytes(self, event: dict) -> bytes:
+        """Скачивает байты снимка по URL события с media-токеном."""
+        url = event.get("snapshot_url", "")
+        if url:
+            return await self.api_client.get_camera_media(
+                self.connection_settings, self._media_url(url)
+            )
+        return await self.api_client.get_camera_snapshot(
+            self.connection_settings, str(event.get("id", ""))
+        )
+
+    async def _camera_clip_bytes(self, event: dict) -> bytes:
+        """Скачивает байты клипа по URL события с media-токеном."""
+        url = event.get("clip_url", "")
+        if url:
+            return await self.api_client.get_camera_media(
+                self.connection_settings, self._media_url(url)
+            )
+        return await self.api_client.get_camera_clip(
+            self.connection_settings, str(event.get("id", ""))
+        )
 
     async def _on_camera_status(self):
         """Показывает краткий статус камеры на главном экране."""
@@ -552,6 +597,7 @@ class AppShell(ft.Column):
                             "name": module.name,
                             "title": module.title,
                             "description": module.description,
+                            "client_description": module.client_description,
                             "version": module.version,
                             "enabled": module.enabled,
                             "present": module.present,

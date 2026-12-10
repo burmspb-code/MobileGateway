@@ -4,12 +4,11 @@ import flet as ft
 
 
 class HealthView(ft.Column):
-    """Рабочее окно здоровья: проверки сервиса, списка проверок и безопасности."""
+    """Рабочее окно здоровья: проверки сервера и отчёт безопасности."""
 
-    def __init__(self, on_service, on_checks, on_check, on_security):
+    def __init__(self, on_checks, on_check, on_security):
         """Собирает кнопки проверок и область вывода состояния."""
         super().__init__()
-        self.on_service = on_service
         self.on_checks = on_checks
         self.on_check = on_check
         self.on_security = on_security
@@ -37,18 +36,13 @@ class HealthView(ft.Column):
         self.controls = [
             ft.Text("Здоровье сервера", size=20, weight=ft.FontWeight.W_600),
             ft.Text(
-                "Самопроверка сервиса, проверки и отчёт безопасности.",
+                "Проверки сервера и отчёт безопасности.",
                 size=13,
                 color=ft.Colors.ON_SURFACE_VARIANT,
             ),
             ft.Row(
                 wrap=True,
                 controls=[
-                    ft.FilledButton(
-                        "Проверить сервис",
-                        icon=ft.Icons.HEALTH_AND_SAFETY,
-                        on_click=self._make_handler(self._show_service),
-                    ),
                     ft.FilledButton(
                         "Список проверок",
                         icon=ft.Icons.FACT_CHECK,
@@ -120,16 +114,6 @@ class HealthView(ft.Column):
             self.update()
         except RuntimeError:
             pass
-
-    async def _show_service(self):
-        """Выполняет публичную самопроверку сервиса."""
-        try:
-            result = await self.on_service()
-        except Exception as error:
-            self._set_result(f"Ошибка проверки сервиса: {error}", error=True)
-            return
-        self.checks_list.controls = []
-        self._set_result(result.message, error=not result.ok)
 
     def _build_check_row(self, check: dict) -> ft.Control:
         """Строит строку проверки с кнопкой выполнения."""

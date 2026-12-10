@@ -4,7 +4,11 @@ import asyncio
 
 import httpx
 
-from src.core.api_client import ApiClient
+from src.core.api_client import (
+    ApiClient,
+    LiveStreamUnavailableError,
+    LiveTokenExpiredError,
+)
 from src.core.config import ConnectionSettings
 
 
@@ -206,3 +210,107 @@ def test_error_handling_invalid_profile():
         assert False, "Expected ValueError"
     except ValueError as e:
         assert "Сервер ответил ошибкой (422)" in str(e)
+
+
+def test_get_camera_live_playlist_success():
+    """Мастер-плейлист запрашивается с HLS-токеном в query."""
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Фиксирует адрес и возвращает плейлист."""
+        captured["url"] = str(request.url)
+        return httpx.Response(
+            200,
+            text='#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=192000,CODECS="hvc1.1.6.L153.B0"\n'
+            "/api/mib/camera/live/hls/playlist.m3u8?id=abc&token=t\n",
+        )
+
+    client = ApiClient(transport=httpx.MockTransport(handler))
+    playlist = asyncio.run(
+        client.get_camera_live_playlist(_settings("access"), "main", "hls-token")
+    )
+
+    assert "BANDWIDTH=192000" in playlist
+    assert captured["url"] == (
+        "https://example.test/api/mib/camera/live/main.m3u8?token=hls-token"
+    )
+
+
+def test_get_camera_live_info_success():
+    """Инфо запрашивается с hls-токеном и отдаёт готовый URL плейлиста."""
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Фиксирует адрес и возвращает параметры потока."""
+        captured["url"] = str(request.url)
+        return httpx.Response(
+            200,
+            json={
+                "quality": "sub",
+                "source": "camera1_sub",
+                "codec": "hvc1.1.6.L153.B0",
+                "bitrate_bps": 192000,
+                "width": 1280,
+                "height": 720,
+                "playlist_url": (
+                    "/api/mib/camera/live/hls/playlist.m3u8?id=07&token=hls-token"
+                ),
+                "expires_in": 300,
+            },
+        )
+
+    client = ApiClient(transport=httpx.MockTransport(handler))
+    info = asyncio.run(
+        client.get_camera_live_info(_settings("access"), "hls-token", quality="sub")
+    )
+
+    assert captured["url"] == (
+        "https://example.test/api/mib/camera/live/info"
+        "?token=hls-token&quality=sub"
+    )
+    assert info["playlist_url"].endswith("id=07&token=hls-token")
+    assert info["bitrate_bps"] == 192000
+
+
+def test_get_camera_live_info_unavailable_and_expired():
+    """503 и 401 на live превращаются в отдельные исключения."""
+    def unavailable(request: httpx.Request) -> httpx.Response:
+        """Сообщает, что потока нет."""
+        return httpx.Response(503, json={"detail": "Live stream unavailable"})
+
+    def expired(request: httpx.Request) -> httpx.Response:
+        """Сообщает, что hls-токен истёк."""
+        return httpx.Response(401, json={"detail": "Unauthorized"})
+
+    client = ApiClient(transport=httpx.MockTransport(unavailable))
+    try:
+        asyncio.run(client.get_camera_live_info(_settings("access"), "hls-token"))
+        assert False, "Expected LiveStreamUnavailableError"
+    except LiveStreamUnavailableError:
+        pass
+
+    client = ApiClient(transport=httpx.MockTransport(expired))
+    try:
+        asyncio.run(client.get_camera_live_info(_settings("access"), "hls-token"))
+        assert False, "Expected LiveTokenExpiredError"
+    except LiveTokenExpiredError:
+        pass
+
+
+def test_get_camera_media_uses_query_token_without_bearer():
+    """Медиа по готовому URL использует media-токен из query."""
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Фиксирует заголовки и возвращает байты."""
+        captured["authorization"] = request.headers.get("Authorization")
+        return httpx.Response(200, content=b"media")
+
+    client = ApiClient(transport=httpx.MockTransport(handler))
+    result = asyncio.run(client.get_camera_media(
+        _settings("access"),
+        "https://example.test/api/mib/camera/events/1/snapshot.jpg?token=media",
+    ))
+
+    assert result == b"media"
+    assert captured["authorization"] is None

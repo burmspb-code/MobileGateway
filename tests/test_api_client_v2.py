@@ -68,47 +68,27 @@ def test_get_modules_info_success():
                         "name": "health",
                         "title": "Здоровье системы",
                         "description": "Проверки состояния сервера",
+                        "client_description": "Проверки и отчёт о безопасности",
                         "prefix": "/api/mib/health",
                         "version": "1.0.0",
                         "enabled": True,
                         "present": True,
-                        "endpoints_count": 3,
-                        "panels_count": 1,
-                        "instructions": "Проверки состояния сервера и отчёт безопасности"
+                        "endpoints": 3,
+                        "panels": 1,
+                        "instructions": "# Health\n\nДокументация разработчика"
                     },
                     {
                         "name": "camera",
                         "title": "Камера",
                         "description": "Работа с камерой",
+                        "client_description": "Видео, снимки, клипы и охрана",
                         "prefix": "/api/mib/camera",
                         "version": "1.0.0",
                         "enabled": False,
                         "present": True,
-                        "endpoints_count": 5,
-                        "panels_count": 2,
-                        "instructions": "Статус камеры, события и управление"
-                    }
-                ],
-                "capabilities": [
-                    {
-                        "key": "health_status",
-                        "path": "/api/mib/health",
-                        "method": "GET",
-                        "title": "Проверить здоровье",
-                        "description": "Проверить доступность сервиса",
-                        "panel_group": "health",
-                        "sort_order": 1,
-                        "is_panel": True
-                    },
-                    {
-                        "key": "camera_status",
-                        "path": "/api/mib/camera/status",
-                        "method": "GET",
-                        "title": "Статус камеры",
-                        "description": "Получить статус камеры",
-                        "panel_group": "camera",
-                        "sort_order": 1,
-                        "is_panel": True
+                        "endpoints": 5,
+                        "panels": 2,
+                        "instructions": "# Camera\n\nДокументация разработчика"
                     }
                 ]
             }
@@ -128,21 +108,76 @@ def test_get_modules_info_success():
     assert health_module.enabled is True
     assert health_module.endpoints_count == 3
     assert health_module.panels_count == 1
-    assert "отчёт безопасности" in health_module.instructions
-    
+    assert health_module.client_description == "Проверки и отчёт о безопасности"
+    assert "# Health" in health_module.instructions
+
     camera_module = next(m for m in result.modules if m.name == "camera")
     assert camera_module.title == "Камера"
     assert camera_module.enabled is False
-    
-    # Проверка возможностей
-    health_cap = next(c for c in result.capabilities if c.key == "health_status")
+    assert camera_module.client_description == "Видео, снимки, клипы и охрана"
+
+    # Каталог модулей не содержит панелей — они приходят из /capabilities.
+    assert result.capabilities == []
+
+
+def test_get_capabilities_success():
+    """Панели читаются из /core/capabilities с полями group и order."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Возвращает включённые модули с их панелями."""
+        assert request.url.path == "/api/mib/core/capabilities"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "name": "health",
+                    "prefix": "/api/mib/health",
+                    "version": "1.0.0",
+                    "title": "Здоровье",
+                    "description": "Проверки",
+                    "client_description": "Проверки и отчёт",
+                    "instructions": "# Health",
+                    "panels": [
+                        {
+                            "key": "health_status",
+                            "path": "/api/mib/health/checks",
+                            "method": "GET",
+                            "title": "Проверить здоровье",
+                            "description": "Проверить доступность сервиса",
+                            "group": "health",
+                            "order": 2,
+                        }
+                    ],
+                },
+                {
+                    "name": "camera",
+                    "panels": [
+                        {
+                            "key": "camera_status",
+                            "path": "/api/mib/camera/status",
+                            "method": "GET",
+                            "title": "Статус камеры",
+                            "description": "Получить статус камеры",
+                            "group": None,
+                            "order": 1,
+                        }
+                    ],
+                },
+            ],
+        )
+
+    client = ApiClient(transport=httpx.MockTransport(handler))
+    result = asyncio.run(client.get_capabilities(_settings("token")))
+
+    assert len(result) == 2
+    health_cap = next(c for c in result if c.key == "health_status")
     assert health_cap.title == "Проверить здоровье"
     assert health_cap.panel_group == "health"
+    assert health_cap.sort_order == 2
     assert health_cap.is_panel is True
-    
-    camera_cap = next(c for c in result.capabilities if c.key == "camera_status")
-    assert camera_cap.title == "Статус камеры"
-    assert camera_cap.panel_group == "camera"
+
+    camera_cap = next(c for c in result if c.key == "camera_status")
+    assert camera_cap.panel_group is None
+    assert camera_cap.sort_order == 1
 
 
 def test_enable_module_success():

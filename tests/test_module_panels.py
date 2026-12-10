@@ -42,7 +42,7 @@ def test_invalid_stored_timeout_falls_back_to_20(tmp_path):
 
 
 def test_module_panels_build_and_toggle_docs():
-    """Панели модулей показывают рабочее действие и кнопку описания."""
+    """Панели модулей показывают рабочее действие и иконку описания в заголовке."""
     check_health = AsyncMock()
     open_module = MagicMock()
     home = HomeView(
@@ -76,33 +76,37 @@ def test_module_panels_build_and_toggle_docs():
     assert home.module_panels.controls[0].bgcolor == ft.Colors.TEAL_200
 
     panel = home.module_panels.controls[0].content.controls
-    action_button, docs_button = panel[2].controls
+    title_row = panel[0]
+    docs_button = title_row.controls[1]
+    action_button = panel[2].controls[0]
     docs_section = panel[3]
     assert docs_section.bgcolor == ft.Colors.TEAL_50
     docs_text = docs_section.content.controls[1]
 
     assert not action_button.disabled
-    assert action_button.content == "Работа со здоровьем"
+    assert action_button.content == "Диагностика"
+    assert action_button.expand is True
+    assert title_row.controls[0].value == "Здоровье сервера"
     assert action_button.bgcolor is None
     camera_panel = home.module_panels.controls[1].content.controls
     assert camera_panel[2].controls[0].content == "Работа с камерой"
-    assert not docs_button.disabled
-    assert isinstance(docs_button, ft.FilledButton)
-    assert docs_button.bgcolor is None  # фон «Открыть настройки» из темы
-    assert docs_button.style.padding.left >= 20
-    assert docs_button.style.padding.top >= 16
+    assert isinstance(docs_button, ft.IconButton)
+    assert docs_button.icon == ft.Icons.BOOK
+    assert docs_button.icon_color == "#DC143C"
+    assert docs_button.tooltip == "Документация"
     assert not docs_section.visible
     assert docs_text.value == "Документация health"
     assert docs_text.selectable
-    assert docs_button.content == "Описание"
 
     docs_button.on_click(None)
     assert docs_section.visible
-    assert docs_button.content == "Скрыть описание"
+    assert docs_button.icon == ft.Icons.MENU_BOOK
+    assert docs_button.tooltip == "Скрыть документацию"
 
     docs_button.on_click(None)
     assert not docs_section.visible
-    assert docs_button.content == "Описание"
+    assert docs_button.icon == ft.Icons.BOOK
+    assert docs_button.tooltip == "Документация"
 
     asyncio.run(action_button.on_click(None))
     asyncio.run(camera_panel[2].controls[0].on_click(None))
@@ -126,11 +130,41 @@ def test_click_handlers_are_awaitable():
     home.set_capabilities(
         [capability], {"modules": [{"name": "health", "title": "Здоровье"}]}
     )
-    action = home.module_panels.controls[0].content.controls[2].controls[0]
-    card_button = home.modules_container.controls[0].content.content.controls[-1]
+    panel = home.module_panels.controls[0].content.controls
+    action = panel[2].controls[0]
 
     assert inspect.iscoroutinefunction(action.on_click)
-    assert inspect.iscoroutinefunction(card_button.on_click)
+    assert callable(panel[0].controls[1].on_click)
+
+
+def test_home_shows_only_module_panels_without_endpoint_buttons():
+    """Главный экран не показывает отдельные кнопки для эндпоинтов."""
+    home = _home()
+    capability = Capability(
+        key="health_status",
+        path="/api/mib/health/checks",
+        method="GET",
+        title="Проверить здоровье",
+        description="Проверить доступность сервиса",
+        panel_group="health",
+        sort_order=1,
+        is_panel=True,
+    )
+    home.set_capabilities(
+        [capability],
+        {
+            "total": 1,
+            "enabled": 1,
+            "modules": [{"name": "health", "title": "Здоровье", "client_description": "Проверки"}],
+        },
+    )
+
+    assert not any(
+        isinstance(control, (ft.Card, ft.FilledButton, ft.FilledTonalButton))
+        for control in home.modules_container.controls
+    )
+    assert len(home.module_panels.controls) == 1
+    assert home.module_panels.controls[0].content.controls[1].value == "Проверки"
 
 
 def test_unknown_module_action_stays_disabled():
@@ -145,7 +179,7 @@ def test_unknown_module_action_stays_disabled():
 
 
 def test_app_shell_passes_module_instructions_to_panels():
-    """Каркас передаёт инструкции модулей в панели главного экрана."""
+    """Каркас передаёт документацию и пользовательское описание модулей."""
     store = MagicMock()
     store.load.return_value = ConnectionSettings(
         api_url="https://example.test", api_token="token"
@@ -154,7 +188,8 @@ def test_app_shell_passes_module_instructions_to_panels():
     module = ModuleInfo(
         name="health",
         title="Здоровье",
-        description="Проверки",
+        description="Проверки состояния сервера",
+        client_description="Проверки и отчёт о безопасности",
         prefix="/api/mib/health",
         version="1.0.0",
         enabled=True,
@@ -172,9 +207,10 @@ def test_app_shell_passes_module_instructions_to_panels():
             capabilities=[],
         )
     )
-
     asyncio.run(shell._refresh_capabilities())
 
     assert len(shell.home_view.module_panels.controls) == 1
     panel = shell.home_view.module_panels.controls[0].content.controls
+    assert panel[1].value == "Проверки и отчёт о безопасности"
     assert panel[3].content.controls[1].value == "Инструкция по health"
+    assert len(shell.home_view.modules_container.controls) >= 1

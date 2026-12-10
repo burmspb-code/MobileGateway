@@ -62,6 +62,6 @@ created: 2026-11-24
 - 2026-11-25 [Реализация шага №2](../step_2.md): тема закрыта, `main.py`, `src/core/config.py`, `src/ui/main_window.py`, `docs/topics/INDEX.md`, `docs/handoff.md` переданы в новую тему — проверить при возобновлении.
 - 2026-11-27 [Реализация шага №2](step_2.md): тема закрыта, при финализации затронуты `docs/topics/INDEX.md`, `docs/handoff.md` — проверить актуальность при возобновлении.
 - 2026-11-28 [Камера](../camera.md): в `docs/INDEX.md` добавлено правило docstring для новых функций, в `docs/decisions.md` — решение; проверить при возобновлении.
-- 2026-12-09 [Синхронизация с контрактом API-server](../api_contract_sync.md): `AGENTS.md`, `docs/workflow.md`, `docs/topics/_template.md`, `ИНСТРУКЦИЯ.md`, `КОМАНДЫ.md` синхронизированы с `_agent-kit`; проверить при возобновлении.
-- 2026-12-09 [Синхронизация с контрактом API-server](../api_contract_sync.md): в `AGENTS.md` и `КОМАНДЫ.md` обновлён ID слабой модели (`tokenharbor/deepseek-v4.1-flash:free`); проверить при возобновлении.
-- 2026-12-10 [Синхронизация с контрактом API-server](../api_contract_sync.md): `docs/workflow.md` и команды `.opencode/commands/o/*.md` синхронизированы с `_agent-kit`; проверить при возобновлении.
+- 2026-12-09 [Синхронизация с контрактом API-server](api_contract_sync.md): `AGENTS.md`, `docs/workflow.md`, `docs/topics/_template.md`, `ИНСТРУКЦИЯ.md`, `КОМАНДЫ.md` синхронизированы с `_agent-kit`; проверить при возобновлении.
+- 2026-12-09 [Синхронизация с контрактом API-server](api_contract_sync.md): в `AGENTS.md` и `КОМАНДЫ.md` обновлён ID слабой модели (`tokenharbor/deepseek-v4.1-flash:free`); проверить при возобновлении.
+- 2026-12-10 [Синхронизация с контрактом API-server](api_contract_sync.md): `docs/workflow.md` и команды `.opencode/commands/o/*.md` синхронизированы с `_agent-kit`; проверить при возобновлении.

@@ -1,6 +1,6 @@
 ---
 title: Синхронизация с контрактом API-server (декабрь 2026)
-status: active
+status: closed
 created: 2026-12-07
 ---
 
@@ -37,7 +37,7 @@ created: 2026-12-07
 нет
 
 ## Следующий шаг
-Проверить на живом сервере и устройстве: `/live/info` для main/sub, открытие плеера по `playlist_url`, `503` при выключенном потоке, клипы с `Range`, снимки и `/control`.
+нет (тема закрыта 2026-12-10; живая проверка live, плеера и медиа осталась вне темы).
 
 ## Файлы
 - `src/core/api_client.py`
@@ -58,17 +58,20 @@ created: 2026-12-07
 - `docs/handoff.md`
 
 ## Затронутые темы
-- [Рефакторинг по архитектуре сервера](server_architecture_refactoring.md) — общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, тесты и документация; проверить при возобновлении.
-- [Рабочие окна модулей](closed/camera_workspace.md) — общие файлы `api_client.py`, `app_shell.py`, `camera_view.py`, тесты; проверить при возобновлении.
-- [Старт](closed/start.md) — закрытая тема, в разделе «Файлы» перечислены `AGENTS.md`, `docs/workflow.md`, `docs/topics/_template.md`, `ИНСТРУКЦИЯ.md`, `КОМАНДЫ.md`; синхронизированы с kit 2026-12-09, проверить при возобновлении.
-- [Камера](camera.md) — общий `src/ui/views/home_view.py`: изменена панель документации модуля; проверить при возобновлении.
-- [Реализация модуля Camera](camera_module.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
-- [Реализация модуля Health](health_module.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
-- [Подключение к mib_server](mib_server.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
-- [Фиксы подключения модулей](closed/module_connection_fixes.md) — общие `src/ui/views/home_view.py`, `tests/test_module_panels.py`; проверить при возобновлении.
-- [Реализация шага №2](closed/step_2.md) — общий `src/ui/views/home_view.py`; проверить при возобновлении.
-- [Старт](closed/start.md) — 2026-12-09 в `AGENTS.md` и `КОМАНДЫ.md` обновлён ID слабой модели; проверить при возобновлении.
-- [Старт](closed/start.md) — 2026-12-10 `docs/workflow.md` и команды `.opencode/commands/o/*.md` синхронизированы с `_agent-kit`; проверить при возобновлении.
+- [Рефакторинг по архитектуре сервера](../server_architecture_refactoring.md) — общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, тесты и документация; проверить при возобновлении.
+- [Рабочие окна модулей](camera_workspace.md) — общие файлы `api_client.py`, `app_shell.py`, `camera_view.py`, тесты; проверить при возобновлении.
+- [Старт](start.md) — закрытая тема, в разделе «Файлы» перечислены `AGENTS.md`, `docs/workflow.md`, `docs/topics/_template.md`, `ИНСТРУКЦИЯ.md`, `КОМАНДЫ.md`; синхронизированы с kit 2026-12-09, проверить при возобновлении.
+- [Камера](../camera.md) — общий `src/ui/views/home_view.py`: изменена панель документации модуля; проверить при возобновлении.
+- [Реализация модуля Camera](../camera_module.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
+- [Реализация модуля Health](../health_module.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
+- [Подключение к mib_server](../mib_server.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
+- [Фиксы подключения модулей](module_connection_fixes.md) — общие `src/ui/views/home_view.py`, `tests/test_module_panels.py`; проверить при возобновлении.
+- [Реализация шага №2](step_2.md) — общий `src/ui/views/home_view.py`; проверить при возобновлении.
+- [Старт](start.md) — 2026-12-09 в `AGENTS.md` и `КОМАНДЫ.md` обновлён ID слабой модели; проверить при возобновлении.
+- [Старт](start.md) — 2026-12-10 `docs/workflow.md` и команды `.opencode/commands/o/*.md` синхронизированы с `_agent-kit`; проверить при возобновлении.
 
 ## Связи
 - _заполняется, когда другая тема затронула файлы этой темы_
+
+## Итог
+Клиент приведён к актуальному контракту API-server 2.0: live открывается через `/camera/live/info` с готовым `playlist_url`, панели строятся по `/core/capabilities` и полю `client_description`, добавлены отдельные ошибки live `503`/`401`, медиа сохраняется по готовым URL из `/events`. Проверки: `ruff check .` чисто, `pytest` — 94 теста. Пользовательская приёмка на живом сервере и устройстве осталась вне темы.

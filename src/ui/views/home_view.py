@@ -3,6 +3,8 @@
 
 import flet as ft
 
+from src.ui.views.notifications_view import NotificationsView
+
 # Бирюзовые тона панелей найденных модулей и контрастный тёмный текст на них.
 MODULE_PANEL_BG = ft.Colors.TEAL_200
 MODULE_DOCS_BG = ft.Colors.TEAL_50
@@ -21,7 +23,9 @@ class HomeView(ft.Column):
     def __init__(self, on_open_settings, on_check_health, on_refresh_capabilities=None, 
                  on_health_check_specific=None, on_security_report=None,
                  on_camera_status=None, on_camera_events=None, on_camera_control=None,
-                 on_open_module=None, on_connect_module=None):
+                 on_open_module=None, on_connect_module=None,
+                 on_push_connect=None, on_push_connect_link=None,
+                 on_push_select_channel=None, on_push_disconnect=None):
         """Собирает карточку подключения и динамические модули."""
         super().__init__()
         self.on_open_settings = on_open_settings
@@ -68,6 +72,14 @@ class HomeView(ft.Column):
         )
 
         # Динамические модули
+        # Push-уведомления RuStore
+        self.notifications_view = NotificationsView(
+            on_connect=on_push_connect,
+            on_connect_link=on_push_connect_link,
+            on_select_channel=on_push_select_channel,
+            on_disconnect=on_push_disconnect,
+        )
+
         self.modules_container = ft.Column(spacing=16)
         self.module_panels = ft.Column(spacing=12)
         self.refresh_button = ft.FilledButton(
@@ -88,6 +100,7 @@ class HomeView(ft.Column):
         # Изначально показываем загрузку
         self.controls = [
             self._build_connection_card(),
+            self.notifications_view,
             ft.Card(
                 elevation=0,
                 bgcolor=ft.Colors.SURFACE,
@@ -291,7 +304,7 @@ class HomeView(ft.Column):
         )
         docs_button = ft.IconButton(
             icon=ft.Icons.BOOK,
-            icon_color="#1B5E20",
+            icon_color="#006400",
             tooltip="Документация",
             visible=connected,
             on_click=lambda e, section=docs_section, button=None: self._toggle_module_docs(

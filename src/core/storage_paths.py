@@ -163,15 +163,32 @@ def registered_modules() -> tuple[str, ...]:
     return tuple(_registered)
 
 
-def delete_app_folder() -> Path:
-    """Удаляет публичную папку приложения и сбрасывает реестр модулей."""
+def delete_app_folder() -> tuple[Path, int, int]:
+    """Удаляет папку приложения, возвращая путь, счётчики удалений и ошибок."""
     global _root
     target = public_root() / APP_FOLDER
+    deleted = 0
+    errors = 0
     if target.exists():
-        shutil.rmtree(target)
+        for current, dirs, files in os.walk(target, topdown=False):
+            for name in files:
+                try:
+                    (Path(current) / name).unlink()
+                    deleted += 1
+                except OSError:
+                    errors += 1
+            for name in dirs:
+                try:
+                    (Path(current) / name).rmdir()
+                except OSError:
+                    errors += 1
+        try:
+            target.rmdir()
+        except OSError:
+            errors += 1
     _registered.clear()
     _root = None
-    return target
+    return target, deleted, errors
 
 
 def reset() -> None:

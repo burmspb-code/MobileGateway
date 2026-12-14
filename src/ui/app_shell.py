@@ -9,8 +9,19 @@ from src.core.api_client import (
     LoginResult,
     _format_health_check_result,
 )
+from src.core.channel_store import ChannelRecord
 from src.core.config import ConnectionSettings
 from src.core.installed_modules import InstalledModulesStore
+from src.core.push_channel import (
+    EnvelopeError,
+    PushChannelEnvelope,
+    link_from_route,
+    looks_like_link,
+    parse_envelope,
+    parse_link,
+)
+from src.core.push_channels import ChannelConfirmError, ChannelService
+from src.core.qr_scanner import QrDetectedEvent, QrScanner
 from src.core.settings_store import SettingsStore
 from src.ui.views.camera_view import CameraView
 from src.ui.views.health_view import HealthView
@@ -36,6 +47,7 @@ class AppShell(ft.Column):
         app_title: str = "Mobile Gateway",
         settings_store: SettingsStore | None = None,
         api_client: ApiClient | None = None,
+        channel_service: ChannelService | None = None,
     ):
         """Создаёт вью, кнопки шапки и восстанавливает настройки подключения."""
         super().__init__()
@@ -43,6 +55,10 @@ class AppShell(ft.Column):
         self.app_title = app_title
         self.settings_store = settings_store
         self.api_client = api_client
+        self.channel_service = channel_service
+        self._qr_dialog: ft.AlertDialog | None = None
+        self._qr_scanner: QrScanner | None = None
+        self._qr_handled = False
         self.file_picker = ft.FilePicker()
         self._page.services.append(self.file_picker)
         self.expand = True
@@ -71,6 +87,10 @@ class AppShell(ft.Column):
             on_camera_control=self._on_camera_control,
             on_open_module=self.open_module,
             on_connect_module=self.connect_module,
+            on_push_connect=self.open_qr_scanner,
+            on_push_connect_link=self._connect_from_link,
+            on_push_select_channel=self._select_push_channel,
+            on_push_disconnect=self._disconnect_push_channel,
         )
         self.home_view.set_installed_modules(self.installed_modules.installed())
         self.home_view.set_supported_modules(MODULE_KINDS.keys())
@@ -207,11 +227,18 @@ class AppShell(ft.Column):
 
     async def delete_storage(self):
         """Удаляет папку приложения со всеми файлами модулей."""
-        storage_paths.delete_app_folder()
+        _, deleted, errors = storage_paths.delete_app_folder()
         self.settings_view.set_modules_info(
             {"total": 0, "present": 0, "enabled": 0, "modules": []}
         )
-        self.home_view.set_action_result("Папка MobileGateway удалена.")
+        if errors:
+            message = (
+                f"Удалено файлов: {deleted}. Не удалось удалить элементов: {errors}. "
+                "Проверьте разрешение приложения на доступ к файлам."
+            )
+        else:
+            message = "Папка MobileGateway удалена."
+        self.home_view.set_action_result(message)
 
     def connect_module(self, name: str):
         """Подключает модуль по выбору пользователя и создаёт его папки."""
@@ -658,6 +685,114 @@ class AppShell(ft.Column):
     def _show_message(self, message: str, error: bool = False):
         """Показывает сообщение пользователю на главном экране."""
         self.home_view.set_action_result(message, error=error)
+
+    def show_push_message(self, payload: dict):
+        """Показывает входящее уведомление в карточке уведомлений."""
+        self.home_view.notifications_view.add_message(payload)
+
+    def show_push_error(self, message: str):
+        """Показывает ошибку push-сервиса в карточке уведомлений."""
+        self.home_view.notifications_view.set_error(message)
+
+    def set_push_channels(self, channels: list[ChannelRecord]):
+        """Обновляет индикатор и кнопки каналов в карточке уведомлений."""
+        self.home_view.notifications_view.set_channels(
+            [channel.to_dict() for channel in channels]
+        )
+
+    def show_channel_message(self, message: dict):
+        """Показывает новое сообщение сохранённого канала."""
+        self.home_view.notifications_view.add_channel_message(message)
+
+    def show_channel_history(self, topic: str, sender: str, messages: list):
+        """Показывает историю сообщений выбранного канала."""
+        self.home_view.notifications_view.show_channel_history(topic, sender, messages)
+
+    def open_qr_scanner(self):
+        """Открывает диалог со сканером QR-кода подключения."""
+        self._qr_handled = False
+        self._qr_scanner = QrScanner(on_detected=self._on_qr_detected)
+        self._qr_dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Подключение по QR-коду"),
+            content=ft.Container(width=320, height=320, content=self._qr_scanner),
+            actions=[ft.TextButton("Отмена", on_click=self._close_qr_scanner)],
+        )
+        self._page.show_dialog(self._qr_dialog)
+
+    def _close_qr_scanner(self, e=None):
+        """Закрывает диалог сканера и освобождает камеру."""
+        if self._qr_dialog is not None:
+            self._page.pop_dialog()
+            self._qr_dialog = None
+        self._qr_scanner = None
+
+    async def _on_qr_detected(self, e: QrDetectedEvent):
+        """Обрабатывает распознанный QR: закрывает камеру и подключает канал."""
+        if self._qr_handled:
+            return
+        self._qr_handled = True
+        raw = e.raw or ""
+        self._close_qr_scanner()
+        await self._handle_channel_source(raw)
+
+    def _connect_from_link(self, link: str):
+        """Запускает подключение по ссылке, вставленной в карточку."""
+        self._page.run_task(self.handle_channel_link, link)
+
+    async def handle_channel_link(self, link: str):
+        """Обрабатывает ссылку подключения, открытую или вставленную в приложении."""
+        route = link_from_route(link)
+        if route is None:
+            self.show_push_error("Некорректная ссылка подключения")
+            return
+        await self._handle_channel_source(route)
+
+    async def _handle_channel_source(self, raw: str):
+        """Разбирает QR или ссылку и запускает подтверждение канала."""
+        try:
+            envelope = parse_link(raw) if looks_like_link(raw) else parse_envelope(raw)
+        except EnvelopeError as error:
+            self.show_push_error(str(error))
+            return
+        await self._connect_envelope(envelope)
+
+    async def _connect_envelope(self, envelope: PushChannelEnvelope):
+        """Подтверждает конверт через сервис каналов и обновляет UI."""
+        if self.channel_service is None:
+            self.show_push_error("Сервис push-каналов не настроен")
+            return
+        try:
+            record = await self.channel_service.connect(envelope)
+        except ChannelConfirmError as error:
+            self.show_push_error(str(error))
+        except Exception as error:
+            self.show_push_error(f"Ошибка подключения канала: {error}")
+        else:
+            self._show_message(f"Канал {record.sender} подключён")
+
+    def _select_push_channel(self, topic: str):
+        """Открывает историю сообщений выбранного канала."""
+        if self.channel_service is None:
+            return
+        channel = self.channel_service.store.get_by_topic(topic)
+        if channel is not None:
+            self.show_channel_history(
+                topic, channel.sender, self.channel_service.store.history(topic)
+            )
+
+    def _disconnect_push_channel(self, topic: str):
+        """Запускает отписку и удаление канала по кнопке пользователя."""
+        if self.channel_service is not None:
+            self._page.run_task(self._do_disconnect, topic)
+
+    async def _do_disconnect(self, topic: str):
+        """Отписывается от топика и обновляет список каналов."""
+        try:
+            await self.channel_service.disconnect(topic)
+            self._show_message("Канал удалён, история очищена")
+        except Exception as error:
+            self.show_push_error(f"Не удалось отписаться: {error}")
 
     async def _refresh_modules_info(self):
         """Обновляет информацию о модулях для экрана настроек."""

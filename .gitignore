@@ -8,6 +8,8 @@ __pycache__/
 .env
 .venv/
 venv/
+rustore_local.json
+src/core/google-services.json
 
 # Локальные данные и конфигурация сервера (перенесено из API-server,
 # чтобы автозагрузка kit не теряла эти правила)

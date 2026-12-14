@@ -94,7 +94,7 @@ def test_module_panels_build_and_toggle_docs():
     assert camera_panel[2].controls[0].content == "Работа с камерой"
     assert isinstance(docs_button, ft.IconButton)
     assert docs_button.icon == ft.Icons.BOOK
-    assert docs_button.icon_color == "#1B5E20"
+    assert docs_button.icon_color == "#006400"
     assert docs_button.tooltip == "Документация"
     assert not docs_section.visible
     assert docs_text.value == "Документация health"

@@ -82,7 +82,10 @@ def test_delete_app_folder_removes_tree(tmp_path: Path):
     (storage_paths.path("camera", "logs") / "event.jsonl").write_text(
         "{}", encoding="utf-8"
     )
-    storage_paths.delete_app_folder()
+    target, deleted, errors = storage_paths.delete_app_folder()
+    assert target == tmp_path / "MobileGateway"
+    assert deleted >= 1
+    assert errors == 0
     assert not (tmp_path / "MobileGateway").exists()
     assert storage_paths.registered_modules() == ()
 

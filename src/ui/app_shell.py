@@ -9,6 +9,7 @@ from src.core.api_client import (
     LoginResult,
     _format_health_check_result,
 )
+from src.core.app_settings import AppSettings
 from src.core.channel_store import ChannelRecord
 from src.core.config import ConnectionSettings
 from src.core.installed_modules import InstalledModulesStore
@@ -27,9 +28,6 @@ from src.ui.views.camera_view import CameraView
 from src.ui.views.health_view import HealthView
 from src.ui.views.home_view import HomeView
 from src.ui.views.settings_view import SettingsView
-
-BUNDLE_ID = "ru.mib.mobilegateway"
-"""Package name приложения для запроса разрешений."""
 
 MODULE_KINDS = {
     CameraView.MODULE_ID: CameraView.STORAGE_KINDS,
@@ -67,8 +65,8 @@ class AppShell(ft.Column):
         self.current_primary = "home"
         self.current_view = "home"
         self.connection_settings = self.settings_store.load() if self.settings_store else ConnectionSettings()
-        self.url_launcher = ft.UrlLauncher()
-        self._page.services.append(self.url_launcher)
+        self.app_settings = AppSettings()
+        self._page.services.append(self.app_settings)
         self.installed_modules = InstalledModulesStore(page)
         self._module_payload: dict | None = None
         for name in self.installed_modules.installed():
@@ -211,11 +209,14 @@ class AppShell(ft.Column):
         await self.request_storage()
 
     async def request_storage(self):
-        """Открывает настройки разрешений приложения."""
+        """Открывает настройки разрешений приложения через нативный сервис."""
         try:
-            await self.url_launcher.launch_url(f"package:{BUNDLE_ID}")
+            await self.app_settings.open_app_details()
         except Exception:
-            pass
+            self.home_view.set_action_result(
+                "Не удалось открыть настройки. Найдите приложение "
+                "MobileGateway в Настройках → Приложениях и разрешите доступ к файлам."
+            )
 
     async def clear_credentials(self):
         """Удаляет сохранённые адрес сервера, логин и токен с устройства."""

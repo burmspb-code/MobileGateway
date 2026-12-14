@@ -74,9 +74,13 @@ poetry run flet run --android main.py
 $env:PYTHONIOENCODING='utf-8'   # Rich иначе падает на cp1251 при выводе ✅
 $env:PIP_NO_CACHE_DIR='1'       # иначе pip может взять битый кэш msgpack (0 байт, ошибка хэша)
 poetry run flet build apk --arch arm64-v8a
+poetry run python scripts/prepare_push.py
+poetry run flet build apk --arch arm64-v8a
 ```
 
 В bash: `PYTHONIOENCODING=utf-8 PIP_NO_CACHE_DIR=1 poetry run flet build apk --arch arm64-v8a`.
+
+Первый проход создаёт шаблон Flutter, `prepare_push.py` встраивает сервисы RuStore Push, QR-сканера и открытия настроек разрешений, второй проход собирает APK с ними. Без `prepare_push.py` панель уведомлений и кнопка перехода в настройки не будут работать.
 
 Готовый файл — `build/apk/mobilegateway.apk`.
 

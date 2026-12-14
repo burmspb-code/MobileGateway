@@ -12,7 +12,13 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "rustore_local.json"
 TEMPLATE = ROOT / "scripts/rustore_push_service.dart.tpl"
 QR_TEMPLATE = ROOT / "scripts/qr_scanner_service.dart.tpl"
+APP_SETTINGS_TEMPLATE = ROOT / "scripts/app_settings_service.dart.tpl"
 FLUTTER = ROOT / "build/flutter"
+MAIN_ACTIVITY = (
+    FLUTTER
+    / "android/app/src/main/kotlin/ru/mib/mobilegateway/MainActivity.kt"
+)
+SETTINGS_CHANNEL = "ru.mib.mobilegateway/settings"
 GENERATED = FLUTTER / "lib/flet_generated.dart"
 MANIFEST = FLUTTER / "android/app/src/main/AndroidManifest.xml"
 META_NAME = "ru.rustore.sdk.pushclient.project_id"
@@ -44,6 +50,9 @@ def write_dart() -> None:
     (FLUTTER / "lib/qr_scanner_service.dart").write_text(
         QR_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
     )
+    (FLUTTER / "lib/app_settings_service.dart").write_text(
+        APP_SETTINGS_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
 
 
 def register_extension() -> None:
@@ -61,6 +70,9 @@ def register_extension() -> None:
     imports = {
         "import 'rustore_push_service.dart' as rustore_push;": "  rustore_push.Extension(),",
         "import 'qr_scanner_service.dart' as qr_scanner;": "  qr_scanner.Extension(),",
+        "import 'app_settings_service.dart' as app_settings;": (
+            "  app_settings.Extension(),"
+        ),
     }
     for import_line, extension_line in imports.items():
         if import_line not in text:
@@ -73,6 +85,49 @@ def register_extension() -> None:
             marker = "List<FletExtension> extensions = ["
             text = text.replace(marker, marker + "\n\n" + extension_line, 1)
     GENERATED.write_text(text, encoding="utf-8")
+
+
+def patch_main_activity() -> None:
+    """Добавляет нативный вызов настроек разрешений приложения."""
+    if not MAIN_ACTIVITY.is_file():
+        return
+    text = MAIN_ACTIVITY.read_text(encoding="utf-8")
+    if SETTINGS_CHANNEL in text:
+        return
+    imports = (
+        "import android.content.Intent\n"
+        "import android.net.Uri\n"
+        "import android.provider.Settings\n"
+        "import io.flutter.embedding.engine.FlutterEngine\n"
+        "import io.flutter.plugin.common.MethodChannel\n"
+    )
+    text = text.replace(
+        "import io.flutter.embedding.android.FlutterFragmentActivity\n",
+        "import io.flutter.embedding.android.FlutterFragmentActivity\n" + imports,
+        1,
+    )
+    body = (
+        "class MainActivity : FlutterFragmentActivity() {\n"
+        "    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n"
+        "        super.configureFlutterEngine(flutterEngine)\n"
+        "        MethodChannel(\n"
+        "            flutterEngine.dartExecutor.binaryMessenger,\n"
+        f'            "{SETTINGS_CHANNEL}",\n'
+        "        ).setMethodCallHandler { call, result ->\n"
+        '            if (call.method == "open") {\n'
+        "                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)\n"
+        '                intent.data = Uri.parse("package:$packageName")\n'
+        "                startActivity(intent)\n"
+        "                result.success(null)\n"
+        "            } else {\n"
+        "                result.notImplemented()\n"
+        "            }\n"
+        "        }\n"
+        "    }\n"
+        "}\n"
+    )
+    text = text.replace("class MainActivity : FlutterFragmentActivity()", body, 1)
+    MAIN_ACTIVITY.write_text(text, encoding="utf-8")
 
 
 def patch_manifest(project_id: str) -> None:
@@ -172,13 +227,14 @@ def main() -> None:
         raise SystemExit("Сначала выполните `flet build apk --arch arm64-v8a`")
     write_dart()
     register_extension()
+    patch_main_activity()
     patch_manifest(project_id)
     patch_gradle()
     patch_gradle_properties()
     patch_plugin_gradle()
     print(
-        f"RuStore Push и QR-сканер: сервисы, расширения и "
-        f"project_id={project_id} подготовлены"
+        f"RuStore Push, QR-сканер и настройки разрешений: сервисы, "
+        f"расширения и project_id={project_id} подготовлены"
     )
 
 

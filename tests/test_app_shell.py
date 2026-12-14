@@ -8,6 +8,7 @@ import pytest
 
 from src.core import storage_paths
 from src.core.api_client import TokenCheckResult
+from src.core.app_settings import AppSettings
 from src.core.config import ConnectionSettings
 from src.ui.app_shell import AppShell
 
@@ -119,6 +120,36 @@ class _Store:
 def _shell(settings: ConnectionSettings) -> AppShell:
     """Создаёт каркас приложения с фиктивной страницей."""
     return AppShell(_Page(), settings_store=_Store(settings))
+
+
+def test_request_storage_opens_native_settings(monkeypatch):
+    """Кнопка запроса доступа вызывает нативный сервис настроек."""
+    calls = []
+
+    async def open_details(self):
+        """Имитирует открытие системных настроек."""
+        calls.append("settings")
+
+    monkeypatch.setattr(AppSettings, "open_app_details", open_details)
+    shell = _shell(ConnectionSettings())
+
+    asyncio.run(shell.request_storage())
+
+    assert calls == ["settings"]
+
+
+def test_request_storage_shows_fallback_on_error(monkeypatch):
+    """При ошибке нативного сервиса пользователь получает подсказку."""
+    async def failed(self):
+        """Имитирует недоступность нативного сервиса."""
+        raise RuntimeError("method channel unavailable")
+
+    monkeypatch.setattr(AppSettings, "open_app_details", failed)
+    shell = _shell(ConnectionSettings())
+
+    asyncio.run(shell.request_storage())
+
+    assert "Настройках" in shell.home_view.action_result_text.value
 
 
 def test_installed_module_restores_folders_on_startup(tmp_path):

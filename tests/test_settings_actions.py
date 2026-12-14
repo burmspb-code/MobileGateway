@@ -91,6 +91,21 @@ def test_save_button_tracks_unsaved_changes():
     assert view.save_button.disabled
 
 
+def test_saved_username_is_prefilled_and_save_stays_disabled():
+    """Сохранённый логин подставляется в поле, кнопка сохранения не активна."""
+    from src.core.config import ConnectionSettings
+
+    view = SettingsView(
+        initial=ConnectionSettings(
+            api_url="https://example.test", api_token="token", username="operator"
+        )
+    )
+
+    assert view.username_field.value == "operator"
+    assert not view.has_unsaved_changes()
+    assert view.save_button.disabled
+
+
 def test_destructive_buttons_can_be_disabled():
     """После удаления кнопки становятся серыми и неактивными."""
     view = SettingsView()

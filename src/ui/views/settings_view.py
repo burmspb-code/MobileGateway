@@ -91,6 +91,7 @@ class SettingsView(ft.Column):
         self.username_field = ft.TextField(
             label="Логин",
             hint_text="Логин для входа в API",
+            value=initial.username,
             on_change=self._on_field_changed,
             border_radius=10,
         )

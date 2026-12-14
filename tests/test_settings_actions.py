@@ -78,6 +78,19 @@ def test_service_buttons_call_callbacks():
     assert shown == ["logs"]
 
 
+def test_save_button_tracks_unsaved_changes():
+    """Кнопка сохранения активна только при изменениях в форме."""
+    view = SettingsView()
+    assert view.save_button.disabled
+
+    view.api_url.value = "https://example.test"
+    view._on_field_changed()
+    assert not view.save_button.disabled
+
+    assert view.save_settings()
+    assert view.save_button.disabled
+
+
 def test_destructive_buttons_can_be_disabled():
     """После удаления кнопки становятся серыми и неактивными."""
     view = SettingsView()

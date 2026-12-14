@@ -80,7 +80,7 @@ class SettingsView(ft.Column):
             hint_text="https://entry.mibdev.crazedns.ru",
             value=initial.api_url,
             keyboard_type=ft.KeyboardType.URL,
-            on_change=self._on_api_url_changed,
+            on_change=self._on_field_changed,
             border_radius=10,
         )
         self.login_url_hint = ft.Text(
@@ -91,12 +91,14 @@ class SettingsView(ft.Column):
         self.username_field = ft.TextField(
             label="Логин",
             hint_text="Логин для входа в API",
+            on_change=self._on_field_changed,
             border_radius=10,
         )
         self.password_field = ft.TextField(
             label="Пароль",
             password=True,
             can_reveal_password=True,
+            on_change=self._on_field_changed,
             border_radius=10,
         )
         self.api_token = ft.TextField(
@@ -105,6 +107,7 @@ class SettingsView(ft.Column):
             value=initial.api_token,
             password=True,
             can_reveal_password=True,
+            on_change=self._on_field_changed,
             border_radius=10,
         )
         self.timeout = ft.TextField(
@@ -112,11 +115,13 @@ class SettingsView(ft.Column):
             value=str(int(initial.timeout)) if initial.timeout.is_integer() else str(initial.timeout),
             suffix=ft.Text("сек"),
             keyboard_type=ft.KeyboardType.NUMBER,
+            on_change=self._on_field_changed,
             border_radius=10,
         )
         self.save_session_checkbox = ft.Checkbox(
             label="Сохранить настройки сессии",
             value=initial.save_session,
+            on_change=self._on_field_changed,
         )
         self.advanced_tile = ft.ExpansionTile(
             title=ft.Text("Дополнительно", size=14),
@@ -231,6 +236,7 @@ class SettingsView(ft.Column):
         self.controls = [form_card, self.modules_card, service_card]
         self._update_login_hint()
         self._update_token_status()
+        self.save_button.disabled = not self.has_unsaved_changes()
 
     def update_destructive_buttons(
         self, *, credentials_present: bool, folder_present: bool
@@ -250,6 +256,7 @@ class SettingsView(ft.Column):
         """Очищает поля формы после удаления сохранённых учётных данных."""
         self._saved = ConnectionSettings()
         self._apply_normalized(self._saved)
+        self.save_button.disabled = True
         self.update_connection_state(False)
 
     async def _on_clear_credentials(self, e=None):
@@ -282,6 +289,7 @@ class SettingsView(ft.Column):
     def revert(self):
         """Возвращает поля формы к сохранённым значениям."""
         self._apply_normalized(self._saved)
+        self.save_button.disabled = True
 
     def _parse_timeout(self) -> float:
         """Разбирает таймаут из поля ввода, при ошибке возвращает сохранённый."""
@@ -336,13 +344,11 @@ class SettingsView(ft.Column):
             self.token_status_text.value = "Токен не получен — нажмите «Войти и получить токен»."
             self.token_status_text.color = ft.Colors.ON_SURFACE_VARIANT
 
-    def _on_api_url_changed(self, e):
-        """Обновляет подсказку с адресом входа при изменении адреса сервера."""
+    def _on_field_changed(self, e=None):
+        """Обновляет подсказку и состояние кнопки сохранения после ввода."""
         self._update_login_hint()
-        try:
-            self.update()
-        except RuntimeError:
-            pass
+        self.save_button.disabled = not self.has_unsaved_changes()
+        self._safe_update()
 
     def _update_login_hint(self):
         """Показывает итоговый адрес входа, который получится из адреса сервера."""
@@ -362,6 +368,8 @@ class SettingsView(ft.Column):
 
         self._apply_normalized(settings)
         self._saved = settings
+        self.save_button.disabled = True
+        self._safe_update()
         if self.on_save:
             self.on_save(settings)
         return True

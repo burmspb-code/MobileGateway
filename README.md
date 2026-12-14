@@ -70,15 +70,23 @@ poetry run flet run --android main.py
 
 Собираем только под `arm64-v8a`: сборка со всеми архитектурами включает `x86_64`, `arm64-v8a` и `armeabi-v7a` и даёт APK около 188 МБ вместо ~80–90 МБ.
 
+Одна команда (рекомендуемый способ):
+
 ```powershell
-$env:PYTHONIOENCODING='utf-8'   # Rich иначе падает на cp1251 при выводе ✅
-$env:PIP_NO_CACHE_DIR='1'       # иначе pip может взять битый кэш msgpack (0 байт, ошибка хэша)
+poetry run python scripts/build_apk.py
+```
+
+Скрипт сам выставляет `PYTHONIOENCODING=utf-8` (Rich иначе падает на cp1251 при выводе ✅) и `PIP_NO_CACHE_DIR=1` (иначе pip может взять битый кэш msgpack), выполняет два прохода `flet build apk --arch arm64-v8a` с `prepare_push.py` между ними и проверяет, что все расширения зарегистрированы.
+
+Ручной порядок тот же:
+
+```powershell
+$env:PYTHONIOENCODING='utf-8'
+$env:PIP_NO_CACHE_DIR='1'
 poetry run flet build apk --arch arm64-v8a
 poetry run python scripts/prepare_push.py
 poetry run flet build apk --arch arm64-v8a
 ```
-
-В bash: `PYTHONIOENCODING=utf-8 PIP_NO_CACHE_DIR=1 poetry run flet build apk --arch arm64-v8a`.
 
 Первый проход создаёт шаблон Flutter, `prepare_push.py` встраивает сервисы RuStore Push, QR-сканера и открытия настроек разрешений, второй проход собирает APK с ними. Без `prepare_push.py` панель уведомлений и кнопка перехода в настройки не будут работать.
 

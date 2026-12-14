@@ -170,6 +170,20 @@ def test_delete_storage_requires_confirmation():
     assert shell.settings_view.delete_storage_button.disabled
 
 
+def test_saving_credentials_unlocks_delete_button():
+    """После сохранения данных кнопка удаления разблокируется сразу."""
+    page = _Page()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    shell.open_settings()
+    assert shell.settings_view.clear_credentials_button.disabled
+
+    shell._on_settings_saved(
+        ConnectionSettings(api_url="https://example.test", api_token="token")
+    )
+
+    assert not shell.settings_view.clear_credentials_button.disabled
+
+
 def test_open_settings_disables_buttons_when_nothing_left():
     """При входе в настройки кнопки заблокированы, если данные уже удалены."""
     page = _Page()

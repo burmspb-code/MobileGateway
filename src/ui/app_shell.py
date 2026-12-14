@@ -424,6 +424,7 @@ class AppShell(ft.Column):
         # Обновляем состояние кнопки обновления модулей
         has_connection = self._has_connection()
         self.settings_view.update_connection_state(has_connection)
+        self._sync_destructive_buttons()
 
         # Если есть подключение, обновляем capabilities и информацию о модулях
         if has_connection:

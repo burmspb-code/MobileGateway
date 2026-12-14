@@ -49,6 +49,33 @@ def test_register_rejects_bad_ids_and_kinds(tmp_path: Path):
         storage_paths.register("health", ("audio",))
 
 
+def test_root_choice_is_sticky_until_folder_deleted(monkeypatch, tmp_path: Path):
+    """Запасной корень используется при каждом запуске до удаления папки."""
+    blocked = tmp_path / "blocked"
+    blocked.write_text("", encoding="utf-8")
+    monkeypatch.setenv("EXTERNAL_STORAGE", str(blocked))
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path / "private"))
+    storage_paths.reset()
+
+    assert storage_paths.ensure_base_dirs() == tmp_path / "private"
+    assert storage_paths.using_system_directory()
+
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setenv("EXTERNAL_STORAGE", str(allowed))
+    storage_paths.reset()
+
+    assert storage_paths.ensure_base_dirs() == tmp_path / "private"
+    assert storage_paths.service_logs_dir().parent == (
+        tmp_path / "private" / "MobileGateway"
+    )
+
+    storage_paths.delete_app_folder()
+    storage_paths.reset()
+    assert storage_paths.ensure_base_dirs() == allowed
+    assert not storage_paths.using_system_directory()
+
+
 def test_reinstall_cleans_old_folder(tmp_path: Path):
     """После переустановки старые файлы удаляются, новая папка создаётся."""
     old_folder = tmp_path / "MobileGateway"

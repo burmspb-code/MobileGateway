@@ -34,6 +34,11 @@ _PRIVATE_MARKER = "install_id.json"
 _PACKAGE_NAMES = ("ru.mib.mobilegateway", "com.flet.mobilegateway")
 """Возможные package name сборки для каталога Android/data."""
 
+_STORAGE_ROOT_FILE = "storage_root.json"
+"""Маркер зафиксированного корня в приватном хранилище."""
+_CANDIDATE_KEYS = ("public", "android_data", "android_data_legacy", "private")
+"""Устойчивые идентификаторы кандидатов хранилища."""
+
 _registered: dict[str, tuple[str, ...]] = {}
 """Зарегистрированные модули и нужные им типы данных."""
 
@@ -70,6 +75,33 @@ def _write_install_id(path: Path, install_id: str) -> None:
         pass
 
 
+def _read_root_choice() -> str | None:
+    """Читает зафиксированный выбор корня из приватного маркера."""
+    try:
+        data = json.loads(
+            (private_root() / _STORAGE_ROOT_FILE).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return None
+    key = data.get("key") if isinstance(data, dict) else None
+    return key if key in _CANDIDATE_KEYS else None
+
+
+def _write_root_choice(key: str) -> None:
+    """Записывает зафиксированный выбор корня."""
+    try:
+        marker = private_root() / _STORAGE_ROOT_FILE
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps({"key": key}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _clear_root_choice() -> None:
+    """Сбрасывает выбор корня, заставляя приложение проверить хранилище заново."""
+    (private_root() / _STORAGE_ROOT_FILE).unlink(missing_ok=True)
+
+
 def _handle_reinstall_cleanup() -> None:
     """Удаляет старую папку приложения после переустановки APK."""
     public_marker = public_root() / _PUBLIC_MARKER
@@ -89,13 +121,20 @@ def _handle_reinstall_cleanup() -> None:
     _write_install_id(public_marker, install_id)
 
 
+def _candidates() -> tuple[tuple[str, Path], ...]:
+    """Возвращает корни хранилища с устойчивыми ключами в порядке предпочтения."""
+    external = public_root() / "Android" / "data"
+    return (
+        ("public", public_root()),
+        ("android_data", external / _PACKAGE_NAMES[0] / "files"),
+        ("android_data_legacy", external / _PACKAGE_NAMES[1] / "files"),
+        ("private", private_root()),
+    )
+
+
 def _candidate_roots() -> tuple[Path, ...]:
     """Возвращает корни хранилища в порядке предпочтения."""
-    external = public_root() / "Android" / "data"
-    candidates = [public_root()]
-    candidates.extend(external / name / "files" for name in _PACKAGE_NAMES)
-    candidates.append(private_root())
-    return tuple(candidates)
+    return tuple(path for _, path in _candidates())
 
 
 def _relative(module_id: str, kind: str) -> str:
@@ -103,37 +142,67 @@ def _relative(module_id: str, kind: str) -> str:
     return f"{APP_FOLDER}/{module_id}/{kind}"
 
 
-def _make_dirs(relatives: tuple[str, ...]) -> Path:
-    """Создаёт папки в первом доступном корне и возвращает его."""
+def _select_root(relatives: tuple[str, ...]) -> tuple[str, Path]:
+    """Создаёт папки в первом доступном корне и фиксирует выбор."""
     failures = 0
-    for candidate in _candidate_roots():
+    for key, candidate in _candidates():
         try:
             for relative in relatives:
                 (candidate / relative).mkdir(parents=True, exist_ok=True)
-            return candidate
+            _write_root_choice(key)
+            return key, candidate
         except OSError:
             failures += 1
     raise OSError(f"Не удалось создать папки ни в одном из {failures} корней")
 
 
+def _ensure_in_root(relatives: tuple[str, ...]) -> Path:
+    """Создаёт папки в зафиксированном корне, при ошибке выбирает новый."""
+    global _root
+    base = root()
+    try:
+        for relative in relatives:
+            (base / relative).mkdir(parents=True, exist_ok=True)
+        return base
+    except OSError:
+        _, _root = _select_root(relatives)
+        return _root
+
+
 def service_logs_dir() -> Path:
-    """Возвращает скрытую папку логов, создавая её при необходимости."""
-    for candidate in _candidate_roots():
-        path = candidate / APP_FOLDER / SERVICE_LOGS_FOLDER
-        try:
-            path.mkdir(parents=True, exist_ok=True)
-            return path
-        except OSError:
-            continue
-    raise OSError("Не удалось создать папку служебных логов")
+    """Возвращает скрытую папку логов в зафиксированном корне."""
+    _ensure_in_root((f"{APP_FOLDER}/{SERVICE_LOGS_FOLDER}",))
+    return root() / APP_FOLDER / SERVICE_LOGS_FOLDER
 
 
 def ensure_base_dirs() -> Path:
-    """Создаёт базовые папки приложения и возвращает выбранный корень."""
+    """Создаёт базовые папки в зафиксированном корне или выбирает его заново."""
     global _root
     _handle_reinstall_cleanup()
-    _root = _make_dirs((APP_FOLDER,))
+    key = _read_root_choice()
+    if key is not None:
+        base = next(
+            (path for candidate, path in _candidates() if candidate == key), None
+        )
+        if base is not None:
+            try:
+                (base / APP_FOLDER).mkdir(parents=True, exist_ok=True)
+                _root = base
+                return _root
+            except OSError:
+                _clear_root_choice()
+    _, _root = _select_root((APP_FOLDER,))
     return _root
+
+
+def using_system_directory() -> bool:
+    """Сообщает, что приложение работает с запасным системным каталогом."""
+    return _read_root_choice() not in (None, "public")
+
+
+def selected_directory() -> Path:
+    """Возвращает путь к папке приложения в выбранном корне."""
+    return root() / APP_FOLDER
 
 
 def root() -> Path:
@@ -150,7 +219,7 @@ def register(module_id: str, kinds: tuple[str, ...]) -> Path:
     if not unique or not set(unique) <= KINDS:
         raise ValueError(f"Недопустимые типы данных модуля {module_id}: {kinds}")
     relatives = tuple(_relative(module_id, kind) for kind in unique)
-    _root = _make_dirs(relatives)
+    _ensure_in_root(relatives)
     _registered[module_id] = unique
     return _root
 
@@ -212,6 +281,7 @@ def delete_app_folder() -> tuple[Path, int, int]:
         except OSError:
             errors += 1
     _registered.clear()
+    _clear_root_choice()
     _root = None
     return target, deleted, errors
 

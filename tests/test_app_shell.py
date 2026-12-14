@@ -351,6 +351,7 @@ def test_storage_dialog_explains_permission(monkeypatch, tmp_path):
 
     assert page.dialog is not None
     assert page.dialog.title.value == "Доступ к файлам"
+    assert "системной папке приложения" in page.dialog.content.value
     assert "MobileGateway" in page.dialog.content.value
     assert [action.content for action in page.dialog.actions] == ["Открыть настройки"]
 

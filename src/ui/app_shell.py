@@ -156,7 +156,7 @@ class AppShell(ft.Column):
         self._refreshing_modules_info = False
         self._sync_home_summary()
         LOGGER.log("app_start", root=str(storage_paths.root()))
-        if storage_paths.root() != storage_paths.public_root():
+        if storage_paths.using_system_directory():
             self._show_storage_permission_dialog()
 
         # При инициализации обновляем состояние кнопки обновления модулей
@@ -210,9 +210,11 @@ class AppShell(ft.Column):
         dialog = ft.AlertDialog(
             title=ft.Text("Доступ к файлам"),
             content=ft.Text(
-                "Приложение создаёт папку MobileGateway и сохраняет туда фото, "
-                "видео, логи и события подключённых модулей. Разрешите доступ "
-                "к файлам, чтобы эти данные были видны в проводнике."
+                "Доступ к файлам не выдан. Папка MobileGateway будет размещена "
+                f"в системной папке приложения: {storage_paths.selected_directory()}. "
+                "На Android 9 она видна через файл-менеджер в разделе Android → data. "
+                "Чтобы хранить файлы в корне накопителя, выдайте разрешение и "
+                "удалите папку приложения в настройках."
             ),
             actions=[
                 ft.TextButton("Открыть настройки", on_click=self._open_storage_settings),

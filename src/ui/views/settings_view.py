@@ -135,12 +135,6 @@ class SettingsView(ft.Column):
             color=ft.Colors.ON_SURFACE_VARIANT,
         )
 
-        self.result_text = ft.Text(
-            "Действия с подключением пока не выполнялись.",
-            size=14,
-            color=ft.Colors.ON_SURFACE_VARIANT,
-        )
-
         self.save_button = ft.FilledButton(
             "Сохранить",
             icon=ft.Icons.SAVE,
@@ -192,29 +186,6 @@ class SettingsView(ft.Column):
             ),
         )
 
-        self.result_card = ft.Card(
-            elevation=0,
-            bgcolor=ft.Colors.SURFACE,
-            shape=ft.RoundedRectangleBorder(
-                radius=16,
-                side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
-            ),
-            content=ft.Container(
-                padding=16,
-                content=ft.Column(
-                    spacing=8,
-                    controls=[
-                        ft.Text(
-                            "Результат",
-                            size=16,
-                            weight=ft.FontWeight.W_600,
-                        ),
-                        self.result_text,
-                    ],
-                ),
-            ),
-        )
-
         service_card = ft.Card(
             elevation=0,
             bgcolor=ft.Colors.SURFACE,
@@ -247,13 +218,9 @@ class SettingsView(ft.Column):
             ),
         )
 
-        self.controls = [form_card, self.modules_card, self.result_card, service_card]
+        self.controls = [form_card, self.modules_card, service_card]
         self._update_login_hint()
         self._update_token_status()
-
-    def set_result(self, message: str, *, error: bool = False):
-        """Показывает результат действия в карточке «Результат»."""
-        self._show_message(message, error=error)
 
     def set_installed_modules(self, names):
         """Запоминает подключённые модули для индикаторов в карточках."""
@@ -263,7 +230,6 @@ class SettingsView(ft.Column):
         """Очищает поля формы после удаления сохранённых учётных данных."""
         self._saved = ConnectionSettings()
         self._apply_normalized(self._saved)
-        self._show_message("Учётные данные удалены с устройства.")
         self.update_connection_state(False)
 
     async def _on_clear_credentials(self, e=None):
@@ -323,16 +289,6 @@ class SettingsView(ft.Column):
             return None, errors
         return settings.normalized(), []
 
-    def _show_message(self, message: str, *, error: bool = False):
-        """Показывает сообщение в карточке результата действий."""
-        self.result_text.value = message
-        self.result_text.color = ft.Colors.ERROR if error else ft.Colors.ON_SURFACE
-        self._safe_update()
-
-    def _show_errors(self, errors: list[str]):
-        """Показывает список ошибок ввода в карточке результата."""
-        self._show_message("Ошибка ввода:\n- " + "\n- ".join(errors), error=True)
-
     def _apply_normalized(self, settings: ConnectionSettings):
         """Заполняет поля формы нормализованными значениями."""
         self.api_url.value = settings.api_url
@@ -377,12 +333,10 @@ class SettingsView(ft.Column):
         """Валидирует и сохраняет настройки. Возвращает True при успехе."""
         settings, errors = self._read_form()
         if errors:
-            self._show_errors(errors)
             return False
 
         self._apply_normalized(settings)
         self._saved = settings
-        self._show_message("Настройки сохранены.")
         if self.on_save:
             self.on_save(settings)
         return True
@@ -395,37 +349,30 @@ class SettingsView(ft.Column):
         """Получает токен по логину и паролю и сохраняет его в настройках."""
         settings, errors = self._read_form()
         if errors:
-            self._show_errors(errors)
             return
 
         username = (self.username_field.value or "").strip()
         password = self.password_field.value or ""
         if not username or not password:
-            self._show_message("Укажите логин и пароль.", error=True)
             return
         if self.on_login is None:
-            self._show_message("Вход пока не подключён.", error=True)
             return
 
         self.login_button.disabled = True
-        self._show_message("Выполняем вход...")
 
         try:
             result = await self.on_login(settings, username, password)
         except Exception:
-            self._show_message("Неожиданная ошибка при входе.", error=True)
             return
         finally:
             self.login_button.disabled = False
             self.update()
 
         if not result.ok:
-            self._show_message(result.message, error=True)
             return
 
         self.api_token.value = result.access_token
         self.save_settings()
-        self._show_message(result.message)
 
     def set_modules_info(self, modules_info: dict, capabilities: list | None = None):
         """Обновляет информацию о модулях в интерфейсе."""

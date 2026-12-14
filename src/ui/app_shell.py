@@ -256,7 +256,6 @@ class AppShell(ft.Column):
         self.settings_view.set_installed_modules(self.installed_modules.installed())
         if self._settings_modules_payload is not None:
             self.settings_view.set_modules_info(self._settings_modules_payload)
-        self.settings_view.set_result(f"Модуль {name} подключён")
         if self._module_payload is not None:
             self.home_view.set_capabilities([], self._module_payload)
 

@@ -49,7 +49,7 @@ def test_service_buttons_call_callbacks():
     view = SettingsView(on_clear_credentials=clear, on_delete_storage=delete)
     buttons = [
         control
-        for control in view.controls[3].content.content.controls
+        for control in view.controls[2].content.content.controls
         if isinstance(control, ft.OutlinedButton)
     ]
     assert [button.content for button in buttons] == [

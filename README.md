@@ -68,11 +68,17 @@ poetry run flet run --android main.py
 
 На Windows для сборки должен быть включён «Режим разработчика».
 
-```bash
-poetry run flet build apk
+Собираем только под `arm64-v8a`: сборка со всеми архитектурами включает `x86_64`, `arm64-v8a` и `armeabi-v7a` и даёт APK около 188 МБ вместо ~80–90 МБ.
+
+```powershell
+$env:PYTHONIOENCODING='utf-8'   # Rich иначе падает на cp1251 при выводе ✅
+$env:PIP_NO_CACHE_DIR='1'       # иначе pip может взять битый кэш msgpack (0 байт, ошибка хэша)
+poetry run flet build apk --arch arm64-v8a
 ```
 
-Готовый файл появится в директории `build/apk/`.
+В bash: `PYTHONIOENCODING=utf-8 PIP_NO_CACHE_DIR=1 poetry run flet build apk --arch arm64-v8a`.
+
+Готовый файл — `build/apk/mobilegateway.apk`.
 
 ## Структура проекта
 

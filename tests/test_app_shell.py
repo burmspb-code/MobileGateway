@@ -136,7 +136,7 @@ def test_show_logs_dialog():
     page = _Page()
     shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
 
-    shell.show_logs()
+    asyncio.run(shell.show_logs())
 
     assert page.dialog is not None
     assert page.dialog.title.value == "Служебные логи"

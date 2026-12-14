@@ -214,7 +214,7 @@ class AppShell(ft.Column):
         self._close_storage_dialog()
         await self.request_storage()
 
-    def show_logs(self):
+    async def show_logs(self):
         """Показывает диалог выбора и чтения служебных логов."""
         names = LOGGER.files()
         content = ft.Column(scroll=ft.ScrollMode.ALWAYS, height=320, spacing=4)

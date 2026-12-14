@@ -178,14 +178,29 @@ def registered_modules() -> tuple[str, ...]:
     return tuple(_registered)
 
 
+def app_folder_exists() -> bool:
+    """Проверяет, есть ли в папке приложения данные, не создавая её."""
+    for candidate in _candidate_roots():
+        folder = candidate / APP_FOLDER
+        try:
+            if folder.is_dir() and any(folder.iterdir()):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def delete_app_folder() -> tuple[Path, int, int]:
     """Удаляет папку приложения, возвращая путь, счётчики удалений и ошибок."""
     global _root
     target = public_root() / APP_FOLDER
     deleted = 0
     errors = 0
-    if target.exists():
-        for current, dirs, files in os.walk(target, topdown=False):
+    for candidate in _candidate_roots():
+        folder = candidate / APP_FOLDER
+        if not folder.exists():
+            continue
+        for current, dirs, files in os.walk(folder, topdown=False):
             for name in files:
                 try:
                     (Path(current) / name).unlink()
@@ -198,7 +213,7 @@ def delete_app_folder() -> tuple[Path, int, int]:
                 except OSError:
                     errors += 1
         try:
-            target.rmdir()
+            folder.rmdir()
         except OSError:
             errors += 1
     _registered.clear()

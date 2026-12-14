@@ -78,6 +78,23 @@ def test_service_buttons_call_callbacks():
     assert shown == ["logs"]
 
 
+def test_destructive_buttons_can_be_disabled():
+    """После удаления кнопки становятся серыми и неактивными."""
+    view = SettingsView()
+    view.update_destructive_buttons(
+        credentials_present=False, folder_present=False
+    )
+    assert view.clear_credentials_button.disabled
+    assert view.delete_storage_button.disabled
+    assert view.clear_credentials_button.bgcolor == ft.Colors.GREY_400
+
+    view.update_destructive_buttons(
+        credentials_present=True, folder_present=True
+    )
+    assert not view.clear_credentials_button.disabled
+    assert not view.delete_storage_button.disabled
+
+
 def test_reset_credentials_clears_form():
     """После удаления данных форма пуста и карточка модулей скрыта."""
     from src.core.config import ConnectionSettings

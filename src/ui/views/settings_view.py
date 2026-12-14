@@ -188,6 +188,17 @@ class SettingsView(ft.Column):
             ),
         )
 
+        self.clear_credentials_button = ft.OutlinedButton(
+            "Удалить учетные данные",
+            icon=ft.Icons.DELETE,
+            on_click=self._on_clear_credentials,
+        )
+        self.delete_storage_button = ft.OutlinedButton(
+            "Удалить папку приложения",
+            icon=ft.Icons.DELETE,
+            on_click=self._on_delete_storage,
+        )
+
         service_card = ft.Card(
             elevation=0,
             bgcolor=ft.Colors.SURFACE,
@@ -205,16 +216,8 @@ class SettingsView(ft.Column):
                             size=16,
                             weight=ft.FontWeight.W_600,
                         ),
-                        ft.OutlinedButton(
-                            "Удалить учетные данные",
-                            icon=ft.Icons.DELETE,
-                            on_click=self._on_clear_credentials,
-                        ),
-                        ft.OutlinedButton(
-                            "Удалить папку приложения",
-                            icon=ft.Icons.DELETE,
-                            on_click=self._on_delete_storage,
-                        ),
+                        self.clear_credentials_button,
+                        self.delete_storage_button,
                         ft.OutlinedButton(
                             "Посмотреть логи",
                             icon=ft.Icons.FOLDER,
@@ -228,6 +231,16 @@ class SettingsView(ft.Column):
         self.controls = [form_card, self.modules_card, service_card]
         self._update_login_hint()
         self._update_token_status()
+
+    def update_destructive_buttons(
+        self, *, credentials_present: bool, folder_present: bool
+    ) -> None:
+        """Блокирует кнопки удаления, если удалять уже нечего."""
+        self.clear_credentials_button.disabled = not credentials_present
+        self.delete_storage_button.disabled = not folder_present
+        for button in (self.clear_credentials_button, self.delete_storage_button):
+            button.bgcolor = None if not button.disabled else ft.Colors.GREY_400
+        self._safe_update()
 
     def set_installed_modules(self, names):
         """Запоминает подключённые модули для индикаторов в карточках."""

@@ -58,6 +58,8 @@ class AppShell(ft.Column):
         self._qr_dialog: ft.AlertDialog | None = None
         self._qr_scanner: QrScanner | None = None
         self._qr_handled = False
+        self._confirm_dialog: ft.AlertDialog | None = None
+        self._confirm_action = None
         self.file_picker = ft.FilePicker()
         self._page.services.append(self.file_picker)
         self.expand = True
@@ -153,7 +155,6 @@ class AppShell(ft.Column):
         self._refreshing_capabilities = False
         self._refreshing_modules_info = False
         self._sync_home_summary()
-        LOGGER.log("app_start", root=str(storage_paths.root()))
         if storage_paths.root() != storage_paths.public_root():
             self._show_storage_permission_dialog()
 
@@ -180,6 +181,7 @@ class AppShell(ft.Column):
 
         # Обновляем состояние кнопки обновления модулей после перехода на экран
         self.settings_view.update_connection_state(self._has_connection())
+        self._sync_destructive_buttons()
         if self._has_connection() and not self._refreshing_modules_info:
             self._page.run_task(self._refresh_modules_info)
 
@@ -259,16 +261,72 @@ class AppShell(ft.Column):
                 "MobileGateway в Настройках → Приложениях и разрешите доступ к файлам."
             )
 
+    def _sync_destructive_buttons(self):
+        """Блокирует кнопки удаления, если удалять уже нечего."""
+        credentials_present = bool(
+            self.connection_settings.api_url or self.connection_settings.api_token
+        )
+        self.settings_view.update_destructive_buttons(
+            credentials_present=credentials_present,
+            folder_present=storage_paths.app_folder_exists(),
+        )
+
+    def _confirm_destructive(self, title: str, text: str, action):
+        """Показывает диалог подтверждения перед удалением."""
+        self._confirm_action = action
+        dialog = ft.AlertDialog(
+            title=ft.Text(title),
+            content=ft.Text(text),
+            actions=[
+                ft.TextButton("Отмена", on_click=self._close_confirm_dialog),
+                ft.TextButton("Удалить", on_click=self._accept_destructive),
+            ],
+        )
+        self._confirm_dialog = dialog
+        self._page.show_dialog(dialog)
+
+    def _close_confirm_dialog(self, e=None):
+        """Закрывает диалог подтверждения без удаления."""
+        self._page.pop_dialog()
+        self._confirm_dialog = None
+        self._confirm_action = None
+
+    async def _accept_destructive(self, e=None):
+        """Закрывает диалог и выполняет подтверждённое удаление."""
+        action = self._confirm_action
+        self._close_confirm_dialog()
+        if action is not None:
+            await action()
+
     async def clear_credentials(self):
-        """Удаляет сохранённые адрес сервера, логин и токен с устройства."""
+        """Запрашивает подтверждение и удаляет сохранённые учётные данные."""
+        self._confirm_destructive(
+            "Удалить учётные данные?",
+            "Будут удалены адрес сервера, логин и токен. "
+            "Пароль на устройстве не хранится.",
+            self._do_clear_credentials,
+        )
+
+    async def _do_clear_credentials(self):
+        """Удаляет сохранённые адрес сервера, логин и токен."""
         if self.settings_store is not None:
             self.settings_store.clear()
         self.connection_settings = ConnectionSettings(save_session=False)
         self.settings_view.reset_credentials()
         LOGGER.log("credentials_cleared")
-        self.home_view.set_action_result("Учётные данные удалены с устройства.")
+        self._sync_destructive_buttons()
 
     async def delete_storage(self):
+        """Запрашивает подтверждение и удаляет папку приложения."""
+        self._confirm_destructive(
+            "Удалить папку приложения?",
+            "Будут удалены фото, видео, логи и события модулей. "
+            "Список подключённых модулей сохранится, пустые папки создадутся "
+            "при следующем запуске.",
+            self._do_delete_storage,
+        )
+
+    async def _do_delete_storage(self):
         """Удаляет папку приложения со всеми файлами модулей."""
         LOGGER.log("storage_delete_requested")
         _, deleted, errors = storage_paths.delete_app_folder()
@@ -283,6 +341,7 @@ class AppShell(ft.Column):
             )
         else:
             message = "Папка MobileGateway удалена."
+        self._sync_destructive_buttons()
         self.home_view.set_action_result(message)
 
     def connect_module(self, name: str):

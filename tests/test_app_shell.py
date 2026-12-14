@@ -125,10 +125,60 @@ class _Store:
         """Ничего не сохраняет."""
         return None
 
+    def clear(self) -> None:
+        """Имитирует удаление сохранённых настроек."""
+        self._settings = ConnectionSettings(save_session=False)
+
 
 def _shell(settings: ConnectionSettings) -> AppShell:
     """Создаёт каркас приложения с фиктивной страницей."""
     return AppShell(_Page(), settings_store=_Store(settings))
+
+
+def test_clear_credentials_requires_confirmation():
+    """Учётные данные удаляются только после подтверждения в диалоге."""
+    page = _Page()
+    store = _Store(
+        ConnectionSettings(api_url="https://example.test", api_token="token")
+    )
+    shell = AppShell(page, settings_store=store)
+
+    asyncio.run(shell.clear_credentials())
+    assert page.dialog.title.value == "Удалить учётные данные?"
+
+    asyncio.run(shell._accept_destructive())
+    assert page.dialog is None
+    assert shell.connection_settings.api_url == ""
+    assert shell.settings_view.clear_credentials_button.disabled
+
+
+def test_delete_storage_requires_confirmation():
+    """Папка приложения удаляется только после подтверждения."""
+    page = _Page()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    storage_paths.ensure_base_dirs()
+    (storage_paths.root() / storage_paths.APP_FOLDER / "note.txt").write_text(
+        "data", encoding="utf-8"
+    )
+    assert storage_paths.app_folder_exists()
+
+    asyncio.run(shell.delete_storage())
+    assert page.dialog.title.value == "Удалить папку приложения?"
+
+    asyncio.run(shell._accept_destructive())
+    assert not storage_paths.app_folder_exists()
+    assert shell.settings_view.delete_storage_button.disabled
+
+
+def test_open_settings_disables_buttons_when_nothing_left():
+    """При входе в настройки кнопки заблокированы, если данные уже удалены."""
+    page = _Page()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+
+    shell.open_settings()
+
+    assert shell.settings_view.clear_credentials_button.disabled
+    assert shell.settings_view.delete_storage_button.disabled
 
 
 def test_show_logs_dialog():

@@ -2,6 +2,7 @@
 
 ## Активные темы
 - [server_architecture_refactoring](./server_architecture_refactoring.md) - Рефакторинг по архитектуре сервера 🔄
+- [save_camera_video](./save_camera_video.md) - Сохранение видео камеры 🔄 — проверить папки на устройстве
 
 ## Завершённые темы
 - [camera_workspace](./closed/camera_workspace.md) - Рабочие окна модулей ✅

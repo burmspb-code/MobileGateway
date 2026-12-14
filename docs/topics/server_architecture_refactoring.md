@@ -60,6 +60,7 @@ created: 2026-12-04
 - [Камера](camera.md) — 2026-12-05 затронуты `src/ui/views/home_view.py`, `src/ui/views/settings_view.py`, `src/ui/app_shell.py`; проверить при возобновлении.
 - [Подключение к mib_server](mib_server.md) — 2026-12-05 затронуты `src/core/api_client.py`, `src/core/config.py`, `src/ui/app_shell.py`, `src/ui/views/home_view.py`, `src/ui/views/settings_view.py`; проверить при возобновлении.
 - [Камера](camera.md) — 2026-12-05 изменён `docs/decisions.md`: решение о слабой модели Nemotron 3.5 Lightning; проверить при возобновлении.
+- [Сохранение видео камеры](save_camera_video.md) — 2026-12-14 затронуты общие `docs/topics/INDEX.md`, `docs/handoff.md`, `docs/decisions.md`; проверить при возобновлении.
 - [Подключение к mib_server](mib_server.md) — 2026-12-05 изменён `docs/decisions.md`: решение о слабой модели Nemotron 3.5 Lightning; проверить при возобновлении.
 
 ## Связи

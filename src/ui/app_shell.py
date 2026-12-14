@@ -69,6 +69,7 @@ class AppShell(ft.Column):
         self._page.services.append(self.app_settings)
         self.installed_modules = InstalledModulesStore(page)
         self._module_payload: dict | None = None
+        self._settings_modules_payload: dict | None = None
         for name in self.installed_modules.installed():
             kinds = MODULE_KINDS.get(name)
             if kinds is not None:
@@ -170,12 +171,14 @@ class AppShell(ft.Column):
         )
 
     def open_settings(self):
-        """Открывает экран настроек."""
+        """Открывает экран настроек и обновляет информацию о модулях."""
         self.current_view = "settings"
         self._render()
-        
+
         # Обновляем состояние кнопки обновления модулей после перехода на экран
         self.settings_view.update_connection_state(self._has_connection())
+        if self._has_connection() and not self._refreshing_modules_info:
+            self._page.run_task(self._refresh_modules_info)
 
     def _show_storage_permission_dialog(self):
         """Объясняет пользователю, зачем приложению доступ к файлам."""
@@ -229,6 +232,7 @@ class AppShell(ft.Column):
     async def delete_storage(self):
         """Удаляет папку приложения со всеми файлами модулей."""
         _, deleted, errors = storage_paths.delete_app_folder()
+        self._settings_modules_payload = None
         self.settings_view.set_modules_info(
             {"total": 0, "present": 0, "enabled": 0, "modules": []}
         )
@@ -250,6 +254,9 @@ class AppShell(ft.Column):
         storage_paths.register(name, kinds)
         self.home_view.set_installed_modules(self.installed_modules.installed())
         self.settings_view.set_installed_modules(self.installed_modules.installed())
+        if self._settings_modules_payload is not None:
+            self.settings_view.set_modules_info(self._settings_modules_payload)
+        self.settings_view.set_result(f"Модуль {name} подключён")
         if self._module_payload is not None:
             self.home_view.set_capabilities([], self._module_payload)
 
@@ -816,11 +823,10 @@ class AppShell(ft.Column):
         try:
             # Получаем информацию о модулях
             modules_info = await self.api_client.get_modules_info(self.connection_settings)
-            
+
             # Обновляем UI в настройках
             self.settings_view.set_installed_modules(self.installed_modules.installed())
-            self.settings_view.set_modules_info(
-                {
+            self._settings_modules_payload = {
                     "total": modules_info.total,
                     "present": modules_info.present,
                     "enabled": modules_info.enabled,
@@ -839,7 +845,7 @@ class AppShell(ft.Column):
                         for module in modules_info.modules
                     ]
                 }
-            )
+            self.settings_view.set_modules_info(self._settings_modules_payload)
         except Exception as e:
             # В случае ошибки показываем сообщение об ошибке
             self.settings_view.modules_loading_text.value = f"Ошибка: {e!s}"

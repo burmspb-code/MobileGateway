@@ -56,6 +56,8 @@ def test_service_buttons_call_callbacks():
         "Удалить учетные данные",
         "Удалить папку приложения",
     ]
+    assert buttons[0].icon == ft.Icons.DELETE
+    assert buttons[1].icon == ft.Icons.DELETE
 
     asyncio.run(buttons[0].on_click(None))
     asyncio.run(buttons[1].on_click(None))

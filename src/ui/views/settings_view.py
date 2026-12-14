@@ -239,7 +239,7 @@ class SettingsView(ft.Column):
                         ),
                         ft.OutlinedButton(
                             "Удалить папку приложения",
-                            icon=ft.Icons.FOLDER,
+                            icon=ft.Icons.DELETE,
                             on_click=self._on_delete_storage,
                         ),
                     ],
@@ -250,6 +250,10 @@ class SettingsView(ft.Column):
         self.controls = [form_card, self.modules_card, self.result_card, service_card]
         self._update_login_hint()
         self._update_token_status()
+
+    def set_result(self, message: str, *, error: bool = False):
+        """Показывает результат действия в карточке «Результат»."""
+        self._show_message(message, error=error)
 
     def set_installed_modules(self, names):
         """Запоминает подключённые модули для индикаторов в карточках."""

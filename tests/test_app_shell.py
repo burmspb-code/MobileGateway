@@ -7,7 +7,7 @@ import flet as ft
 import pytest
 
 from src.core import storage_paths
-from src.core.api_client import TokenCheckResult
+from src.core.api_client import ApiClient, TokenCheckResult
 from src.core.app_settings import AppSettings
 from src.core.config import ConnectionSettings
 from src.ui.app_shell import AppShell
@@ -120,6 +120,25 @@ class _Store:
 def _shell(settings: ConnectionSettings) -> AppShell:
     """Создаёт каркас приложения с фиктивной страницей."""
     return AppShell(_Page(), settings_store=_Store(settings))
+
+
+def test_open_settings_auto_refreshes_modules():
+    """При входе в настройки обновление модулей запускается само."""
+    page = _TaskPage()
+    shell = AppShell(
+        page,
+        settings_store=_Store(
+            ConnectionSettings(api_url="https://example.test", api_token="token")
+        ),
+        api_client=ApiClient(),
+    )
+
+    shell.open_settings()
+
+    assert shell.current_view == "settings"
+    assert any(
+        task.__qualname__.endswith("_refresh_modules_info") for task in page.tasks
+    )
 
 
 def test_request_storage_opens_native_settings(monkeypatch):

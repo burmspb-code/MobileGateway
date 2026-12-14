@@ -117,6 +117,7 @@ def patch_main_activity() -> None:
         '            if (call.method == "open") {\n'
         "                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)\n"
         '                intent.data = Uri.parse("package:$packageName")\n'
+        "                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n"
         "                startActivity(intent)\n"
         "                result.success(null)\n"
         "            } else {\n"

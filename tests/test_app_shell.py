@@ -267,13 +267,12 @@ def test_storage_dialog_explains_permission(monkeypatch, tmp_path):
     monkeypatch.setenv("EXTERNAL_STORAGE", str(blocked))
     monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path / "private"))
     page = _Page()
-    page.overlay = []
 
     AppShell(page, settings_store=_Store(ConnectionSettings()))
 
-    assert page.overlay
-    assert page.overlay[0].title.value == "Доступ к файлам"
-    assert "MobileGateway" in page.overlay[0].content.value
+    assert page.dialog is not None
+    assert page.dialog.title.value == "Доступ к файлам"
+    assert "MobileGateway" in page.dialog.content.value
 
 
 def test_start_without_connection_does_not_poll_modules():

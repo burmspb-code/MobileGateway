@@ -186,6 +186,25 @@ class AppShell(ft.Column):
         if self._has_connection() and not self._refreshing_modules_info:
             self._page.run_task(self._refresh_modules_info)
 
+    def _show_dialog(self, dialog: ft.AlertDialog):
+        """Показывает один диалог, предварительно закрыв предыдущий."""
+        if getattr(self, "_active_dialog", None) is not None:
+            try:
+                self._page.pop_dialog()
+            except Exception:
+                pass
+        self._active_dialog = dialog
+        self._page.show_dialog(dialog)
+
+    def _hide_dialog(self):
+        """Закрывает текущий диалог, если он открыт."""
+        if getattr(self, "_active_dialog", None) is not None:
+            try:
+                self._page.pop_dialog()
+            except Exception:
+                pass
+            self._active_dialog = None
+
     def _show_storage_permission_dialog(self):
         """Объясняет пользователю, зачем приложению доступ к файлам."""
         dialog = ft.AlertDialog(
@@ -201,16 +220,12 @@ class AppShell(ft.Column):
             ],
         )
         self._storage_dialog = dialog
-        overlay = getattr(self._page, "overlay", None)
-        if overlay is not None:
-            overlay.append(dialog)
-            dialog.open = True
-            self._page.update()
+        self._show_dialog(dialog)
 
     def _close_storage_dialog(self, e=None):
         """Закрывает диалог объяснения доступа к файлам."""
-        self._storage_dialog.open = False
-        self._page.update()
+        self._hide_dialog()
+        self._storage_dialog = None
 
     async def _open_storage_settings(self, e=None):
         """Открывает настройки разрешений приложения."""
@@ -231,11 +246,11 @@ class AppShell(ft.Column):
             actions=[ft.TextButton("Закрыть", on_click=self._close_logs_dialog)],
         )
         self._logs_dialog = dialog
-        self._page.show_dialog(dialog)
+        self._show_dialog(dialog)
 
     def _close_logs_dialog(self, e=None):
         """Закрывает диалог просмотра логов."""
-        self._page.pop_dialog()
+        self._hide_dialog()
         self._logs_dialog = None
 
     async def request_storage(self):
@@ -271,11 +286,11 @@ class AppShell(ft.Column):
             ],
         )
         self._confirm_dialog = dialog
-        self._page.show_dialog(dialog)
+        self._show_dialog(dialog)
 
     def _close_confirm_dialog(self, e=None):
         """Закрывает диалог подтверждения без удаления."""
-        self._page.pop_dialog()
+        self._hide_dialog()
         self._confirm_dialog = None
         self._confirm_action = None
 
@@ -309,8 +324,7 @@ class AppShell(ft.Column):
         self._confirm_destructive(
             "Удалить папку приложения?",
             "Будут удалены фото, видео, логи и события модулей. "
-            "Список подключённых модулей сохранится, а папка MobileGateway "
-            "со скрытыми логами появится снова при следующем запуске.",
+            "Папка MobileGateway будет пересоздана при повторном запуске приложения.",
             self._do_delete_storage,
         )
 
@@ -381,25 +395,24 @@ class AppShell(ft.Column):
             ],
             actions_alignment=ft.MainAxisAlignment.END,
         )
-        self._page.show_dialog(dialog)
+        self._show_dialog(dialog)
 
     def _discard_settings(self, dialog):
         """Отбрасывает изменения и возвращает на основной экран."""
         self.settings_view.revert()
-        self._page.pop_dialog()
+        self._hide_dialog()
         self._navigate_home()
 
     def _cancel_leave(self, dialog):
         """Закрывает диалог подтверждения без действий."""
-        self._page.pop_dialog()
+        self._hide_dialog()
 
     def _save_and_leave(self, dialog):
         """Сохраняет настройки и возвращает на основной экран."""
-        if self.settings_view.save_settings():
-            self._page.pop_dialog()
+        saved = self.settings_view.save_settings()
+        self._hide_dialog()
+        if saved:
             self._navigate_home()
-        else:
-            self._page.pop_dialog()
 
     def _on_settings_saved(self, settings: ConnectionSettings):
         """Применяет сохранённые настройки и сбрасывает статус проверки."""
@@ -813,12 +826,12 @@ class AppShell(ft.Column):
             content=ft.Container(width=320, height=320, content=self._qr_scanner),
             actions=[ft.TextButton("Отмена", on_click=self._close_qr_scanner)],
         )
-        self._page.show_dialog(self._qr_dialog)
+        self._show_dialog(self._qr_dialog)
 
     def _close_qr_scanner(self, e=None):
         """Закрывает диалог сканера и освобождает камеру."""
         if self._qr_dialog is not None:
-            self._page.pop_dialog()
+            self._hide_dialog()
             self._qr_dialog = None
         self._qr_scanner = None
 

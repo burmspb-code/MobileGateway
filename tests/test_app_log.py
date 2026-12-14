@@ -1,12 +1,20 @@
 """Тесты служебного логирования."""
 
 import asyncio
+import logging
 
 import httpx
 
 from src.core import app_log, storage_paths
 from src.core.api_client import ApiClient, _safe_url
-from src.core.app_log import FILE_NAME, LOGGER, MAX_BYTES
+from src.core.app_log import (
+    FILE_NAME,
+    LOGGER,
+    LOGGER_NAME,
+    MAX_BYTES,
+    JsonFormatter,
+    SingleFileHandler,
+)
 from src.core.config import ConnectionSettings
 
 
@@ -25,6 +33,14 @@ def test_log_writes_to_hidden_folder_and_redacts(tmp_path):
     assert "***" in text
     assert "secret-token" not in text
     assert "secret-topic" not in text
+
+
+def test_uses_standard_logging():
+    """Логирование построено на стандартном логгере с кастомным обработчиком."""
+    assert LOGGER._logger.name == LOGGER_NAME
+    assert isinstance(logging.getLogger(LOGGER_NAME), logging.Logger)
+    assert any(isinstance(h, SingleFileHandler) for h in LOGGER._logger.handlers)
+    assert isinstance(LOGGER._logger.handlers[0].formatter, JsonFormatter)
 
 
 def test_debug_logging_can_be_disabled(monkeypatch):

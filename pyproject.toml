@@ -30,6 +30,11 @@ bundle_id = "ru.mib.mobilegateway"
 flutter_rustore_push = "^7.6.0"
 mobile_scanner = "^7.5.1"
 
+# Автоматический backup Android восстанавливает SharedPreferences после
+# переустановки — отключаем, чтобы старые данные подключения не вернулись.
+[tool.flet.android.manifest_application]
+allowBackup = false
+
 # Разрешения: QR-сканер, уведомления Android 13+ и запись в публичное хранилище (Android ≤ 9).
 [tool.flet.android.permission]
 "android.permission.CAMERA" = true

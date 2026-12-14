@@ -1,8 +1,18 @@
 """Тесты проверки однокомандной сборки APK."""
 
+import tomllib
+from pathlib import Path
+
 import pytest
 
 from scripts import build_apk
+
+
+def test_android_backup_is_disabled():
+    """Автоbackup выключен: старые данные не вернутся после переустановки."""
+    pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
+    config = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    assert config["tool"]["flet"]["android"]["manifest_application"]["allowBackup"] is False
 
 
 def test_verify_requires_generated_file(monkeypatch, tmp_path):

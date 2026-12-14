@@ -1,0 +1,77 @@
+"""Тесты служебных кнопок и индикатора подключения модулей."""
+
+import asyncio
+
+import flet as ft
+
+from src.ui.views.settings_view import SettingsView
+
+
+def test_module_info_uses_installed_indicator():
+    """Индикатор зелёный только у подключённого модуля."""
+    view = SettingsView()
+    view.set_installed_modules(["camera"])
+    view.set_modules_info(
+        {
+            "total": 2,
+            "present": 2,
+            "enabled": 2,
+            "modules": [
+                {"name": "camera", "title": "Камера", "enabled": True},
+                {"name": "health", "title": "Здоровье", "enabled": True},
+            ],
+        }
+    )
+
+    assert "подключено: 1" in view.modules_list.controls[0].value
+    camera_dot = view.modules_list.controls[1].content.controls[0].controls[1]
+    health_dot = view.modules_list.controls[2].content.controls[0].controls[1]
+    assert isinstance(camera_dot, ft.Container)
+    assert camera_dot.bgcolor == ft.Colors.GREEN_500
+    assert camera_dot.tooltip == "Подключён"
+    assert health_dot.bgcolor == ft.Colors.GREY_400
+    assert health_dot.tooltip == "Не подключён"
+
+
+def test_service_buttons_call_callbacks():
+    """Кнопки удаления данных и папки вызывают свои колбэки."""
+    cleared = []
+    deleted = []
+
+    async def clear():
+        """Имитирует удаление учётных данных."""
+        cleared.append("credentials")
+
+    async def delete():
+        """Имитирует удаление папки приложения."""
+        deleted.append("storage")
+
+    view = SettingsView(on_clear_credentials=clear, on_delete_storage=delete)
+    buttons = [
+        control
+        for control in view.controls[3].content.content.controls
+        if isinstance(control, ft.OutlinedButton)
+    ]
+    assert [button.content for button in buttons] == [
+        "Удалить учетные данные",
+        "Удалить папку приложения",
+    ]
+
+    asyncio.run(buttons[0].on_click(None))
+    asyncio.run(buttons[1].on_click(None))
+    assert cleared == ["credentials"]
+    assert deleted == ["storage"]
+
+
+def test_reset_credentials_clears_form():
+    """После удаления данных форма пуста и карточка модулей скрыта."""
+    from src.core.config import ConnectionSettings
+
+    view = SettingsView(
+        initial=ConnectionSettings(api_url="https://example.test", api_token="token")
+    )
+    view.reset_credentials()
+
+    assert view.api_url.value == ""
+    assert view.api_token.value == ""
+    assert not view.modules_card.visible

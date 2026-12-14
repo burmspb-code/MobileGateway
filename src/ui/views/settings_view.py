@@ -9,12 +9,16 @@ from src.core.config import LOGIN_ENDPOINT, ConnectionSettings
 class SettingsView(ft.Column):
     """Экран настроек подключения: ввод, валидация и сохранение."""
 
-    def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_login=None, on_refresh_modules=None):
+    def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_login=None, on_refresh_modules=None,
+                 on_clear_credentials=None, on_delete_storage=None):
         """Создаёт форму настроек и карточку результата действий."""
         super().__init__()
         self.on_save = on_save
         self.on_login = on_login
         self.on_refresh_modules = on_refresh_modules
+        self.on_clear_credentials = on_clear_credentials
+        self.on_delete_storage = on_delete_storage
+        self._installed_modules: frozenset[str] = frozenset()
         self.expand = True
         self.spacing = 16
         self.scroll = ft.ScrollMode.AUTO
@@ -211,9 +215,62 @@ class SettingsView(ft.Column):
             ),
         )
 
-        self.controls = [form_card, self.modules_card, self.result_card]
+        service_card = ft.Card(
+            elevation=0,
+            bgcolor=ft.Colors.SURFACE,
+            shape=ft.RoundedRectangleBorder(
+                radius=16,
+                side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
+            ),
+            content=ft.Container(
+                padding=16,
+                content=ft.Column(
+                    spacing=8,
+                    controls=[
+                        ft.Text(
+                            "Служебные действия",
+                            size=16,
+                            weight=ft.FontWeight.W_600,
+                        ),
+                        ft.OutlinedButton(
+                            "Удалить учетные данные",
+                            icon=ft.Icons.DELETE,
+                            on_click=self._on_clear_credentials,
+                        ),
+                        ft.OutlinedButton(
+                            "Удалить папку приложения",
+                            icon=ft.Icons.FOLDER,
+                            on_click=self._on_delete_storage,
+                        ),
+                    ],
+                ),
+            ),
+        )
+
+        self.controls = [form_card, self.modules_card, self.result_card, service_card]
         self._update_login_hint()
         self._update_token_status()
+
+    def set_installed_modules(self, names):
+        """Запоминает подключённые модули для индикаторов в карточках."""
+        self._installed_modules = frozenset(names)
+
+    def reset_credentials(self):
+        """Очищает поля формы после удаления сохранённых учётных данных."""
+        self._saved = ConnectionSettings()
+        self._apply_normalized(self._saved)
+        self._show_message("Учётные данные удалены с устройства.")
+        self.update_connection_state(False)
+
+    async def _on_clear_credentials(self, e=None):
+        """Передаёт команду удаления учётных данных каркасу приложения."""
+        if self.on_clear_credentials is not None:
+            await self.on_clear_credentials()
+
+    async def _on_delete_storage(self, e=None):
+        """Передаёт команду удаления папки приложения каркасу."""
+        if self.on_delete_storage is not None:
+            await self.on_delete_storage()
 
     def has_unsaved_changes(self) -> bool:
         """Возвращает True, если форма отличается от сохранённых настроек."""
@@ -266,7 +323,7 @@ class SettingsView(ft.Column):
         """Показывает сообщение в карточке результата действий."""
         self.result_text.value = message
         self.result_text.color = ft.Colors.ERROR if error else ft.Colors.ON_SURFACE
-        self.update()
+        self._safe_update()
 
     def _show_errors(self, errors: list[str]):
         """Показывает список ошибок ввода в карточке результата."""
@@ -383,11 +440,11 @@ class SettingsView(ft.Column):
             # Общая информация
             total = modules_info.get("total", 0)
             present = modules_info.get("present", 0)
-            enabled = modules_info.get("enabled", 0)
-            
+            connected = len(self._installed_modules)
+
             self.modules_list.controls.append(
                 ft.Text(
-                    f"Всего модулей: {total} (на сервере: {present}, включено: {enabled})",
+                    f"Всего модулей: {total} (на сервере: {present}, подключено: {connected})",
                     size=14,
                     color=ft.Colors.ON_SURFACE_VARIANT,
                 )
@@ -410,9 +467,16 @@ class SettingsView(ft.Column):
 
     def _build_module_info_card(self, module: dict):
         """Строит карточку с информацией о модуле."""
-        status_color = ft.Colors.GREEN_500 if module.get("enabled") else ft.Colors.GREY_400
-        status_text = "Включен" if module.get("enabled") else "Отключен"
-        
+        connected = module.get("name", "") in self._installed_modules
+        status_color = ft.Colors.GREEN_500 if connected else ft.Colors.GREY_400
+        status_dot = ft.Container(
+            width=12,
+            height=12,
+            border_radius=6,
+            bgcolor=status_color,
+            tooltip="Подключён" if connected else "Не подключён",
+        )
+
         card = ft.Container(
             padding=12,
             bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
@@ -428,12 +492,7 @@ class SettingsView(ft.Column):
                                 size=14,
                                 weight=ft.FontWeight.W_600,
                             ),
-                            ft.Container(
-                                content=ft.Text(status_text, size=12, color=status_color),
-                                bgcolor=ft.Colors.SURFACE,
-                                padding=ft.Padding.symmetric(horizontal=8, vertical=2),
-                                border_radius=4,
-                            ),
+                            status_dot,
                         ],
                     ),
                     ft.Text(

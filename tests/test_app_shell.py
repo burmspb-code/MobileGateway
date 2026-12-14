@@ -4,10 +4,22 @@ import asyncio
 from unittest.mock import MagicMock
 
 import flet as ft
+import pytest
 
+from src.core import storage_paths
 from src.core.api_client import TokenCheckResult
 from src.core.config import ConnectionSettings
 from src.ui.app_shell import AppShell
+
+
+@pytest.fixture(autouse=True)
+def clean_module_storage(monkeypatch, tmp_path):
+    """Изолирует папки и список подключённых модулей для каждого теста."""
+    monkeypatch.setenv("EXTERNAL_STORAGE", str(tmp_path))
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path / "private"))
+    storage_paths.reset()
+    yield
+    storage_paths.reset()
 
 
 class _Page:
@@ -109,6 +121,36 @@ def _shell(settings: ConnectionSettings) -> AppShell:
     return AppShell(_Page(), settings_store=_Store(settings))
 
 
+def test_installed_module_restores_folders_on_startup(tmp_path):
+    """Ранее подключённый модуль восстанавливает папки при запуске."""
+    config = tmp_path / "private"
+    config.mkdir()
+    (config / "installed_modules.json").write_text('["camera"]', encoding="utf-8")
+
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+
+    assert shell.installed_modules.installed() == ("camera",)
+    assert "camera" in storage_paths.registered_modules()
+    assert (tmp_path / "MobileGateway" / "camera" / "video").is_dir()
+    assert not (tmp_path / "MobileGateway" / "health").exists()
+
+
+def test_storage_dialog_explains_permission(monkeypatch, tmp_path):
+    """Если публичный корень недоступен, показывается объяснение доступа."""
+    blocked = tmp_path / "blocked"
+    blocked.write_text("", encoding="utf-8")
+    monkeypatch.setenv("EXTERNAL_STORAGE", str(blocked))
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path / "private"))
+    page = _Page()
+    page.overlay = []
+
+    AppShell(page, settings_store=_Store(ConnectionSettings()))
+
+    assert page.overlay
+    assert page.overlay[0].title.value == "Доступ к файлам"
+    assert "MobileGateway" in page.overlay[0].content.value
+
+
 def test_start_without_connection_does_not_poll_modules():
     """Без токена при старте нет повторяющихся запросов и вечного «Загрузка»."""
     page = _TaskPage()
@@ -133,6 +175,7 @@ def test_open_camera_module_view_and_back():
     """Кнопка панели открывает окно камеры, «Назад» возвращает домой."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
 
+    shell.connect_module("camera")
     shell.open_module("camera")
 
     assert shell.current_view == "module:camera"
@@ -153,6 +196,7 @@ def test_open_health_module_hides_settings_button():
     """В окне здоровья шестерёнка настроек подключения не показывается."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
 
+    shell.connect_module("health")
     shell.open_module("health")
 
     assert shell.current_view == "module:health"
@@ -183,6 +227,7 @@ def test_opening_camera_refreshes_indicator():
         ),
     )
 
+    shell.connect_module("camera")
     shell.open_module("camera")
 
     assert any(
@@ -211,6 +256,7 @@ def test_open_health_module_view_and_back():
     """Окно здоровья открывается по имени модуля и возвращает домой."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
 
+    shell.connect_module("health")
     shell.open_module("health")
 
     assert shell.current_view == "module:health"

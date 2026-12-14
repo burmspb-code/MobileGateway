@@ -2,6 +2,7 @@
 
 import flet as ft
 
+from src.core import storage_paths
 from src.core.api_client import (
     ApiClient,
     HealthCheckResult,
@@ -9,11 +10,21 @@ from src.core.api_client import (
     _format_health_check_result,
 )
 from src.core.config import ConnectionSettings
+from src.core.installed_modules import InstalledModulesStore
 from src.core.settings_store import SettingsStore
 from src.ui.views.camera_view import CameraView
 from src.ui.views.health_view import HealthView
 from src.ui.views.home_view import HomeView
 from src.ui.views.settings_view import SettingsView
+
+BUNDLE_ID = "ru.mib.mobilegateway"
+"""Package name приложения для запроса разрешений."""
+
+MODULE_KINDS = {
+    CameraView.MODULE_ID: CameraView.STORAGE_KINDS,
+    HealthView.MODULE_ID: HealthView.STORAGE_KINDS,
+}
+"""Типы папок, объявленные локальными модулями."""
 
 
 class AppShell(ft.Column):
@@ -40,6 +51,14 @@ class AppShell(ft.Column):
         self.current_primary = "home"
         self.current_view = "home"
         self.connection_settings = self.settings_store.load() if self.settings_store else ConnectionSettings()
+        self.url_launcher = ft.UrlLauncher()
+        self._page.services.append(self.url_launcher)
+        self.installed_modules = InstalledModulesStore(page)
+        self._module_payload: dict | None = None
+        for name in self.installed_modules.installed():
+            kinds = MODULE_KINDS.get(name)
+            if kinds is not None:
+                storage_paths.register(name, kinds)
 
         self.home_view = HomeView(
             on_open_settings=self.open_settings,
@@ -51,7 +70,10 @@ class AppShell(ft.Column):
             on_camera_events=self._on_camera_events,
             on_camera_control=self._on_camera_control,
             on_open_module=self.open_module,
+            on_connect_module=self.connect_module,
         )
+        self.home_view.set_installed_modules(self.installed_modules.installed())
+        self.home_view.set_supported_modules(MODULE_KINDS.keys())
         self.camera_view = CameraView(
             on_status=self._camera_status_data,
             on_events=self._camera_events_data,
@@ -73,7 +95,10 @@ class AppShell(ft.Column):
             on_save=self._on_settings_saved,
             on_login=self._on_login,
             on_refresh_modules=self._refresh_modules_info,
+            on_clear_credentials=self.clear_credentials,
+            on_delete_storage=self.delete_storage,
         )
+        self.settings_view.set_installed_modules(self.installed_modules.installed())
 
         self.back_button = ft.IconButton(
             icon=ft.Icons.ARROW_BACK,
@@ -107,7 +132,9 @@ class AppShell(ft.Column):
         self._refreshing_capabilities = False
         self._refreshing_modules_info = False
         self._sync_home_summary()
-        
+        if storage_paths.root() != storage_paths.public_root():
+            self._show_storage_permission_dialog()
+
         # При инициализации обновляем состояние кнопки обновления модулей
         has_connection = self._has_connection()
         self.settings_view.update_connection_state(has_connection)
@@ -132,9 +159,75 @@ class AppShell(ft.Column):
         # Обновляем состояние кнопки обновления модулей после перехода на экран
         self.settings_view.update_connection_state(self._has_connection())
 
+    def _show_storage_permission_dialog(self):
+        """Объясняет пользователю, зачем приложению доступ к файлам."""
+        dialog = ft.AlertDialog(
+            title=ft.Text("Доступ к файлам"),
+            content=ft.Text(
+                "Приложение создаёт папку MobileGateway и сохраняет туда фото, "
+                "видео, логи и события подключённых модулей. Разрешите доступ "
+                "к файлам, чтобы эти данные были видны в проводнике."
+            ),
+            actions=[
+                ft.TextButton("Открыть настройки", on_click=self._open_storage_settings),
+                ft.TextButton("Понятно", on_click=self._close_storage_dialog),
+            ],
+        )
+        self._storage_dialog = dialog
+        overlay = getattr(self._page, "overlay", None)
+        if overlay is not None:
+            overlay.append(dialog)
+            dialog.open = True
+            self._page.update()
+
+    def _close_storage_dialog(self, e=None):
+        """Закрывает диалог объяснения доступа к файлам."""
+        self._storage_dialog.open = False
+        self._page.update()
+
+    async def _open_storage_settings(self, e=None):
+        """Открывает настройки разрешений приложения."""
+        self._close_storage_dialog()
+        await self.request_storage()
+
+    async def request_storage(self):
+        """Открывает настройки разрешений приложения."""
+        try:
+            await self.url_launcher.launch_url(f"package:{BUNDLE_ID}")
+        except Exception:
+            pass
+
+    async def clear_credentials(self):
+        """Удаляет сохранённые адрес сервера, логин и токен с устройства."""
+        if self.settings_store is not None:
+            self.settings_store.clear()
+        self.connection_settings = ConnectionSettings(save_session=False)
+        self.settings_view.reset_credentials()
+        self.home_view.set_action_result("Учётные данные удалены с устройства.")
+
+    async def delete_storage(self):
+        """Удаляет папку приложения со всеми файлами модулей."""
+        storage_paths.delete_app_folder()
+        self.settings_view.set_modules_info(
+            {"total": 0, "present": 0, "enabled": 0, "modules": []}
+        )
+        self.home_view.set_action_result("Папка MobileGateway удалена.")
+
+    def connect_module(self, name: str):
+        """Подключает модуль по выбору пользователя и создаёт его папки."""
+        kinds = MODULE_KINDS.get(name)
+        if kinds is None:
+            return
+        self.installed_modules.add(name)
+        storage_paths.register(name, kinds)
+        self.home_view.set_installed_modules(self.installed_modules.installed())
+        self.settings_view.set_installed_modules(self.installed_modules.installed())
+        if self._module_payload is not None:
+            self.home_view.set_capabilities([], self._module_payload)
+
     def open_module(self, name: str):
         """Открывает рабочее окно модуля по его имени."""
-        if name not in ("camera", "health"):
+        if name not in MODULE_KINDS or name not in self.installed_modules.installed():
             return
         self.current_view = f"module:{name}"
         self._render()
@@ -376,6 +469,8 @@ class AppShell(ft.Column):
                 ],
             }
             # Обновляем UI: только панели найденных модулей
+            self._module_payload = module_payload
+            self.home_view.set_installed_modules(self.installed_modules.installed())
             self.home_view.set_capabilities([], module_payload)
         except Exception as e:
             # В случае ошибки показываем пустой список с сообщением об ошибке
@@ -587,6 +682,7 @@ class AppShell(ft.Column):
             modules_info = await self.api_client.get_modules_info(self.connection_settings)
             
             # Обновляем UI в настройках
+            self.settings_view.set_installed_modules(self.installed_modules.installed())
             self.settings_view.set_modules_info(
                 {
                     "total": modules_info.total,

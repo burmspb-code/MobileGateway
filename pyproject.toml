@@ -19,6 +19,30 @@ dependencies = [
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
 
+[tool.flet]
+# Package name приложения, зарегистрированного в Консоли RuStore.
+org = "ru.mib"
+bundle_id = "ru.mib.mobilegateway"
+
+# Push-уведомления доставляются через RuStore, Google/Firebase не нужны.
+[tool.flet.flutter.pubspec.dependencies]
+flutter_rustore_push = "^7.6.0"
+mobile_scanner = "^7.5.1"
+
+# Разрешения: QR-сканер, уведомления Android 13+ и запись в публичное хранилище (Android ≤ 9).
+[tool.flet.android.permission]
+"android.permission.CAMERA" = true
+"android.permission.POST_NOTIFICATIONS" = true
+"android.permission.WRITE_EXTERNAL_STORAGE" = true
+
+# Ссылка подключения открывается прямо в приложении.
+[[tool.flet.android.activity.intent_filter]]
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
+data = [
+    { scheme = "https", host = "burm-server.com", pathPrefix = "/users/push-channel/link" },
+]
+
 [tool.ruff]
 exclude = ["build", ".flet", "data", ".qodo"]
 

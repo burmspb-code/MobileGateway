@@ -6,6 +6,12 @@ import flet as ft
 class HealthView(ft.Column):
     """Рабочее окно здоровья: проверки сервера и отчёт безопасности."""
 
+    MODULE_ID = "health"
+    """Идентификатор модуля в реестре папок."""
+
+    STORAGE_KINDS = ("logs", "events")
+    """Типы данных, которые сохраняет модуль здоровья."""
+
     def __init__(self, on_checks, on_check, on_security):
         """Собирает кнопки проверок и область вывода состояния."""
         super().__init__()

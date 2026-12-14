@@ -5,11 +5,13 @@ import flet as ft
 from src.core.api_client import ApiClient
 from src.core.config import settings
 from src.core.settings_store import SettingsStore
+from src.core.storage_paths import ensure_base_dirs
 from src.ui.app_shell import AppShell
 
 
 async def main(page: ft.Page):
     """Точка входа: настраивает страницу и собирает каркас приложения."""
+    ensure_base_dirs()
     page.title = settings.app_title
     page.theme_mode = ft.ThemeMode.SYSTEM
     page.bgcolor = ft.Colors.SURFACE_CONTAINER_LOW

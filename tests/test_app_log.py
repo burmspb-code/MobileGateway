@@ -1,7 +1,13 @@
 """Тесты служебного логирования."""
 
-from src.core import storage_paths
+import asyncio
+
+import httpx
+
+from src.core import app_log, storage_paths
+from src.core.api_client import ApiClient, _safe_url
 from src.core.app_log import FILE_NAME, LOGGER, MAX_BYTES
+from src.core.config import ConnectionSettings
 
 
 def test_log_writes_to_hidden_folder_and_redacts(tmp_path):
@@ -19,6 +25,37 @@ def test_log_writes_to_hidden_folder_and_redacts(tmp_path):
     assert "***" in text
     assert "secret-token" not in text
     assert "secret-topic" not in text
+
+
+def test_debug_logging_can_be_disabled(monkeypatch):
+    """Отладочные записи пишутся только при включённом флаге."""
+    LOGGER.debug("debug_event")
+    assert "debug_event" in LOGGER.content()
+
+    monkeypatch.setattr(app_log, "DEBUG_LOGGING", False)
+    LOGGER.debug("hidden_event")
+    assert "hidden_event" not in LOGGER.content()
+
+
+def test_safe_url_drops_query():
+    """Из URL убирается query-часть с токенами."""
+    url = "https://example.test/api/mib/camera/events/1/clip.mp4?token=secret"
+    assert _safe_url(url) == "https://example.test/api/mib/camera/events/1/clip.mp4"
+
+
+def test_api_requests_are_logged():
+    """Каждый API-запрос попадает в отладочный лог без секретов."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Возвращает успешный фиктивный ответ."""
+        return httpx.Response(200, json={"ok": True}, request=request)
+
+    client = ApiClient(transport=httpx.MockTransport(handler))
+    settings = ConnectionSettings(api_url="https://example.test", api_token="token")
+    asyncio.run(client.get_core_status(settings))
+
+    text = LOGGER.content()
+    assert "api_response" in text
+    assert "token=secret" not in text
 
 
 def test_log_file_is_cleared_at_limit(tmp_path):

@@ -45,6 +45,9 @@ _registered: dict[str, tuple[str, ...]] = {}
 _root: Path | None = None
 """Фактический корень, выбранный при создании папок."""
 
+_fresh_install: bool = False
+"""Признак первого запуска после установки."""
+
 
 def public_root() -> Path:
     """Возвращает корень публичного хранилища Android."""
@@ -104,10 +107,12 @@ def _clear_root_choice() -> None:
 
 def _handle_reinstall_cleanup() -> None:
     """Удаляет старую папку приложения после переустановки APK."""
+    global _fresh_install
     public_marker = public_root() / _PUBLIC_MARKER
     private_marker = private_root() / _PRIVATE_MARKER
     private_id = _read_install_id(private_marker)
     public_id = _read_install_id(public_marker)
+    _fresh_install = private_id is None
     reinstalled = private_id is None and public_id is not None
     if reinstalled:
         old_folder = public_root() / APP_FOLDER
@@ -193,6 +198,16 @@ def ensure_base_dirs() -> Path:
                 _clear_root_choice()
     _, _root = _select_root((APP_FOLDER,))
     return _root
+
+
+def root_choice() -> str | None:
+    """Возвращает ключ зафиксированного корня."""
+    return _read_root_choice()
+
+
+def is_fresh_install() -> bool:
+    """Сообщает, что это первый запуск после установки."""
+    return _fresh_install
 
 
 def using_system_directory() -> bool:
@@ -288,6 +303,7 @@ def delete_app_folder() -> tuple[Path, int, int]:
 
 def reset() -> None:
     """Сбрасывает реестр и корень — для тестов и перезапуска приложения."""
-    global _root
+    global _root, _fresh_install
     _registered.clear()
     _root = None
+    _fresh_install = False

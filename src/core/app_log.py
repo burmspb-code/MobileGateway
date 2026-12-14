@@ -11,6 +11,9 @@ from src.core import storage_paths
 FILE_NAME = "app.jsonl"
 """Имя единственного файла лога."""
 
+DEBUG_LOGGING = True
+"""Временный режим полного логирования — снять перед релизом."""
+
 MAX_BYTES = 1024 * 1024
 """Максимальный размер файла лога — 1 МБ."""
 
@@ -63,6 +66,11 @@ class AppLogger:
                 stream.write(line)
         except OSError:
             pass
+
+    def debug(self, event: str, **details: object) -> None:
+        """Пишет запись только при включённом отладочном режиме."""
+        if DEBUG_LOGGING:
+            self.log(event, level="DEBUG", **details)
 
     def content(self) -> str:
         """Возвращает всё содержимое лога для просмотра."""

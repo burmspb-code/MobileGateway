@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from src.core import app_log
 from src.core.config import (
     CAMERA_LIVE_INFO_ENDPOINT,
     CAMERA_LIVE_TOKEN_ENDPOINT,
@@ -20,6 +21,40 @@ from src.core.config import (
     MODULE_ENABLE_ENDPOINT,
     ConnectionSettings,
 )
+
+
+def _safe_url(url: httpx.URL | str) -> str:
+    """Убирает query-часть URL, где могут быть media/hls-токены."""
+    parsed = urlsplit(str(url))
+    if not parsed.scheme:
+        return parsed.path
+    return f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+
+
+class _DebugAsyncClient(httpx.AsyncClient):
+    """Асинхронный клиент, пишущий все запросы в отладочный лог."""
+
+    async def request(self, method: str, url: httpx.URL | str, *args, **kwargs):
+        """Логирует метод, путь, статус и время каждого запроса."""
+        started = time.monotonic()
+        try:
+            response = await super().request(method, url, *args, **kwargs)
+        except Exception as error:
+            app_log.LOGGER.debug(
+                "api_error",
+                method=method,
+                url=_safe_url(url),
+                error=type(error).__name__,
+            )
+            raise
+        app_log.LOGGER.debug(
+            "api_response",
+            method=method,
+            url=_safe_url(url),
+            status=response.status_code,
+            ms=int((time.monotonic() - started) * 1000),
+        )
+        return response
 
 
 def _request_error_message(error: httpx.RequestError) -> str:
@@ -185,8 +220,9 @@ class ApiClient:
         self._transport = transport
 
     def _create_client(self, timeout: float) -> httpx.AsyncClient:
-        """Создаёт асинхронный HTTP-клиент с нужным таймаутом."""
-        return httpx.AsyncClient(
+        """Создаёт HTTP-клиент с отладочным логированием запросов."""
+        client_class = _DebugAsyncClient if app_log.DEBUG_LOGGING else httpx.AsyncClient
+        return client_class(
             timeout=timeout,
             follow_redirects=True,
             transport=self._transport,

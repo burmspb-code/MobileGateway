@@ -3,13 +3,20 @@
 import flet as ft
 
 from src.core.api_client import ApiClient
+from src.core.app_log import LOGGER
 from src.core.channel_store import ChannelStore
 from src.core.config import settings
 from src.core.push import Push, PushErrorEvent, PushMessageEvent
 from src.core.push_channel import link_from_route
 from src.core.push_channels import ChannelService
 from src.core.settings_store import SettingsStore
-from src.core.storage_paths import ensure_base_dirs
+from src.core.storage_paths import (
+    ensure_base_dirs,
+    is_fresh_install,
+    root_choice,
+    selected_directory,
+    using_system_directory,
+)
 from src.ui.app_shell import AppShell
 
 PUSH_SERVICE: Push | None = None
@@ -22,6 +29,12 @@ CHANNEL_SERVICE: ChannelService | None = None
 async def main(page: ft.Page):
     """Точка входа: настраивает страницу и собирает каркас приложения."""
     ensure_base_dirs()
+    LOGGER.debug(
+        "app_installed" if is_fresh_install() else "app_launched",
+        directory=str(selected_directory()),
+        root=root_choice(),
+        system=using_system_directory(),
+    )
     page.title = settings.app_title
     page.theme_mode = ft.ThemeMode.SYSTEM
     page.bgcolor = ft.Colors.SURFACE_CONTAINER_LOW

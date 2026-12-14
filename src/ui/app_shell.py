@@ -68,15 +68,24 @@ class AppShell(ft.Column):
         self.current_primary = "home"
         self.current_view = "home"
         self.connection_settings = self.settings_store.load() if self.settings_store else ConnectionSettings()
+        LOGGER.debug(
+            "settings_loaded",
+            configured=bool(self.connection_settings.api_url),
+            has_token=bool(self.connection_settings.api_token),
+            save_session=self.connection_settings.save_session,
+        )
         self.app_settings = AppSettings()
         self._page.services.append(self.app_settings)
         self.installed_modules = InstalledModulesStore(page)
         self._module_payload: dict | None = None
         self._settings_modules_payload: dict | None = None
+        restored = []
         for name in self.installed_modules.installed():
             kinds = MODULE_KINDS.get(name)
             if kinds is not None:
                 storage_paths.register(name, kinds)
+                restored.append(name)
+        LOGGER.debug("modules_restored", modules=restored)
 
         self.home_view = HomeView(
             on_open_settings=self.open_settings,
@@ -336,6 +345,7 @@ class AppShell(ft.Column):
         self.home_view.set_capabilities([])
         self._sync_home_summary()
         LOGGER.log("credentials_cleared")
+        LOGGER.debug("server_disconnected", modules=True, push=True)
         self._sync_destructive_buttons()
 
     async def delete_storage(self):
@@ -350,6 +360,7 @@ class AppShell(ft.Column):
     async def _do_delete_storage(self):
         """Удаляет папку приложения со всеми файлами модулей."""
         LOGGER.log("storage_delete_requested")
+        LOGGER.debug("delete_directory_started")
         _, deleted, errors = storage_paths.delete_app_folder()
         self._settings_modules_payload = None
         self.settings_view.set_modules_info(
@@ -438,6 +449,13 @@ class AppShell(ft.Column):
         self.connection_settings = settings
         if self.settings_store:
             self.settings_store.save(settings)
+        LOGGER.debug(
+            "settings_saved",
+            api_url=settings.api_url,
+            username=settings.username,
+            timeout=settings.timeout,
+            save_session=settings.save_session,
+        )
         self._sync_home_summary()
         
         # Обновляем состояние кнопки обновления модулей
@@ -453,8 +471,11 @@ class AppShell(ft.Column):
     async def _on_login(self, settings: ConnectionSettings, username: str, password: str):
         """Запрашивает токен доступа у API-приложения mib_server."""
         if self.api_client is None:
+            LOGGER.debug("login_failed", reason="api_client_missing")
             return LoginResult(False, "", 0, "Клиент API не настроен.")
-        return await self.api_client.login(settings, username, password)
+        result = await self.api_client.login(settings, username, password)
+        LOGGER.debug("login_finished", ok=result.ok, message=result.message)
+        return result
 
     async def _validate_session(self):
         """Проверяет токен на сервере при запуске и обновляет статус."""
@@ -471,6 +492,7 @@ class AppShell(ft.Column):
         finally:
             self._validating_session = False
 
+        LOGGER.debug("session_checked", ok=result.ok, message=result.message)
         details = f"Адрес: {self.connection_settings.api_url}\n{result.message}"
         if result.ok:
             self.update_connection_status(
@@ -623,11 +645,19 @@ class AppShell(ft.Column):
                     for module in modules_info.modules
                 ],
             }
+            LOGGER.debug(
+                "capabilities_refreshed",
+                total=modules_info.total,
+                present=modules_info.present,
+                enabled=modules_info.enabled,
+                modules=[module.name for module in modules_info.modules],
+            )
             # Обновляем UI: только панели найденных модулей
             self._module_payload = module_payload
             self.home_view.set_installed_modules(self.installed_modules.installed())
             self.home_view.set_capabilities([], module_payload)
         except Exception as e:
+            LOGGER.debug("capabilities_refresh_failed", error=str(e))
             # В случае ошибки показываем пустой список с сообщением об ошибке
             self.home_view.set_capabilities(
                 [],
@@ -893,8 +923,10 @@ class AppShell(ft.Column):
         try:
             record = await self.channel_service.connect(envelope)
         except ChannelConfirmError as error:
+            LOGGER.debug("push_channel_confirm_failed", error=str(error))
             self.show_push_error(str(error))
         except Exception as error:
+            LOGGER.debug("push_channel_connect_failed", error=str(error))
             self.show_push_error(f"Ошибка подключения канала: {error}")
         else:
             self._show_message(f"Канал {record.sender} подключён")
@@ -965,6 +997,12 @@ class AppShell(ft.Column):
                         for module in modules_info.modules
                     ]
                 }
+            LOGGER.debug(
+                "module_catalog_refreshed",
+                total=modules_info.total,
+                present=modules_info.present,
+                modules=[module.name for module in modules_info.modules],
+            )
             self.settings_view.set_modules_info(self._settings_modules_payload)
         except Exception as e:
             # В случае ошибки показываем сообщение об ошибке

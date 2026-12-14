@@ -305,17 +305,35 @@ class AppShell(ft.Column):
         """Запрашивает подтверждение и удаляет сохранённые учётные данные."""
         self._confirm_destructive(
             "Удалить учётные данные?",
-            "Будут удалены адрес сервера, логин и токен. "
+            "Текущий сервер будет отключен. Будут удалены адрес сервера, "
+            "логин и токен, а также список подключённых модулей и push-подписки. "
             "Пароль на устройстве не хранится.",
             self._do_clear_credentials,
         )
 
     async def _do_clear_credentials(self):
-        """Удаляет сохранённые адрес сервера, логин и токен."""
+        """Отключает текущий сервер: данные, модули и push-подписки."""
+        if self.channel_service is not None:
+            for channel in self.channel_service.store.channels():
+                try:
+                    await self.channel_service.disconnect(channel.topic)
+                except Exception as error:
+                    LOGGER.log(
+                        "push_unsubscribe_failed", level="ERROR", error=str(error)
+                    )
         if self.settings_store is not None:
             self.settings_store.clear()
         self.connection_settings = ConnectionSettings(save_session=False)
+        self.installed_modules.clear()
+        storage_paths.reset()
         self.settings_view.reset_credentials()
+        self.settings_view.set_installed_modules(())
+        self.home_view.set_installed_modules(())
+        self.home_view.notifications_view.set_channels([])
+        self._module_payload = None
+        self._settings_modules_payload = None
+        self.home_view.set_capabilities([])
+        self._sync_home_summary()
         LOGGER.log("credentials_cleared")
         self._sync_destructive_buttons()
 

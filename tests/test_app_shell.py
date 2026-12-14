@@ -49,6 +49,46 @@ class _Page:
         pass
 
 
+class _Channel:
+    """Фиктивная запись канала."""
+
+    def __init__(self, topic: str):
+        """Сохраняет топик канала."""
+        self.topic = topic
+
+
+class _ChannelStore:
+    """Фиктивное хранилище каналов."""
+
+    def __init__(self, topics: list[str]):
+        """Сохраняет список топиков."""
+        self._topics = list(topics)
+
+    def channels(self) -> list[_Channel]:
+        """Возвращает все сохранённые каналы."""
+        return [_Channel(topic) for topic in self._topics]
+
+    def remove(self, topic: str) -> None:
+        """Удаляет канал по топику."""
+        if topic in self._topics:
+            self._topics.remove(topic)
+
+
+class _ChannelService:
+    """Фиктивный сервис push-каналов."""
+
+    def __init__(self, topics: list[str]):
+        """Готовит хранилище и список отписок."""
+        self.store = _ChannelStore(topics)
+        self.disconnected: list[str] = []
+
+    async def disconnect(self, topic: str) -> bool:
+        """Имитирует отписку от топика."""
+        self.store.remove(topic)
+        self.disconnected.append(topic)
+        return True
+
+
 class _ApiClient:
     """Имитация клиента с заданным результатом проверки токена."""
 
@@ -150,6 +190,31 @@ def test_clear_credentials_requires_confirmation():
     assert page.dialog is None
     assert shell.connection_settings.api_url == ""
     assert shell.settings_view.clear_credentials_button.disabled
+
+
+def test_clear_credentials_full_disconnect():
+    """Удаление данных отписывает от топиков и сбрасывает модули."""
+    page = _Page()
+    store = _Store(
+        ConnectionSettings(api_url="https://example.test", api_token="token")
+    )
+    channel_service = _ChannelService(["topic-1"])
+    shell = AppShell(
+        page, settings_store=store, channel_service=channel_service
+    )
+    shell.installed_modules.add("camera")
+    storage_paths.register("camera", ("video",))
+
+    asyncio.run(shell.clear_credentials())
+    assert "Текущий сервер будет отключен" in page.dialog.content.value
+
+    asyncio.run(shell._accept_destructive())
+
+    assert channel_service.disconnected == ["topic-1"]
+    assert shell.installed_modules.installed() == ()
+    assert storage_paths.registered_modules() == ()
+    assert shell.connection_settings.api_url == ""
+    assert not shell.home_view.module_panels.controls
 
 
 def test_delete_storage_requires_confirmation():

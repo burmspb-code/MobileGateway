@@ -40,6 +40,10 @@ class InstalledModulesStore:
         """Удаляет модуль из списка подключённых."""
         self._write([item for item in self.installed() if item != module_id])
 
+    def clear(self) -> None:
+        """Очищает список подключённых модулей."""
+        self._write([])
+
     def _read(self) -> object:
         """Читает список из client_storage или резервного JSON-файла."""
         storage = getattr(self.page, "client_storage", None)

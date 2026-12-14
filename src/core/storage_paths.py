@@ -12,6 +12,9 @@ from pathlib import Path
 APP_FOLDER = "MobileGateway"
 """Имя корневой папки приложения в хранилище."""
 
+SERVICE_LOGS_FOLDER = ".logs"
+"""Скрытая папка служебных логов внутри папки приложения."""
+
 KINDS = frozenset({"video", "photo", "logs", "events"})
 """Типы данных, которые модуль может зарегистрировать."""
 
@@ -111,6 +114,18 @@ def _make_dirs(relatives: tuple[str, ...]) -> Path:
         except OSError:
             failures += 1
     raise OSError(f"Не удалось создать папки ни в одном из {failures} корней")
+
+
+def service_logs_dir() -> Path:
+    """Возвращает скрытую папку логов, создавая её при необходимости."""
+    for candidate in _candidate_roots():
+        path = candidate / APP_FOLDER / SERVICE_LOGS_FOLDER
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            return path
+        except OSError:
+            continue
+    raise OSError("Не удалось создать папку служебных логов")
 
 
 def ensure_base_dirs() -> Path:

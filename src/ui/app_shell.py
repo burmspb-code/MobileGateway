@@ -9,6 +9,7 @@ from src.core.api_client import (
     LoginResult,
     _format_health_check_result,
 )
+from src.core.app_log import LOGGER
 from src.core.app_settings import AppSettings
 from src.core.channel_store import ChannelRecord
 from src.core.config import ConnectionSettings
@@ -116,6 +117,7 @@ class AppShell(ft.Column):
             on_refresh_modules=self._refresh_modules_info,
             on_clear_credentials=self.clear_credentials,
             on_delete_storage=self.delete_storage,
+            on_show_logs=self.show_logs,
         )
         self.settings_view.set_installed_modules(self.installed_modules.installed())
 
@@ -151,6 +153,7 @@ class AppShell(ft.Column):
         self._refreshing_capabilities = False
         self._refreshing_modules_info = False
         self._sync_home_summary()
+        LOGGER.log("app_start", root=str(storage_paths.root()))
         if storage_paths.root() != storage_paths.public_root():
             self._show_storage_permission_dialog()
 
@@ -211,11 +214,46 @@ class AppShell(ft.Column):
         self._close_storage_dialog()
         await self.request_storage()
 
+    def show_logs(self):
+        """Показывает диалог выбора и чтения служебных логов."""
+        names = LOGGER.files()
+        content = ft.Column(scroll=ft.ScrollMode.ALWAYS, height=320, spacing=4)
+        dropdown = ft.Dropdown(
+            label="Файл лога",
+            options=[ft.DropdownOption(key=name, text=name) for name in names],
+            value=names[0] if names else None,
+            disabled=not names,
+            on_select=lambda e: self._load_log_content(e.control.value, content),
+        )
+        self._load_log_content(dropdown.value, content)
+        dialog = ft.AlertDialog(
+            title=ft.Text("Служебные логи"),
+            content=ft.Column(controls=[dropdown, content], spacing=8, width=400),
+            actions=[ft.TextButton("Закрыть", on_click=self._close_logs_dialog)],
+        )
+        self._logs_dialog = dialog
+        self._page.show_dialog(dialog)
+
+    def _load_log_content(self, name: str | None, container: ft.Column):
+        """Загружает выбранный лог в прокручиваемую область."""
+        text = LOGGER.read(name) if name else "Логи пока пусты."
+        container.controls = [ft.Text(text or "Файл пуст.", size=11, selectable=True)]
+        try:
+            container.update()
+        except Exception:
+            pass
+
+    def _close_logs_dialog(self, e=None):
+        """Закрывает диалог просмотра логов."""
+        self._page.pop_dialog()
+        self._logs_dialog = None
+
     async def request_storage(self):
         """Открывает настройки разрешений приложения через нативный сервис."""
         try:
             await self.app_settings.open_app_details()
-        except Exception:
+        except Exception as error:
+            LOGGER.log("settings_open_failed", level="ERROR", error=str(error))
             self.home_view.set_action_result(
                 "Не удалось открыть настройки. Найдите приложение "
                 "MobileGateway в Настройках → Приложениях и разрешите доступ к файлам."
@@ -227,10 +265,12 @@ class AppShell(ft.Column):
             self.settings_store.clear()
         self.connection_settings = ConnectionSettings(save_session=False)
         self.settings_view.reset_credentials()
+        LOGGER.log("credentials_cleared")
         self.home_view.set_action_result("Учётные данные удалены с устройства.")
 
     async def delete_storage(self):
         """Удаляет папку приложения со всеми файлами модулей."""
+        LOGGER.log("storage_delete_requested")
         _, deleted, errors = storage_paths.delete_app_folder()
         self._settings_modules_payload = None
         self.settings_view.set_modules_info(
@@ -252,6 +292,7 @@ class AppShell(ft.Column):
             return
         self.installed_modules.add(name)
         storage_paths.register(name, kinds)
+        LOGGER.log("module_connected", module=name)
         self.home_view.set_installed_modules(self.installed_modules.installed())
         self.settings_view.set_installed_modules(self.installed_modules.installed())
         if self._settings_modules_payload is not None:
@@ -847,6 +888,7 @@ class AppShell(ft.Column):
             self.settings_view.set_modules_info(self._settings_modules_payload)
         except Exception as e:
             # В случае ошибки показываем сообщение об ошибке
+            LOGGER.log("modules_refresh_failed", level="ERROR", error=str(e))
             self.settings_view.modules_loading_text.value = f"Ошибка: {e!s}"
             self.settings_view.modules_loading_text.visible = True
         finally:

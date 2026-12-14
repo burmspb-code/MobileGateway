@@ -31,7 +31,8 @@ created: 2026-12-14
 - Удаление папки приложения устойчиво к `Permission denied`: файлы удаляются по одному, ошибки считаются и показываются в UI.
 - Кнопка «Перейти в настройки» открывает системные настройки приложения через нативный MethodChannel; сборка стала двухшаговой с `scripts/prepare_push.py`.
 - Информация о модулях обновляется автоматически при входе в настройки и сразу после подключения; кнопка удаления папки получила иконку корзины.
-- Тесты: `tests/test_storage_paths.py`, `tests/test_installed_modules.py`, `tests/test_settings_actions.py`, тесты push-уведомлений, обновлены тесты панелей и каркаса; `ruff check .` чисто, `pytest` — 169 тестов.
+- Служебные логи пишутся в скрытую `MobileGateway/.logs` (до 5 файлов по 512 КБ, с маскированием секретов); в настройках есть кнопка «Посмотреть логи» с выпадающим списком и выделяемым текстом.
+- Тесты: `tests/test_storage_paths.py`, `tests/test_app_log.py`, `tests/test_installed_modules.py`, `tests/test_settings_actions.py`, тесты push-уведомлений, обновлены тесты панелей и каркаса; `ruff check .` чисто, `pytest` — 173 теста.
 
 ## Блокировка
 Нужна проверка на устройстве: на Android 11+ прямой `mkdir` в публичное хранилище может быть запрещён scoped storage — тогда структура уйдёт в резервный корень. Для публичного доступа в следующей итерации потребуется MediaStore/плагин.
@@ -45,10 +46,13 @@ created: 2026-12-14
 - `docs/handoff.md`
 - `docs/decisions.md`
 - `src/core/storage_paths.py`
+- `src/core/app_log.py`
 - `main.py`
 - `src/ui/views/camera_view.py`
 - `src/ui/views/health_view.py`
+- `src/ui/views/settings_view.py`
 - `tests/test_storage_paths.py`
+- `tests/test_app_log.py`
 
 ## Затронутые темы
 - [Рефакторинг по архитектуре сервера](./server_architecture_refactoring.md) — общие `docs/handoff.md`, `docs/topics/INDEX.md`, `docs/decisions.md`.

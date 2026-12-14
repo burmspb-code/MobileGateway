@@ -10,7 +10,8 @@ class SettingsView(ft.Column):
     """Экран настроек подключения: ввод, валидация и сохранение."""
 
     def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_login=None, on_refresh_modules=None,
-                 on_clear_credentials=None, on_delete_storage=None):
+                 on_clear_credentials=None, on_delete_storage=None,
+                 on_show_logs=None):
         """Создаёт форму настроек и карточку результата действий."""
         super().__init__()
         self.on_save = on_save
@@ -18,6 +19,7 @@ class SettingsView(ft.Column):
         self.on_refresh_modules = on_refresh_modules
         self.on_clear_credentials = on_clear_credentials
         self.on_delete_storage = on_delete_storage
+        self.on_show_logs = on_show_logs
         self._installed_modules: frozenset[str] = frozenset()
         self.expand = True
         self.spacing = 16
@@ -213,6 +215,11 @@ class SettingsView(ft.Column):
                             icon=ft.Icons.DELETE,
                             on_click=self._on_delete_storage,
                         ),
+                        ft.OutlinedButton(
+                            "Посмотреть логи",
+                            icon=ft.Icons.FOLDER,
+                            on_click=self._on_show_logs,
+                        ),
                     ],
                 ),
             ),
@@ -241,6 +248,11 @@ class SettingsView(ft.Column):
         """Передаёт команду удаления папки приложения каркасу."""
         if self.on_delete_storage is not None:
             await self.on_delete_storage()
+
+    async def _on_show_logs(self, e=None):
+        """Передаёт команду просмотра логов каркасу приложения."""
+        if self.on_show_logs is not None:
+            await self.on_show_logs()
 
     def has_unsaved_changes(self) -> bool:
         """Возвращает True, если форма отличается от сохранённых настроек."""

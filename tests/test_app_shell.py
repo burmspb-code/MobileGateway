@@ -30,6 +30,15 @@ class _Page:
         """Создаёт страницу без дополнительных возможностей."""
         self.appbar = None
         self.services = []
+        self.dialog = None
+
+    def show_dialog(self, dialog):
+        """Запоминает открытый диалог."""
+        self.dialog = dialog
+
+    def pop_dialog(self):
+        """Закрывает запомненный диалог."""
+        self.dialog = None
 
     def update(self):
         """Пустое обновление."""
@@ -120,6 +129,20 @@ class _Store:
 def _shell(settings: ConnectionSettings) -> AppShell:
     """Создаёт каркас приложения с фиктивной страницей."""
     return AppShell(_Page(), settings_store=_Store(settings))
+
+
+def test_show_logs_dialog():
+    """Кнопка просмотра логов открывает диалог со списком файлов."""
+    page = _Page()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+
+    shell.show_logs()
+
+    assert page.dialog is not None
+    assert page.dialog.title.value == "Служебные логи"
+    assert len(page.dialog.content.controls) == 2
+    shell._close_logs_dialog()
+    assert page.dialog is None
 
 
 def test_open_settings_auto_refreshes_modules():

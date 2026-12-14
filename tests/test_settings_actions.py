@@ -37,6 +37,7 @@ def test_service_buttons_call_callbacks():
     """Кнопки удаления данных и папки вызывают свои колбэки."""
     cleared = []
     deleted = []
+    shown = []
 
     async def clear():
         """Имитирует удаление учётных данных."""
@@ -46,7 +47,15 @@ def test_service_buttons_call_callbacks():
         """Имитирует удаление папки приложения."""
         deleted.append("storage")
 
-    view = SettingsView(on_clear_credentials=clear, on_delete_storage=delete)
+    async def show():
+        """Имитирует открытие просмотра логов."""
+        shown.append("logs")
+
+    view = SettingsView(
+        on_clear_credentials=clear,
+        on_delete_storage=delete,
+        on_show_logs=show,
+    )
     buttons = [
         control
         for control in view.controls[2].content.content.controls
@@ -55,14 +64,18 @@ def test_service_buttons_call_callbacks():
     assert [button.content for button in buttons] == [
         "Удалить учетные данные",
         "Удалить папку приложения",
+        "Посмотреть логи",
     ]
     assert buttons[0].icon == ft.Icons.DELETE
     assert buttons[1].icon == ft.Icons.DELETE
+    assert buttons[2].icon == ft.Icons.FOLDER
 
     asyncio.run(buttons[0].on_click(None))
     asyncio.run(buttons[1].on_click(None))
+    asyncio.run(buttons[2].on_click(None))
     assert cleared == ["credentials"]
     assert deleted == ["storage"]
+    assert shown == ["logs"]
 
 
 def test_reset_credentials_clears_form():

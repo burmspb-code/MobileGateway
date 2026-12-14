@@ -352,6 +352,7 @@ def test_storage_dialog_explains_permission(monkeypatch, tmp_path):
     assert page.dialog is not None
     assert page.dialog.title.value == "Доступ к файлам"
     assert "MobileGateway" in page.dialog.content.value
+    assert [action.content for action in page.dialog.actions] == ["Открыть настройки"]
 
 
 def test_start_without_connection_does_not_poll_modules():

@@ -216,7 +216,6 @@ class AppShell(ft.Column):
             ),
             actions=[
                 ft.TextButton("Открыть настройки", on_click=self._open_storage_settings),
-                ft.TextButton("Понятно", on_click=self._close_storage_dialog),
             ],
         )
         self._storage_dialog = dialog

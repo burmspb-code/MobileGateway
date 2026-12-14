@@ -179,15 +179,10 @@ def registered_modules() -> tuple[str, ...]:
 
 
 def app_folder_exists() -> bool:
-    """Проверяет, есть ли в папке приложения данные, не создавая её."""
-    for candidate in _candidate_roots():
-        folder = candidate / APP_FOLDER
-        try:
-            if folder.is_dir() and any(folder.iterdir()):
-                return True
-        except OSError:
-            continue
-    return False
+    """Проверяет наличие папки приложения, не создавая её."""
+    return any(
+        (candidate / APP_FOLDER).exists() for candidate in _candidate_roots()
+    )
 
 
 def delete_app_folder() -> tuple[Path, int, int]:

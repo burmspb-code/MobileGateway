@@ -174,6 +174,7 @@ def test_open_settings_disables_buttons_when_nothing_left():
     """При входе в настройки кнопки заблокированы, если данные уже удалены."""
     page = _Page()
     shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    storage_paths.delete_app_folder()
 
     shell.open_settings()
 
@@ -190,7 +191,8 @@ def test_show_logs_dialog():
 
     assert page.dialog is not None
     assert page.dialog.title.value == "Служебные логи"
-    assert len(page.dialog.content.controls) == 2
+    assert len(page.dialog.content.controls) == 1
+    assert page.dialog.content.controls[0].selectable
     shell._close_logs_dialog()
     assert page.dialog is None
 

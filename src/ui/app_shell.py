@@ -155,6 +155,7 @@ class AppShell(ft.Column):
         self._refreshing_capabilities = False
         self._refreshing_modules_info = False
         self._sync_home_summary()
+        LOGGER.log("app_start", root=str(storage_paths.root()))
         if storage_paths.root() != storage_paths.public_root():
             self._show_storage_permission_dialog()
 
@@ -217,33 +218,20 @@ class AppShell(ft.Column):
         await self.request_storage()
 
     async def show_logs(self):
-        """Показывает диалог выбора и чтения служебных логов."""
-        names = LOGGER.files()
-        content = ft.Column(scroll=ft.ScrollMode.ALWAYS, height=320, spacing=4)
-        dropdown = ft.Dropdown(
-            label="Файл лога",
-            options=[ft.DropdownOption(key=name, text=name) for name in names],
-            value=names[0] if names else None,
-            disabled=not names,
-            on_select=lambda e: self._load_log_content(e.control.value, content),
+        """Открывает окно с содержимым служебного лога."""
+        text = LOGGER.content() or "Логи пока пусты."
+        content = ft.Column(
+            scroll=ft.ScrollMode.ALWAYS,
+            height=360,
+            controls=[ft.Text(text, size=11, selectable=True)],
         )
-        self._load_log_content(dropdown.value, content)
         dialog = ft.AlertDialog(
             title=ft.Text("Служебные логи"),
-            content=ft.Column(controls=[dropdown, content], spacing=8, width=400),
+            content=content,
             actions=[ft.TextButton("Закрыть", on_click=self._close_logs_dialog)],
         )
         self._logs_dialog = dialog
         self._page.show_dialog(dialog)
-
-    def _load_log_content(self, name: str | None, container: ft.Column):
-        """Загружает выбранный лог в прокручиваемую область."""
-        text = LOGGER.read(name) if name else "Логи пока пусты."
-        container.controls = [ft.Text(text or "Файл пуст.", size=11, selectable=True)]
-        try:
-            container.update()
-        except Exception:
-            pass
 
     def _close_logs_dialog(self, e=None):
         """Закрывает диалог просмотра логов."""
@@ -321,8 +309,8 @@ class AppShell(ft.Column):
         self._confirm_destructive(
             "Удалить папку приложения?",
             "Будут удалены фото, видео, логи и события модулей. "
-            "Список подключённых модулей сохранится, пустые папки создадутся "
-            "при следующем запуске.",
+            "Список подключённых модулей сохранится, а папка MobileGateway "
+            "со скрытыми логами появится снова при следующем запуске.",
             self._do_delete_storage,
         )
 

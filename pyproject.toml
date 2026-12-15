@@ -41,12 +41,12 @@ allowBackup = false
 "android.permission.POST_NOTIFICATIONS" = true
 "android.permission.WRITE_EXTERNAL_STORAGE" = true
 
-# Ссылка подключения открывается прямо в приложении.
+# Общая ссылка подключения для всех провайдеров: источник берётся из конверта.
 [[tool.flet.android.activity.intent_filter]]
 actions = ["android.intent.action.VIEW"]
 categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
 data = [
-    { scheme = "https", host = "burm-server.com", pathPrefix = "/users/push-channel/link" },
+    { scheme = "https", host = "entry.mibdev.crazedns.ru", pathPrefix = "/app/push/link" },
 ]
 
 [tool.ruff]

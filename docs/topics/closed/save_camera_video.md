@@ -69,4 +69,5 @@ created: 2026-12-14
 - [Рефакторинг по архитектуре сервера](./server_architecture_refactoring.md) — общие `docs/handoff.md`, `docs/topics/INDEX.md`, `docs/decisions.md`.
 
 ## Связи
+- 2026-12-15 [refactoring_of_notifications](../refactoring_of_notifications.md): в `docs/decisions.md` зафиксировано решение об универсальном конверте v:2; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

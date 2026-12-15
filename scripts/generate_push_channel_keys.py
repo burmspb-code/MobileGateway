@@ -1,4 +1,4 @@
-"""Генерирует пару Ed25519-ключей для подписи QR-каналов RuStore."""
+"""Генерирует пару Ed25519-ключей для подписи конвертов провайдера уведомлений."""
 
 from __future__ import annotations
 
@@ -11,28 +11,15 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PRIVATE = Path(tempfile.gettempdir()) / "push_channel_private.pem"
-DEFAULT_PUBLIC_MODULE = ROOT / "src/core/push_channel_keys.py"
-
-
-def render_public_module(public_pem: str, key_id: str) -> str:
-    """Формирует исходник с публичным ключом и идентификатором ключа."""
-    return (
-        '"""Публичный ключ проверки подписи QR-конвертов RuStore."""\n\n'
-        f'PUBLIC_KEY_ID = "{key_id}"\n'
-        '"""Идентификатор ключа в конверте (поле kid)."""\n\n'
-        f'PUBLIC_KEY_PEM = """{public_pem}"""\n'
-        '"""PEM-представление публичного ключа, встраиваемое в APK."""\n'
-    )
 
 
 def main() -> None:
-    """Создаёт приватный ключ во временном файле и публичный в исходниках."""
+    """Создаёт приватный ключ во временном файле и печатает публичный."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--private-path", type=Path, default=DEFAULT_PRIVATE)
-    parser.add_argument("--public-module", type=Path, default=DEFAULT_PUBLIC_MODULE)
-    parser.add_argument("--kid", default="mg1")
+    parser.add_argument("--kid", default="dj-2026-1")
+    parser.add_argument("--provider-id", default="daily_journal")
     args = parser.parse_args()
 
     private_key = Ed25519PrivateKey.generate()
@@ -52,15 +39,15 @@ def main() -> None:
         os.chmod(args.private_path, 0o600)
     except OSError:
         pass
-    args.public_module.write_text(
-        render_public_module(public_pem, args.kid), encoding="utf-8"
-    )
 
     encoded_private = base64.b64encode(private_pem).decode("ascii")
+    print(f"provider: {args.provider_id}")
     print(f"kid: {args.kid}")
-    print(f"Публичный ключ: {args.public_module}")
+    print("Публичный ключ для записи реестра:")
+    print(public_pem)
     print(f"Приватный ключ (НЕ в git): {args.private_path}")
     print("PUSH_CHANNEL_SIGNING_KEY=" + encoded_private)
+    print("Реестр нужно подписать root-ключом и встроить в src/core/push_channel_keys.py")
 
 
 if __name__ == "__main__":

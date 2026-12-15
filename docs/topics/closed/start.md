@@ -65,4 +65,5 @@ created: 2026-11-24
 - 2026-12-09 [Синхронизация с контрактом API-server](api_contract_sync.md): `AGENTS.md`, `docs/workflow.md`, `docs/topics/_template.md`, `ИНСТРУКЦИЯ.md`, `КОМАНДЫ.md` синхронизированы с `_agent-kit`; проверить при возобновлении.
 - 2026-12-09 [Синхронизация с контрактом API-server](api_contract_sync.md): в `AGENTS.md` и `КОМАНДЫ.md` обновлён ID слабой модели (`tokenharbor/deepseek-v4.1-flash:free`); проверить при возобновлении.
 - 2026-12-10 [Синхронизация с контрактом API-server](api_contract_sync.md): `docs/workflow.md` и команды `.opencode/commands/o/*.md` синхронизированы с `_agent-kit`; проверить при возобновлении.
+- 2026-12-15 [refactoring_of_notifications](../refactoring_of_notifications.md): в `docs/decisions.md` зафиксировано решение об универсальном конверте v:2; затронут `pyproject.toml` — intent-filter переведён на `/app/push/link/`; проверить при возобновлении.
 - 2026-12-15 [Рефакторинг по архитектуре сервера](../server_architecture_refactoring.md): `AGENTS.md`, `docs/workflow.md`, `КОМАНДЫ.md`, `ИНСТРУКЦИЯ.md` и команды `/o/*` синхронизированы с `_agent-kit`, добавлена `/o/model-info`; проверить при возобновлении.

@@ -10,11 +10,16 @@ from src.core.channel_store import ChannelStore
 from src.core.push_channels import ChannelService
 from src.core.qr_scanner import QrDetectedEvent
 from src.ui.app_shell import AppShell
-from tests.signing import install_verifier, sign_envelope
+from tests.signing import (
+    ENDPOINT,
+    LINK_HOST,
+    PROVIDER_ID,
+    PROVIDER_SENDER,
+    install_verifier,
+    sign_envelope,
+)
 
 install_verifier()
-
-ENDPOINT = "https://194.58.223.7/users/api/v1/push-channel/confirm/"
 
 
 class _Page:
@@ -63,13 +68,14 @@ def make_envelope():
     """Возвращает валидный QR-конверт контракта."""
     return sign_envelope(
         {
-            "v": 1,
+            "v": 2,
             "action": "push_channel_confirm",
+            "provider": PROVIDER_ID,
             "endpoint": ENDPOINT,
             "payload": {
                 "code": "djact_test",
                 "expires_at": None,
-                "sender": "Daily Journal",
+                "sender": PROVIDER_SENDER,
             },
         }
     )
@@ -79,7 +85,7 @@ def make_link(envelope):
     """Кодирует конверт в ссылку с параметром d."""
     canonical = json.dumps(envelope, sort_keys=True, separators=(",", ":"))
     encoded = base64.urlsafe_b64encode(canonical.encode()).decode().rstrip("=")
-    return f"https://burm-server.com/users/push-channel/link/?d={encoded}"
+    return f"https://{LINK_HOST}/app/push/link/?d={encoded}"
 
 
 def make_shell(tmp_path):
@@ -137,6 +143,7 @@ def test_qr_detection_connects_channel(tmp_path):
     view = shell.home_view.notifications_view
     assert view.channel_dot.bgcolor.value == "green500"
     assert len(view.channels_list.controls) == 1
+    assert PROVIDER_ID in view.channels_list.controls[0].content
 
 
 def test_no_debug_diagnostics_after_connect(tmp_path):

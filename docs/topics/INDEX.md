@@ -1,7 +1,7 @@
 # Реестр тем
 
 ## Активные темы
-- Нет активных тем
+- [refactoring_of_notifications](./refactoring_of_notifications.md) - refactoring of notifications 🔄
 
 ## Завершённые темы
 - [server_architecture_refactoring](./closed/server_architecture_refactoring.md) - Рефакторинг по архитектуре сервера ✅

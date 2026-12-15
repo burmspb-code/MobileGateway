@@ -8,20 +8,27 @@ import pytest
 from src.core.channel_store import ChannelRecord, ChannelStore
 from src.core.push_channel import parse_envelope
 from src.core.push_channels import ChannelConfirmError, ChannelService
-from tests.signing import install_verifier, sign_envelope
+from tests.signing import (
+    ENDPOINT,
+    PROVIDER_ID,
+    PROVIDER_SENDER,
+    install_verifier,
+    sign_envelope,
+)
 
 install_verifier()
 
 ENVELOPE = parse_envelope(
     sign_envelope(
         {
-            "v": 1,
+            "v": 2,
             "action": "push_channel_confirm",
-            "endpoint": "https://194.58.223.7/users/api/v1/push-channel/confirm/",
+            "provider": PROVIDER_ID,
+            "endpoint": ENDPOINT,
             "payload": {
                 "code": "djact_secret",
                 "expires_at": None,
-                "sender": "Daily Journal",
+                "sender": PROVIDER_SENDER,
             },
         }
     )
@@ -60,7 +67,7 @@ def make_client(responses):
     return httpx.AsyncClient(transport=httpx.MockTransport(handler)), requests
 
 
-def ok_response(sender="Daily Journal", topic="dj_1"):
+def ok_response(sender=PROVIDER_SENDER, topic="dj_1"):
     """Ответ confirm с топиком и совпадающим отправителем."""
     return httpx.Response(
         200,
@@ -168,6 +175,8 @@ def make_message(topic="dj_1", sender="Daily Journal", task_id="7", deadline="14
             "sender": sender,
             "task_id": task_id,
             "type": "reminder",
+            "source": "daily_journal",
+            "event_id": "evt_42",
             "deadline": deadline,
             "is_late": "0",
         },
@@ -177,7 +186,7 @@ def make_message(topic="dj_1", sender="Daily Journal", task_id="7", deadline="14
 def test_messages_are_filtered_and_deduplicated(tmp_path):
     """Сообщения идут только в свой канал и не дублируются."""
     push, store = FakePush(), ChannelStore(tmp_path / "push.json")
-    store.upsert(ChannelRecord(sender="Daily Journal", topic="dj_1"))
+    store.upsert(ChannelRecord(sender=PROVIDER_SENDER, provider_id=PROVIDER_ID, topic="dj_1"))
     received = []
     service = ChannelService(
         push, store, on_message=lambda message: received.append(message)
@@ -189,13 +198,16 @@ def test_messages_are_filtered_and_deduplicated(tmp_path):
     assert asyncio.run(service.handle_message(make_message(sender="Other"))) is None
     assert len(received) == 1
     assert received[0].title == "Напоминание — Daily Journal"
+    assert received[0].source == "daily_journal"
+    assert received[0].extra["event_id"] == "evt_42"
+    assert store.history("dj_1")[0]["extra"]["event_id"] == "evt_42"
     assert len(store.history("dj_1")) == 1
 
 
 def test_channel_disabled_removes_channel_and_history(tmp_path):
     """Data-only channel_disabled отписывает и полностью удаляет канал."""
     push, store = FakePush(), ChannelStore(tmp_path / "push.json")
-    store.upsert(ChannelRecord(sender="Daily Journal", topic="dj_1"))
+    store.upsert(ChannelRecord(sender=PROVIDER_SENDER, provider_id=PROVIDER_ID, topic="dj_1"))
     store.add_message("dj_1", {"topic": "dj_1", "task_id": "7", "deadline": "14:30"})
     service = ChannelService(push, store)
 
@@ -221,10 +233,60 @@ def test_channel_disabled_removes_channel_and_history(tmp_path):
 def test_restore_subscribes_all_active_channels(tmp_path):
     """При запуске переподписываются все сохранённые активные каналы."""
     push, store = FakePush(), ChannelStore(tmp_path / "push.json")
-    store.upsert(ChannelRecord(sender="Daily Journal", topic="dj_1"))
+    store.upsert(ChannelRecord(sender=PROVIDER_SENDER, provider_id=PROVIDER_ID, topic="dj_1"))
     store.upsert(ChannelRecord(sender="Second App", topic="second_2"))
     service = ChannelService(push, store)
 
     asyncio.run(service.restore_subscriptions())
 
     assert push.subscribed == ["dj_1", "second_2"]
+
+
+def test_multiple_independent_providers_are_kept_separate(tmp_path):
+    """Несколько провайдеров сосуществуют и не перезаписывают друг друга."""
+    push, store = FakePush(), ChannelStore(tmp_path / "push.json")
+    store.upsert(
+        ChannelRecord(sender=PROVIDER_SENDER, provider_id=PROVIDER_ID, topic="dj_1")
+    )
+    store.upsert(
+        ChannelRecord(sender="mib-api-server", provider_id="api_server", topic="api_1")
+    )
+    service = ChannelService(push, store)
+
+    first = asyncio.run(service.handle_message(make_message()))
+    second = asyncio.run(
+        service.handle_message(
+            make_message(topic="api_1", sender="mib-api-server", task_id="8")
+        )
+    )
+
+    assert first is not None and second is not None
+    assert {channel.provider_id for channel in store.channels()} == {
+        PROVIDER_ID,
+        "api_server",
+    }
+    assert len(store.history("dj_1")) == 1
+    assert len(store.history("api_1")) == 1
+
+
+def test_handlers_are_dispatched_by_type_with_generic_fallback(tmp_path):
+    """Обработчик по type получает событие, неизвестный тип идёт в fallback."""
+    push, store = FakePush(), ChannelStore(tmp_path / "push.json")
+    store.upsert(
+        ChannelRecord(sender=PROVIDER_SENDER, provider_id=PROVIDER_ID, topic="dj_1")
+    )
+    typed: list = []
+    generic: list = []
+    service = ChannelService(
+        push, store, on_message=lambda message: generic.append(message)
+    )
+    service.register_handler("reminder", lambda message: typed.append(message))
+
+    asyncio.run(service.handle_message(make_message()))
+    unknown = make_message(task_id="9")
+    unknown["data"]["type"] = "brand_new_type"
+    asyncio.run(service.handle_message(unknown))
+
+    assert len(typed) == 1
+    assert len(generic) == 1
+    assert generic[0].type == "brand_new_type"

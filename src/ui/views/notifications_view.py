@@ -71,7 +71,7 @@ class NotificationsView(ft.Column):
         )
         self.link_field = ft.TextField(
             label="Ссылка подключения",
-            hint_text="https://burm-server.com/users/push-channel/link/?d=...",
+            hint_text="https://entry.mibdev.crazedns.ru/app/push/link/?d=...",
             text_size=12,
             visible=False,
         )
@@ -168,10 +168,15 @@ class NotificationsView(ft.Column):
             for channel in self.channels:
                 topic = str(channel.get("topic", ""))
                 sender = str(channel.get("sender") or "Без имени")
+                provider = str(
+                    channel.get("providerId") or channel.get("provider_id") or ""
+                )
+                label = f"{sender} · {provider}" if provider else sender
+                tooltip = f"Источник: {provider}. Показать уведомления: {sender}"
                 rows.append(
                     ft.TextButton(
-                        sender,
-                        tooltip=f"Показать уведомления: {sender}",
+                        label,
+                        tooltip=tooltip,
                         on_click=lambda e, t=topic: self._select_channel(t),
                     )
                 )

@@ -71,6 +71,7 @@ created: 2026-12-07
 - [Старт](start.md) — 2026-12-10 `docs/workflow.md` и команды `.opencode/commands/o/*.md` синхронизированы с `_agent-kit`; проверить при возобновлении.
 
 ## Связи
+- 2026-12-15 [refactoring_of_notifications](../refactoring_of_notifications.md): в `docs/decisions.md` зафиксировано решение об универсальном конверте v:2; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_
 
 ## Итог

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 import httpx
@@ -21,6 +21,7 @@ RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 ChannelsCallback = Callable[[list[ChannelRecord]], None]
 MessageCallback = Callable[["ChannelMessage"], None]
+"""Обработчик сообщения: используется и для конкретного `type`, и как fallback."""
 
 
 class ChannelConfirmError(Exception):
@@ -41,7 +42,13 @@ class ChannelMessage:
     """Идентификатор задачи отправителя."""
 
     type: str
-    """Тип сообщения: reminder, channel_disabled и т. д."""
+    """Класс события: reminder, health, info; channel_disabled зарезервирован."""
+
+    source: str = ""
+    """Конкретный модуль-источник: camera, health, monitoring и другие."""
+
+    extra: dict = field(default_factory=dict)
+    """Неизвестные поля data, которые не теряются при сохранении."""
 
     deadline: str = ""
     """Срок задачи в формате отправителя."""
@@ -65,15 +72,30 @@ class ChannelMessage:
             if not isinstance(value, str) or not value.strip():
                 return None
             values[key] = value.strip()
-        extra = payload or {}
-        notification = extra.get("notification") or {}
-        title = notification.get("title") or extra.get("title") or ""
-        body = notification.get("body") or extra.get("body") or ""
+        outer = payload or {}
+        notification = outer.get("notification") or {}
+        title = notification.get("title") or outer.get("title") or ""
+        body = notification.get("body") or outer.get("body") or ""
+        known = {
+            "topic",
+            "sender",
+            "task_id",
+            "type",
+            "source",
+            "deadline",
+            "is_late",
+            "v",
+        }
+        extra = {
+            key: str(value) for key, value in data.items() if key not in known
+        }
         return cls(
             topic=values["topic"],
             sender=values["sender"],
             task_id=values["task_id"],
             type=values["type"],
+            source=str(data.get("source", "") or ""),
+            extra=extra,
             deadline=str(data.get("deadline", "") or ""),
             is_late=str(data.get("is_late", "") or ""),
             title=str(title),
@@ -87,6 +109,8 @@ class ChannelMessage:
             "sender": self.sender,
             "task_id": self.task_id,
             "type": self.type,
+            "source": self.source,
+            "extra": dict(self.extra),
             "deadline": self.deadline,
             "is_late": self.is_late,
             "title": self.title,
@@ -113,6 +137,7 @@ class ChannelService:
         self.store = store
         self._on_channels = on_channels
         self._on_message = on_message
+        self._handlers: dict[str, MessageCallback] = {}
         self._client = client
         self._sleep = sleep
         self._max_attempts = max(1, max_attempts)
@@ -121,6 +146,10 @@ class ChannelService:
         """Сообщает UI, что список каналов изменился."""
         if self._on_channels is not None:
             self._on_channels(self.store.channels())
+
+    def register_handler(self, message_type: str, handler: MessageCallback) -> None:
+        """Регистрирует обработчик для класса события `type`."""
+        self._handlers[message_type] = handler
 
     async def connect(self, envelope: PushChannelEnvelope) -> ChannelRecord:
         """Подтверждает конверт, подписывается и сохраняет новый канал."""
@@ -137,6 +166,7 @@ class ChannelService:
         old_topic = self.store.upsert(
             ChannelRecord(
                 sender=sender,
+                provider_id=envelope.provider,
                 topic=topic,
                 account_id=str(response.get("accountId", "") or ""),
             )
@@ -242,8 +272,9 @@ class ChannelService:
             return None
         if not self.store.add_message(message.topic, message.to_dict()):
             return None
-        if self._on_message is not None:
-            self._on_message(message)
+        handler = self._handlers.get(message.type) or self._on_message
+        if handler is not None:
+            handler(message)
         return message
 
     async def _handle_disabled(self, data: dict) -> None:

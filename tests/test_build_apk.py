@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import build_apk
+from scripts import build_apk, prepare_push
 
 
 def test_android_backup_is_disabled():
@@ -13,6 +13,27 @@ def test_android_backup_is_disabled():
     pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
     config = tomllib.loads(pyproject.read_text(encoding="utf-8"))
     assert config["tool"]["flet"]["android"]["manifest_application"]["allowBackup"] is False
+
+
+def test_patch_main_activity_adds_permission_methods(monkeypatch, tmp_path):
+    """Kotlin-патч добавляет проверку и запрос разрешения идемпотентно."""
+    activity = tmp_path / "MainActivity.kt"
+    activity.write_text(
+        "package ru.mib.mobilegateway\n\n"
+        "import io.flutter.embedding.android.FlutterFragmentActivity\n\n"
+        "class MainActivity : FlutterFragmentActivity()\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(prepare_push, "MAIN_ACTIVITY", activity)
+
+    prepare_push.patch_main_activity()
+    first = activity.read_text(encoding="utf-8")
+    assert '"hasPermission"' in first
+    assert '"requestPermission"' in first
+    assert "onRequestPermissionsResult" in first
+
+    prepare_push.patch_main_activity()
+    assert activity.read_text(encoding="utf-8") == first
 
 
 def test_verify_requires_generated_file(monkeypatch, tmp_path):

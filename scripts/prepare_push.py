@@ -92,43 +92,90 @@ def patch_main_activity() -> None:
     if not MAIN_ACTIVITY.is_file():
         return
     text = MAIN_ACTIVITY.read_text(encoding="utf-8")
-    if SETTINGS_CHANNEL in text:
+    if '"requestPermission"' in text:
         return
     imports = (
+        "import android.Manifest\n"
         "import android.content.Intent\n"
+        "import android.content.pm.PackageManager\n"
         "import android.net.Uri\n"
         "import android.provider.Settings\n"
+        "import androidx.core.app.ActivityCompat\n"
+        "import androidx.core.content.ContextCompat\n"
         "import io.flutter.embedding.engine.FlutterEngine\n"
         "import io.flutter.plugin.common.MethodChannel\n"
     )
-    text = text.replace(
-        "import io.flutter.embedding.android.FlutterFragmentActivity\n",
-        "import io.flutter.embedding.android.FlutterFragmentActivity\n" + imports,
-        1,
+    package_line = next(
+        (line for line in text.splitlines() if line.startswith("package ")),
+        "package ru.mib.mobilegateway",
     )
     body = (
         "class MainActivity : FlutterFragmentActivity() {\n"
+        "    private var pendingPermissionResult: MethodChannel.Result? = null\n"
+        "\n"
         "    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n"
         "        super.configureFlutterEngine(flutterEngine)\n"
         "        MethodChannel(\n"
         "            flutterEngine.dartExecutor.binaryMessenger,\n"
         f'            "{SETTINGS_CHANNEL}",\n'
         "        ).setMethodCallHandler { call, result ->\n"
-        '            if (call.method == "open") {\n'
-        "                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)\n"
-        '                intent.data = Uri.parse("package:$packageName")\n'
-        "                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n"
-        "                startActivity(intent)\n"
-        "                result.success(null)\n"
-        "            } else {\n"
-        "                result.notImplemented()\n"
+        '            when (call.method) {\n'
+        '                "open" -> {\n'
+        "                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)\n"
+        '                    intent.data = Uri.parse("package:$packageName")\n'
+        "                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n"
+        "                    startActivity(intent)\n"
+        "                    result.success(null)\n"
+        "                }\n"
+        '                "hasPermission" -> {\n'
+        "                    val granted = ContextCompat.checkSelfPermission(\n"
+        "                        this@MainActivity,\n"
+        "                        Manifest.permission.WRITE_EXTERNAL_STORAGE,\n"
+        "                    ) == PackageManager.PERMISSION_GRANTED\n"
+        "                    result.success(granted)\n"
+        "                }\n"
+        '                "requestPermission" -> {\n'
+        "                    val granted = ContextCompat.checkSelfPermission(\n"
+        "                        this@MainActivity,\n"
+        "                        Manifest.permission.WRITE_EXTERNAL_STORAGE,\n"
+        "                    ) == PackageManager.PERMISSION_GRANTED\n"
+        "                    if (granted) {\n"
+        "                        result.success(true)\n"
+        "                    } else {\n"
+        "                        pendingPermissionResult = result\n"
+        "                        ActivityCompat.requestPermissions(\n"
+        "                            this@MainActivity,\n"
+        "                            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),\n"
+        "                            1001,\n"
+        "                        )\n"
+        "                    }\n"
+        "                }\n"
+        "                else -> result.notImplemented()\n"
         "            }\n"
+        "        }\n"
+        "    }\n"
+        "\n"
+        "    override fun onRequestPermissionsResult(\n"
+        "        requestCode: Int,\n"
+        "        permissions: Array<out String>,\n"
+        "        grantResults: IntArray,\n"
+        "    ) {\n"
+        "        super.onRequestPermissionsResult(requestCode, permissions, grantResults)\n"
+        "        if (requestCode == 1001) {\n"
+        "            val granted = grantResults.isNotEmpty() &&\n"
+        "                grantResults[0] == PackageManager.PERMISSION_GRANTED\n"
+        "            pendingPermissionResult?.success(granted)\n"
+        "            pendingPermissionResult = null\n"
         "        }\n"
         "    }\n"
         "}\n"
     )
-    text = text.replace("class MainActivity : FlutterFragmentActivity()", body, 1)
-    MAIN_ACTIVITY.write_text(text, encoding="utf-8")
+    MAIN_ACTIVITY.write_text(
+        f"{package_line}\n\n"
+        "import io.flutter.embedding.android.FlutterFragmentActivity\n"
+        f"{imports}\n{body}",
+        encoding="utf-8",
+    )
 
 
 def patch_manifest(project_id: str) -> None:

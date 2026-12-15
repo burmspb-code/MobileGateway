@@ -49,6 +49,7 @@ class AppShell(ft.Column):
         settings_store: SettingsStore | None = None,
         api_client: ApiClient | None = None,
         channel_service: ChannelService | None = None,
+        app_settings: AppSettings | None = None,
     ):
         """Создаёт вью, кнопки шапки и восстанавливает настройки подключения."""
         super().__init__()
@@ -76,8 +77,11 @@ class AppShell(ft.Column):
             has_token=bool(self.connection_settings.api_token),
             save_session=self.connection_settings.save_session,
         )
-        self.app_settings = AppSettings()
-        self._page.services.append(self.app_settings)
+        if app_settings is None:
+            self.app_settings = AppSettings()
+            self._page.services.append(self.app_settings)
+        else:
+            self.app_settings = app_settings
         self.installed_modules = InstalledModulesStore(page)
         self._module_payload: dict | None = None
         self._settings_modules_payload: dict | None = None
@@ -170,7 +174,7 @@ class AppShell(ft.Column):
         self._refreshing_capabilities = False
         self._refreshing_modules_info = False
         self._sync_home_summary()
-        if storage_paths.using_system_directory():
+        if app_settings is None and storage_paths.using_system_directory():
             self._show_storage_permission_dialog()
 
         # При инициализации обновляем состояние кнопки обновления модулей

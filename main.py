@@ -1,9 +1,12 @@
 """Точка входа в приложение."""
 
+import asyncio
+
 import flet as ft
 
 from src.core.api_client import ApiClient
 from src.core.app_log import LOGGER
+from src.core.app_settings import AppSettings
 from src.core.channel_store import ChannelStore
 from src.core.config import settings
 from src.core.push import Push, PushErrorEvent, PushMessageEvent
@@ -26,8 +29,39 @@ CHANNEL_SERVICE: ChannelService | None = None
 """Ссылка на сервис push-каналов на время работы приложения."""
 
 
+async def _prepare_storage(page: ft.Page, app_settings: AppSettings) -> None:
+    """Проверяет разрешение до выбора директории и объясняет пользователю."""
+    has_permission = await app_settings.has_permission()
+    if has_permission is None or has_permission:
+        return
+
+    confirmed = asyncio.Event()
+    dialog = ft.AlertDialog(
+        title=ft.Text("Доступ к файлам"),
+        content=ft.Text(
+            "Приложение сохраняет фото, видео, логи и события модулей в папку "
+            "MobileGateway. Разрешите доступ к файлам, чтобы папка появилась "
+            "в корне накопителя и была видна в проводнике."
+        ),
+        actions=[
+            ft.TextButton("Продолжить", on_click=lambda e: confirmed.set()),
+        ],
+    )
+    page.show_dialog(dialog)
+    await confirmed.wait()
+    page.pop_dialog()
+
+    granted = await app_settings.request_permission()
+    LOGGER.debug("storage_permission_requested", granted=granted)
+
+
 async def main(page: ft.Page):
     """Точка входа: настраивает страницу и собирает каркас приложения."""
+    app_settings = AppSettings()
+    page.services.append(app_settings)
+    page.update()
+    await _prepare_storage(page, app_settings)
+
     ensure_base_dirs()
     LOGGER.debug(
         "app_installed" if is_fresh_install() else "app_launched",
@@ -114,6 +148,7 @@ async def main(page: ft.Page):
         settings_store=store,
         api_client=api_client,
         channel_service=channel_service,
+        app_settings=app_settings,
     )
     page.add(shell)
     page.on_route_change = handle_route

@@ -28,10 +28,16 @@ class AppSettingsService extends FletService {
 
   /// Обрабатывает вызовы Python-сервиса.
   Future<dynamic> invokeMethod(String name, [dynamic args]) async {
-    if (name == 'openSettings') {
-      return await _channel.invokeMethod('open');
+    switch (name) {
+      case 'openSettings':
+        return await _channel.invokeMethod('open');
+      case 'hasPermission':
+        return await _channel.invokeMethod('hasPermission');
+      case 'requestPermission':
+        return await _channel.invokeMethod('requestPermission');
+      default:
+        throw 'Unknown AppSettings method: $name';
     }
-    throw 'Unknown AppSettings method: $name';
   }
 
   @override

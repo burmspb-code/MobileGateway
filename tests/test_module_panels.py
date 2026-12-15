@@ -50,6 +50,8 @@ def test_module_panels_build_and_toggle_docs():
         on_check_health=check_health,
         on_open_module=open_module,
     )
+    home.set_supported_modules(["health", "camera"])
+    home.set_installed_modules(["health", "camera"])
     home.set_capabilities(
         [],
         {
@@ -92,7 +94,7 @@ def test_module_panels_build_and_toggle_docs():
     assert camera_panel[2].controls[0].content == "Работа с камерой"
     assert isinstance(docs_button, ft.IconButton)
     assert docs_button.icon == ft.Icons.BOOK
-    assert docs_button.icon_color == "#DC143C"
+    assert docs_button.icon_color == "#006400"
     assert docs_button.tooltip == "Документация"
     assert not docs_section.visible
     assert docs_text.value == "Документация health"
@@ -117,6 +119,8 @@ def test_module_panels_build_and_toggle_docs():
 def test_click_handlers_are_awaitable():
     """Flet должен видеть асинхронные обработчики, а не лямбды с корутиной."""
     home = _home()
+    home.set_supported_modules(["health"])
+    home.set_installed_modules(["health"])
     capability = Capability(
         key="health_status",
         path="",
@@ -168,14 +172,37 @@ def test_home_shows_only_module_panels_without_endpoint_buttons():
 
 
 def test_unknown_module_action_stays_disabled():
-    """Неизвестный модуль оставляет кнопку «Установить» неактивной и серой."""
+    """Модуль без локального окна показывает неактивную кнопку."""
     home = _home()
+    home.set_supported_modules(["health", "camera"])
     home.set_capabilities([], {"modules": [{"name": "other", "title": "Другой"}]})
 
     action_button = home.module_panels.controls[0].content.controls[2].controls[0]
     assert action_button.disabled
-    assert action_button.content == "Установить"
+    assert action_button.content == "Не поддерживается"
     assert action_button.bgcolor == ft.Colors.GREY_400
+
+
+def test_inactive_module_panel_has_single_connect_button():
+    """Неподключённый модуль серый и предлагает только «Подключить»."""
+    connects = []
+    home = HomeView(
+        on_open_settings=lambda: None,
+        on_check_health=lambda: None,
+        on_connect_module=connects.append,
+    )
+    home.set_supported_modules(["camera"])
+    home.set_capabilities([], {"modules": [{"name": "camera", "title": "Камера"}]})
+
+    panel = home.module_panels.controls[0]
+    controls = panel.content.controls
+    assert panel.bgcolor == ft.Colors.GREY_300
+    assert not controls[0].controls[1].visible
+    action_button = controls[2].controls[0]
+    assert not action_button.disabled
+    assert action_button.content == "Подключить"
+    asyncio.run(action_button.on_click(None))
+    assert connects == ["camera"]
 
 
 def test_app_shell_passes_module_instructions_to_panels():

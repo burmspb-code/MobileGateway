@@ -3,6 +3,8 @@
 
 import flet as ft
 
+from src.ui.views.notifications_view import NotificationsView
+
 # Бирюзовые тона панелей найденных модулей и контрастный тёмный текст на них.
 MODULE_PANEL_BG = ft.Colors.TEAL_200
 MODULE_DOCS_BG = ft.Colors.TEAL_50
@@ -21,12 +23,17 @@ class HomeView(ft.Column):
     def __init__(self, on_open_settings, on_check_health, on_refresh_capabilities=None, 
                  on_health_check_specific=None, on_security_report=None,
                  on_camera_status=None, on_camera_events=None, on_camera_control=None,
-                 on_open_module=None):
+                 on_open_module=None, on_connect_module=None,
+                 on_push_connect=None, on_push_connect_link=None,
+                 on_push_select_channel=None, on_push_disconnect=None):
         """Собирает карточку подключения и динамические модули."""
         super().__init__()
         self.on_open_settings = on_open_settings
         self.on_check_health = on_check_health
         self.on_open_module = on_open_module
+        self.on_connect_module = on_connect_module
+        self._installed_modules: frozenset[str] = frozenset()
+        self._supported_modules: frozenset[str] = frozenset()
         self.on_refresh_capabilities = on_refresh_capabilities
         self.on_health_check_specific = on_health_check_specific
         self.on_security_report = on_security_report
@@ -65,6 +72,14 @@ class HomeView(ft.Column):
         )
 
         # Динамические модули
+        # Push-уведомления RuStore
+        self.notifications_view = NotificationsView(
+            on_connect=on_push_connect,
+            on_connect_link=on_push_connect_link,
+            on_select_channel=on_push_select_channel,
+            on_disconnect=on_push_disconnect,
+        )
+
         self.modules_container = ft.Column(spacing=16)
         self.module_panels = ft.Column(spacing=12)
         self.refresh_button = ft.FilledButton(
@@ -85,6 +100,7 @@ class HomeView(ft.Column):
         # Изначально показываем загрузку
         self.controls = [
             self._build_connection_card(),
+            self.notifications_view,
             ft.Card(
                 elevation=0,
                 bgcolor=ft.Colors.SURFACE,
@@ -198,6 +214,14 @@ class HomeView(ft.Column):
         self.loading_text.visible = False
         self._safe_update()
 
+    def set_installed_modules(self, names):
+        """Запоминает подключённые модули для отрисовки их панелей."""
+        self._installed_modules = frozenset(names)
+
+    def set_supported_modules(self, names):
+        """Запоминает модули, для которых есть локальные рабочие окна."""
+        self._supported_modules = frozenset(names)
+
     def _async_handler(self, callback, *args):
         """Создаёт обработчик события Flet для асинхронного колбэка."""
 
@@ -212,8 +236,17 @@ class HomeView(ft.Column):
         if self.on_open_module is not None:
             self.on_open_module(name)
 
+    async def _connect_module(self, name: str):
+        """Передаёт подключение модуля каркасу приложения."""
+        if self.on_connect_module is not None:
+            self.on_connect_module(name)
+
     def _module_action(self, name: str):
         """Возвращает подпись, иконку, обработчик и аргументы действия панели."""
+        if name not in self._installed_modules:
+            if name not in self._supported_modules:
+                return "Не поддерживается", ft.Icons.BLOCK, None, ()
+            return "Подключить", ft.Icons.LINK, self._connect_module, (name,)
         if name == "health":
             return (
                 "Диагностика",
@@ -231,6 +264,9 @@ class HomeView(ft.Column):
             module.get("name", "")
         )
         module_name = module.get("name", "")
+        connected = module_name in self._installed_modules
+        panel_bg = MODULE_PANEL_BG if connected else ft.Colors.GREY_300
+        panel_text = MODULE_PANEL_TEXT if connected else ft.Colors.BLACK_54
         panel_title = (
             "Здоровье сервера"
             if module_name == "health"
@@ -268,15 +304,16 @@ class HomeView(ft.Column):
         )
         docs_button = ft.IconButton(
             icon=ft.Icons.BOOK,
-            icon_color="#DC143C",
+            icon_color="#006400",
             tooltip="Документация",
+            visible=connected,
             on_click=lambda e, section=docs_section, button=None: self._toggle_module_docs(
                 section, button or docs_button
             ),
         )
         return ft.Container(
             padding=12,
-            bgcolor=MODULE_PANEL_BG,
+            bgcolor=panel_bg,
             border_radius=8,
             content=ft.Column(
                 spacing=8,
@@ -289,7 +326,7 @@ class HomeView(ft.Column):
                                 panel_title,
                                 size=14,
                                 weight=ft.FontWeight.W_600,
-                                color=MODULE_PANEL_TEXT,
+                                color=panel_text,
                                 expand=True,
                                 no_wrap=False,
                             ),
@@ -299,7 +336,7 @@ class HomeView(ft.Column):
                     ft.Text(
                         user_description,
                         size=12,
-                        color=MODULE_PANEL_TEXT_MUTED,
+                        color=panel_text,
                     ),
                     ft.Row(
                         controls=[

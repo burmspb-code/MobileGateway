@@ -1,13 +1,26 @@
 """Тесты индикации подключения на главном экране."""
 
 import asyncio
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import flet as ft
+import pytest
 
-from src.core.api_client import TokenCheckResult
+from src.core import storage_paths
+from src.core.api_client import ApiClient, TokenCheckResult
+from src.core.app_settings import AppSettings
 from src.core.config import ConnectionSettings
 from src.ui.app_shell import AppShell
+
+
+@pytest.fixture(autouse=True)
+def clean_module_storage(monkeypatch, tmp_path):
+    """Изолирует папки и список подключённых модулей для каждого теста."""
+    monkeypatch.setenv("EXTERNAL_STORAGE", str(tmp_path))
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path / "private"))
+    storage_paths.reset()
+    yield
+    storage_paths.reset()
 
 
 class _Page:
@@ -17,6 +30,15 @@ class _Page:
         """Создаёт страницу без дополнительных возможностей."""
         self.appbar = None
         self.services = []
+        self.dialog = None
+
+    def show_dialog(self, dialog):
+        """Запоминает открытый диалог."""
+        self.dialog = dialog
+
+    def pop_dialog(self):
+        """Закрывает запомненный диалог."""
+        self.dialog = None
 
     def update(self):
         """Пустое обновление."""
@@ -25,6 +47,46 @@ class _Page:
     def run_task(self, coroutine):
         """Игнорирует задачу, не запуская её."""
         pass
+
+
+class _Channel:
+    """Фиктивная запись канала."""
+
+    def __init__(self, topic: str):
+        """Сохраняет топик канала."""
+        self.topic = topic
+
+
+class _ChannelStore:
+    """Фиктивное хранилище каналов."""
+
+    def __init__(self, topics: list[str]):
+        """Сохраняет список топиков."""
+        self._topics = list(topics)
+
+    def channels(self) -> list[_Channel]:
+        """Возвращает все сохранённые каналы."""
+        return [_Channel(topic) for topic in self._topics]
+
+    def remove(self, topic: str) -> None:
+        """Удаляет канал по топику."""
+        if topic in self._topics:
+            self._topics.remove(topic)
+
+
+class _ChannelService:
+    """Фиктивный сервис push-каналов."""
+
+    def __init__(self, topics: list[str]):
+        """Готовит хранилище и список отписок."""
+        self.store = _ChannelStore(topics)
+        self.disconnected: list[str] = []
+
+    async def disconnect(self, topic: str) -> bool:
+        """Имитирует отписку от топика."""
+        self.store.remove(topic)
+        self.disconnected.append(topic)
+        return True
 
 
 class _ApiClient:
@@ -103,10 +165,216 @@ class _Store:
         """Ничего не сохраняет."""
         return None
 
+    def clear(self) -> None:
+        """Имитирует удаление сохранённых настроек."""
+        self._settings = ConnectionSettings(save_session=False)
+
 
 def _shell(settings: ConnectionSettings) -> AppShell:
     """Создаёт каркас приложения с фиктивной страницей."""
     return AppShell(_Page(), settings_store=_Store(settings))
+
+
+def test_clear_credentials_requires_confirmation():
+    """Учётные данные удаляются только после подтверждения в диалоге."""
+    page = _Page()
+    store = _Store(
+        ConnectionSettings(api_url="https://example.test", api_token="token")
+    )
+    shell = AppShell(page, settings_store=store)
+
+    asyncio.run(shell.clear_credentials())
+    assert page.dialog.title.value == "Удалить учётные данные?"
+
+    asyncio.run(shell._accept_destructive())
+    assert page.dialog is None
+    assert shell.connection_settings.api_url == ""
+    assert shell.settings_view.clear_credentials_button.disabled
+
+
+def test_clear_credentials_full_disconnect():
+    """Удаление данных отписывает от топиков и сбрасывает модули."""
+    page = _Page()
+    store = _Store(
+        ConnectionSettings(api_url="https://example.test", api_token="token")
+    )
+    channel_service = _ChannelService(["topic-1"])
+    shell = AppShell(
+        page, settings_store=store, channel_service=channel_service
+    )
+    shell.installed_modules.add("camera")
+    storage_paths.register("camera", ("video",))
+
+    asyncio.run(shell.clear_credentials())
+    assert "Текущий сервер будет отключен" in page.dialog.content.value
+
+    asyncio.run(shell._accept_destructive())
+
+    assert channel_service.disconnected == ["topic-1"]
+    assert shell.installed_modules.installed() == ()
+    assert storage_paths.registered_modules() == ()
+    assert shell.connection_settings.api_url == ""
+    assert not shell.home_view.module_panels.controls
+
+
+def test_delete_storage_requires_confirmation():
+    """Папка приложения удаляется только после подтверждения."""
+    page = _Page()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    storage_paths.ensure_base_dirs()
+    (storage_paths.root() / storage_paths.APP_FOLDER / "note.txt").write_text(
+        "data", encoding="utf-8"
+    )
+    assert storage_paths.app_folder_exists()
+
+    asyncio.run(shell.delete_storage())
+    assert page.dialog.title.value == "Удалить папку приложения?"
+
+    asyncio.run(shell._accept_destructive())
+    assert not storage_paths.app_folder_exists()
+    assert shell.settings_view.delete_storage_button.disabled
+
+
+def test_saving_credentials_unlocks_delete_button():
+    """После сохранения данных кнопка удаления разблокируется сразу."""
+    page = _Page()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    shell.open_settings()
+    assert shell.settings_view.clear_credentials_button.disabled
+
+    shell._on_settings_saved(
+        ConnectionSettings(api_url="https://example.test", api_token="token")
+    )
+
+    assert not shell.settings_view.clear_credentials_button.disabled
+
+
+def test_catalog_is_fetched_once_for_both_screens():
+    """Главный экран и настройки используют один запрос каталога."""
+    page = _Page()
+    client = MagicMock()
+    client.get_modules_info = AsyncMock(
+        return_value=MagicMock(total=0, present=0, enabled=0, modules=[])
+    )
+    shell = AppShell(
+        page,
+        settings_store=_Store(
+            ConnectionSettings(api_url="https://example.test", api_token="token")
+        ),
+        api_client=client,
+    )
+
+    asyncio.run(shell._refresh_capabilities())
+    asyncio.run(shell._refresh_modules_info())
+
+    assert client.get_modules_info.await_count == 1
+
+
+def test_open_settings_disables_buttons_when_nothing_left():
+    """При входе в настройки кнопки заблокированы, если данные уже удалены."""
+    page = _Page()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    storage_paths.delete_app_folder()
+
+    shell.open_settings()
+
+    assert shell.settings_view.clear_credentials_button.disabled
+    assert shell.settings_view.delete_storage_button.disabled
+
+
+def test_show_logs_dialog():
+    """Кнопка просмотра логов открывает диалог со списком файлов."""
+    page = _Page()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+
+    asyncio.run(shell.show_logs())
+
+    assert page.dialog is not None
+    assert page.dialog.title.value == "Служебные логи"
+    assert len(page.dialog.content.controls) == 1
+    assert page.dialog.content.controls[0].selectable
+    shell._close_logs_dialog()
+    assert page.dialog is None
+
+
+def test_open_settings_auto_refreshes_modules():
+    """При входе в настройки обновление модулей запускается само."""
+    page = _TaskPage()
+    shell = AppShell(
+        page,
+        settings_store=_Store(
+            ConnectionSettings(api_url="https://example.test", api_token="token")
+        ),
+        api_client=ApiClient(),
+    )
+
+    shell.open_settings()
+
+    assert shell.current_view == "settings"
+    assert any(
+        task.__qualname__.endswith("_refresh_modules_info") for task in page.tasks
+    )
+
+
+def test_request_storage_opens_native_settings(monkeypatch):
+    """Кнопка запроса доступа вызывает нативный сервис настроек."""
+    calls = []
+
+    async def open_details(self):
+        """Имитирует открытие системных настроек."""
+        calls.append("settings")
+
+    monkeypatch.setattr(AppSettings, "open_app_details", open_details)
+    shell = _shell(ConnectionSettings())
+
+    asyncio.run(shell.request_storage())
+
+    assert calls == ["settings"]
+
+
+def test_request_storage_shows_fallback_on_error(monkeypatch):
+    """При ошибке нативного сервиса пользователь получает подсказку."""
+    async def failed(self):
+        """Имитирует недоступность нативного сервиса."""
+        raise RuntimeError("method channel unavailable")
+
+    monkeypatch.setattr(AppSettings, "open_app_details", failed)
+    shell = _shell(ConnectionSettings())
+
+    asyncio.run(shell.request_storage())
+
+    assert "Настройках" in shell.home_view.action_result_text.value
+
+
+def test_installed_module_restores_folders_on_startup(tmp_path):
+    """Ранее подключённый модуль восстанавливает папки при запуске."""
+    config = tmp_path / "private"
+    config.mkdir()
+    (config / "installed_modules.json").write_text('["camera"]', encoding="utf-8")
+
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+
+    assert shell.installed_modules.installed() == ("camera",)
+    assert "camera" in storage_paths.registered_modules()
+    assert (tmp_path / "MobileGateway" / "camera" / "video").is_dir()
+    assert not (tmp_path / "MobileGateway" / "health").exists()
+
+
+def test_storage_dialog_explains_permission(monkeypatch, tmp_path):
+    """Если публичный корень недоступен, показывается объяснение доступа."""
+    blocked = tmp_path / "blocked"
+    blocked.write_text("", encoding="utf-8")
+    monkeypatch.setenv("EXTERNAL_STORAGE", str(blocked))
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path / "private"))
+    page = _Page()
+
+    AppShell(page, settings_store=_Store(ConnectionSettings()))
+
+    assert page.dialog is not None
+    assert page.dialog.title.value == "Доступ к файлам"
+    assert "системной папке приложения" in page.dialog.content.value
+    assert "MobileGateway" in page.dialog.content.value
+    assert [action.content for action in page.dialog.actions] == ["Открыть настройки"]
 
 
 def test_start_without_connection_does_not_poll_modules():
@@ -133,6 +401,7 @@ def test_open_camera_module_view_and_back():
     """Кнопка панели открывает окно камеры, «Назад» возвращает домой."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
 
+    shell.connect_module("camera")
     shell.open_module("camera")
 
     assert shell.current_view == "module:camera"
@@ -153,6 +422,7 @@ def test_open_health_module_hides_settings_button():
     """В окне здоровья шестерёнка настроек подключения не показывается."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
 
+    shell.connect_module("health")
     shell.open_module("health")
 
     assert shell.current_view == "module:health"
@@ -183,6 +453,7 @@ def test_opening_camera_refreshes_indicator():
         ),
     )
 
+    shell.connect_module("camera")
     shell.open_module("camera")
 
     assert any(
@@ -211,6 +482,7 @@ def test_open_health_module_view_and_back():
     """Окно здоровья открывается по имени модуля и возвращает домой."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
 
+    shell.connect_module("health")
     shell.open_module("health")
 
     assert shell.current_view == "module:health"

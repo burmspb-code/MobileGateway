@@ -4,6 +4,7 @@
 - [server_architecture_refactoring](./server_architecture_refactoring.md) - Рефакторинг по архитектуре сервера 🔄
 
 ## Завершённые темы
+- [save_camera_video](./closed/save_camera_video.md) - Сохранение видео камеры ✅
 - [camera_workspace](./closed/camera_workspace.md) - Рабочие окна модулей ✅
 - [api_contract_sync](./closed/api_contract_sync.md) - Синхронизация с контрактом API-server ✅
 - [health_module](./health_module.md) - Реализация модуля Health ✅

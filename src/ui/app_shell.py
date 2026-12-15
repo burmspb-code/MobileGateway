@@ -1,19 +1,42 @@
 """Каркас приложения: основная навигация и служебный экран настроек."""
 
+import asyncio
+
 import flet as ft
 
+from src.core import storage_paths
 from src.core.api_client import (
     ApiClient,
     HealthCheckResult,
     LoginResult,
     _format_health_check_result,
 )
+from src.core.app_log import LOGGER
+from src.core.app_settings import AppSettings
+from src.core.channel_store import ChannelRecord
 from src.core.config import ConnectionSettings
+from src.core.installed_modules import InstalledModulesStore
+from src.core.push_channel import (
+    EnvelopeError,
+    PushChannelEnvelope,
+    link_from_route,
+    looks_like_link,
+    parse_envelope,
+    parse_link,
+)
+from src.core.push_channels import ChannelConfirmError, ChannelService
+from src.core.qr_scanner import QrDetectedEvent, QrScanner
 from src.core.settings_store import SettingsStore
 from src.ui.views.camera_view import CameraView
 from src.ui.views.health_view import HealthView
 from src.ui.views.home_view import HomeView
 from src.ui.views.settings_view import SettingsView
+
+MODULE_KINDS = {
+    CameraView.MODULE_ID: CameraView.STORAGE_KINDS,
+    HealthView.MODULE_ID: HealthView.STORAGE_KINDS,
+}
+"""Типы папок, объявленные локальными модулями."""
 
 
 class AppShell(ft.Column):
@@ -25,6 +48,8 @@ class AppShell(ft.Column):
         app_title: str = "Mobile Gateway",
         settings_store: SettingsStore | None = None,
         api_client: ApiClient | None = None,
+        channel_service: ChannelService | None = None,
+        app_settings: AppSettings | None = None,
     ):
         """Создаёт вью, кнопки шапки и восстанавливает настройки подключения."""
         super().__init__()
@@ -32,6 +57,12 @@ class AppShell(ft.Column):
         self.app_title = app_title
         self.settings_store = settings_store
         self.api_client = api_client
+        self.channel_service = channel_service
+        self._qr_dialog: ft.AlertDialog | None = None
+        self._qr_scanner: QrScanner | None = None
+        self._qr_handled = False
+        self._confirm_dialog: ft.AlertDialog | None = None
+        self._confirm_action = None
         self.file_picker = ft.FilePicker()
         self._page.services.append(self.file_picker)
         self.expand = True
@@ -40,6 +71,31 @@ class AppShell(ft.Column):
         self.current_primary = "home"
         self.current_view = "home"
         self.connection_settings = self.settings_store.load() if self.settings_store else ConnectionSettings()
+        LOGGER.debug(
+            "settings_loaded",
+            configured=bool(self.connection_settings.api_url),
+            has_token=bool(self.connection_settings.api_token),
+            save_session=self.connection_settings.save_session,
+        )
+        if app_settings is None:
+            self.app_settings = AppSettings()
+            self._page.services.append(self.app_settings)
+        else:
+            self.app_settings = app_settings
+        self.installed_modules = InstalledModulesStore(page)
+        self._module_payload: dict | None = None
+        self._settings_modules_payload: dict | None = None
+        self._catalog_lock = asyncio.Lock()
+        self._catalog_payload: dict | None = None
+        self._catalog_error: str | None = None
+        self._catalog_loaded = False
+        restored = []
+        for name in self.installed_modules.installed():
+            kinds = MODULE_KINDS.get(name)
+            if kinds is not None:
+                storage_paths.register(name, kinds)
+                restored.append(name)
+        LOGGER.debug("modules_restored", modules=restored)
 
         self.home_view = HomeView(
             on_open_settings=self.open_settings,
@@ -51,7 +107,14 @@ class AppShell(ft.Column):
             on_camera_events=self._on_camera_events,
             on_camera_control=self._on_camera_control,
             on_open_module=self.open_module,
+            on_connect_module=self.connect_module,
+            on_push_connect=self.open_qr_scanner,
+            on_push_connect_link=self._connect_from_link,
+            on_push_select_channel=self._select_push_channel,
+            on_push_disconnect=self._disconnect_push_channel,
         )
+        self.home_view.set_installed_modules(self.installed_modules.installed())
+        self.home_view.set_supported_modules(MODULE_KINDS.keys())
         self.camera_view = CameraView(
             on_status=self._camera_status_data,
             on_events=self._camera_events_data,
@@ -73,7 +136,11 @@ class AppShell(ft.Column):
             on_save=self._on_settings_saved,
             on_login=self._on_login,
             on_refresh_modules=self._refresh_modules_info,
+            on_clear_credentials=self.clear_credentials,
+            on_delete_storage=self.delete_storage,
+            on_show_logs=self.show_logs,
         )
+        self.settings_view.set_installed_modules(self.installed_modules.installed())
 
         self.back_button = ft.IconButton(
             icon=ft.Icons.ARROW_BACK,
@@ -107,7 +174,9 @@ class AppShell(ft.Column):
         self._refreshing_capabilities = False
         self._refreshing_modules_info = False
         self._sync_home_summary()
-        
+        if app_settings is None and storage_paths.using_system_directory():
+            self._show_storage_permission_dialog()
+
         # При инициализации обновляем состояние кнопки обновления модулей
         has_connection = self._has_connection()
         self.settings_view.update_connection_state(has_connection)
@@ -125,16 +194,216 @@ class AppShell(ft.Column):
         )
 
     def open_settings(self):
-        """Открывает экран настроек."""
+        """Открывает экран настроек и обновляет информацию о модулях."""
         self.current_view = "settings"
         self._render()
-        
+
         # Обновляем состояние кнопки обновления модулей после перехода на экран
         self.settings_view.update_connection_state(self._has_connection())
+        self._sync_destructive_buttons()
+        if self._has_connection() and not self._refreshing_modules_info:
+            self._page.run_task(self._refresh_modules_info)
+
+    def _show_dialog(self, dialog: ft.AlertDialog):
+        """Показывает один диалог, предварительно закрыв предыдущий."""
+        if getattr(self, "_active_dialog", None) is not None:
+            try:
+                self._page.pop_dialog()
+            except Exception:
+                pass
+        self._active_dialog = dialog
+        self._page.show_dialog(dialog)
+
+    def _hide_dialog(self):
+        """Закрывает текущий диалог, если он открыт."""
+        if getattr(self, "_active_dialog", None) is not None:
+            try:
+                self._page.pop_dialog()
+            except Exception:
+                pass
+            self._active_dialog = None
+
+    def _show_storage_permission_dialog(self):
+        """Объясняет пользователю, зачем приложению доступ к файлам."""
+        dialog = ft.AlertDialog(
+            title=ft.Text("Доступ к файлам"),
+            content=ft.Text(
+                "Доступ к файлам не выдан. Папка MobileGateway будет размещена "
+                f"в системной папке приложения: {storage_paths.selected_directory()}. "
+                "На Android 9 она видна через файл-менеджер в разделе Android → data. "
+                "Чтобы хранить файлы в корне накопителя, выдайте разрешение и "
+                "удалите папку приложения в настройках."
+            ),
+            actions=[
+                ft.TextButton("Открыть настройки", on_click=self._open_storage_settings),
+            ],
+        )
+        self._storage_dialog = dialog
+        self._show_dialog(dialog)
+
+    def _close_storage_dialog(self, e=None):
+        """Закрывает диалог объяснения доступа к файлам."""
+        self._hide_dialog()
+        self._storage_dialog = None
+
+    async def _open_storage_settings(self, e=None):
+        """Открывает настройки разрешений приложения."""
+        self._close_storage_dialog()
+        await self.request_storage()
+
+    async def show_logs(self):
+        """Открывает окно с содержимым служебного лога."""
+        text = LOGGER.content() or "Логи пока пусты."
+        content = ft.Column(
+            scroll=ft.ScrollMode.ALWAYS,
+            height=360,
+            controls=[ft.Text(text, size=11, selectable=True)],
+        )
+        dialog = ft.AlertDialog(
+            title=ft.Text("Служебные логи"),
+            content=content,
+            actions=[ft.TextButton("Закрыть", on_click=self._close_logs_dialog)],
+        )
+        self._logs_dialog = dialog
+        self._show_dialog(dialog)
+
+    def _close_logs_dialog(self, e=None):
+        """Закрывает диалог просмотра логов."""
+        self._hide_dialog()
+        self._logs_dialog = None
+
+    async def request_storage(self):
+        """Открывает настройки разрешений приложения через нативный сервис."""
+        try:
+            await self.app_settings.open_app_details()
+        except Exception as error:
+            LOGGER.log("settings_open_failed", level="ERROR", error=str(error))
+            self.home_view.set_action_result(
+                "Не удалось открыть настройки. Найдите приложение "
+                "MobileGateway в Настройках → Приложениях и разрешите доступ к файлам."
+            )
+
+    def _sync_destructive_buttons(self):
+        """Блокирует кнопки удаления, если удалять уже нечего."""
+        credentials_present = bool(
+            self.connection_settings.api_url or self.connection_settings.api_token
+        )
+        self.settings_view.update_destructive_buttons(
+            credentials_present=credentials_present,
+            folder_present=storage_paths.app_folder_exists(),
+        )
+
+    def _confirm_destructive(self, title: str, text: str, action):
+        """Показывает диалог подтверждения перед удалением."""
+        self._confirm_action = action
+        dialog = ft.AlertDialog(
+            title=ft.Text(title),
+            content=ft.Text(text),
+            actions=[
+                ft.TextButton("Отмена", on_click=self._close_confirm_dialog),
+                ft.TextButton("Удалить", on_click=self._accept_destructive),
+            ],
+        )
+        self._confirm_dialog = dialog
+        self._show_dialog(dialog)
+
+    def _close_confirm_dialog(self, e=None):
+        """Закрывает диалог подтверждения без удаления."""
+        self._hide_dialog()
+        self._confirm_dialog = None
+        self._confirm_action = None
+
+    async def _accept_destructive(self, e=None):
+        """Закрывает диалог и выполняет подтверждённое удаление."""
+        action = self._confirm_action
+        self._close_confirm_dialog()
+        if action is not None:
+            await action()
+
+    async def clear_credentials(self):
+        """Запрашивает подтверждение и удаляет сохранённые учётные данные."""
+        self._confirm_destructive(
+            "Удалить учётные данные?",
+            "Текущий сервер будет отключен. Будут удалены адрес сервера, "
+            "логин и токен, а также список подключённых модулей и push-подписки. "
+            "Пароль на устройстве не хранится.",
+            self._do_clear_credentials,
+        )
+
+    async def _do_clear_credentials(self):
+        """Отключает текущий сервер: данные, модули и push-подписки."""
+        if self.channel_service is not None:
+            for channel in self.channel_service.store.channels():
+                try:
+                    await self.channel_service.disconnect(channel.topic)
+                except Exception as error:
+                    LOGGER.log(
+                        "push_unsubscribe_failed", level="ERROR", error=str(error)
+                    )
+        if self.settings_store is not None:
+            self.settings_store.clear()
+        self.connection_settings = ConnectionSettings(save_session=False)
+        self._invalidate_catalog()
+        self.installed_modules.clear()
+        storage_paths.reset()
+        self.settings_view.reset_credentials()
+        self.settings_view.set_installed_modules(())
+        self.home_view.set_installed_modules(())
+        self.home_view.notifications_view.set_channels([])
+        self._module_payload = None
+        self._settings_modules_payload = None
+        self.home_view.set_capabilities([])
+        self._sync_home_summary()
+        LOGGER.log("credentials_cleared")
+        LOGGER.debug("server_disconnected", modules=True, push=True)
+        self._sync_destructive_buttons()
+
+    async def delete_storage(self):
+        """Запрашивает подтверждение и удаляет папку приложения."""
+        self._confirm_destructive(
+            "Удалить папку приложения?",
+            "Будут удалены фото, видео, логи и события модулей. "
+            "Папка MobileGateway будет пересоздана при повторном запуске приложения.",
+            self._do_delete_storage,
+        )
+
+    async def _do_delete_storage(self):
+        """Удаляет папку приложения со всеми файлами модулей."""
+        LOGGER.log("storage_delete_requested")
+        LOGGER.debug("delete_directory_started")
+        _, deleted, errors = storage_paths.delete_app_folder()
+        self._settings_modules_payload = None
+        self.settings_view.set_modules_info(
+            {"total": 0, "present": 0, "enabled": 0, "modules": []}
+        )
+        if errors:
+            message = (
+                f"Удалено файлов: {deleted}. Не удалось удалить элементов: {errors}. "
+                "Проверьте разрешение приложения на доступ к файлам."
+            )
+        else:
+            message = "Папка MobileGateway удалена."
+        self._sync_destructive_buttons()
+        self.home_view.set_action_result(message)
+
+    def connect_module(self, name: str):
+        """Подключает модуль по выбору пользователя и создаёт его папки."""
+        kinds = MODULE_KINDS.get(name)
+        if kinds is None:
+            return
+        self.installed_modules.add(name)
+        storage_paths.register(name, kinds)
+        LOGGER.log("module_connected", module=name)
+        self.home_view.set_installed_modules(self.installed_modules.installed())
+        self.settings_view.set_installed_modules(self.installed_modules.installed())
+        if self._settings_modules_payload is not None:
+            self.settings_view.set_modules_info(self._settings_modules_payload)
+        if self._module_payload is not None:
+            self.home_view.set_capabilities([], self._module_payload)
 
     def open_module(self, name: str):
         """Открывает рабочее окно модуля по его имени."""
-        if name not in ("camera", "health"):
+        if name not in MODULE_KINDS or name not in self.installed_modules.installed():
             return
         self.current_view = f"module:{name}"
         self._render()
@@ -166,36 +435,44 @@ class AppShell(ft.Column):
             ],
             actions_alignment=ft.MainAxisAlignment.END,
         )
-        self._page.show_dialog(dialog)
+        self._show_dialog(dialog)
 
     def _discard_settings(self, dialog):
         """Отбрасывает изменения и возвращает на основной экран."""
         self.settings_view.revert()
-        self._page.pop_dialog()
+        self._hide_dialog()
         self._navigate_home()
 
     def _cancel_leave(self, dialog):
         """Закрывает диалог подтверждения без действий."""
-        self._page.pop_dialog()
+        self._hide_dialog()
 
     def _save_and_leave(self, dialog):
         """Сохраняет настройки и возвращает на основной экран."""
-        if self.settings_view.save_settings():
-            self._page.pop_dialog()
+        saved = self.settings_view.save_settings()
+        self._hide_dialog()
+        if saved:
             self._navigate_home()
-        else:
-            self._page.pop_dialog()
 
     def _on_settings_saved(self, settings: ConnectionSettings):
         """Применяет сохранённые настройки и сбрасывает статус проверки."""
         self.connection_settings = settings
+        self._invalidate_catalog()
         if self.settings_store:
             self.settings_store.save(settings)
+        LOGGER.debug(
+            "settings_saved",
+            api_url=settings.api_url,
+            username=settings.username,
+            timeout=settings.timeout,
+            save_session=settings.save_session,
+        )
         self._sync_home_summary()
         
         # Обновляем состояние кнопки обновления модулей
         has_connection = self._has_connection()
         self.settings_view.update_connection_state(has_connection)
+        self._sync_destructive_buttons()
 
         # Если есть подключение, обновляем capabilities и информацию о модулях
         if has_connection:
@@ -205,8 +482,11 @@ class AppShell(ft.Column):
     async def _on_login(self, settings: ConnectionSettings, username: str, password: str):
         """Запрашивает токен доступа у API-приложения mib_server."""
         if self.api_client is None:
+            LOGGER.debug("login_failed", reason="api_client_missing")
             return LoginResult(False, "", 0, "Клиент API не настроен.")
-        return await self.api_client.login(settings, username, password)
+        result = await self.api_client.login(settings, username, password)
+        LOGGER.debug("login_finished", ok=result.ok, message=result.message)
+        return result
 
     async def _validate_session(self):
         """Проверяет токен на сервере при запуске и обновляет статус."""
@@ -223,6 +503,7 @@ class AppShell(ft.Column):
         finally:
             self._validating_session = False
 
+        LOGGER.debug("session_checked", ok=result.ok, message=result.message)
         details = f"Адрес: {self.connection_settings.api_url}\n{result.message}"
         if result.ok:
             self.update_connection_status(
@@ -339,8 +620,60 @@ class AppShell(ft.Column):
 
         self._page.update()
 
-    async def _refresh_capabilities(self):
-        """Обновляет список модулей и возможностей с сервера."""
+    async def _load_catalog(self, force: bool = False) -> dict:
+        """Загружает каталог модулей один раз и кэширует результат."""
+        async with self._catalog_lock:
+            if self._catalog_loaded and not force:
+                if self._catalog_error is not None:
+                    raise RuntimeError(self._catalog_error)
+                return self._catalog_payload or {}
+            self._catalog_error = None
+            try:
+                info = await self.api_client.get_modules_info(self.connection_settings)
+                self._catalog_payload = {
+                    "total": info.total,
+                    "present": info.present,
+                    "enabled": info.enabled,
+                    "modules": [
+                        {
+                            "name": module.name,
+                            "title": module.title,
+                            "description": module.description,
+                            "client_description": module.client_description,
+                            "prefix": module.prefix,
+                            "version": module.version,
+                            "enabled": module.enabled,
+                            "present": module.present,
+                            "instructions": module.instructions,
+                            "endpoints_count": module.endpoints_count,
+                            "panels_count": module.panels_count,
+                        }
+                        for module in info.modules
+                    ],
+                }
+                LOGGER.debug(
+                    "module_catalog_loaded",
+                    total=info.total,
+                    present=info.present,
+                    enabled=info.enabled,
+                    modules=[module.name for module in info.modules],
+                )
+            except Exception as error:
+                self._catalog_error = str(error)
+                LOGGER.debug("module_catalog_load_failed", error=str(error))
+                raise
+            finally:
+                self._catalog_loaded = True
+            return self._catalog_payload or {}
+
+    def _invalidate_catalog(self) -> None:
+        """Сбрасывает кэш каталога после изменения подключения."""
+        self._catalog_loaded = False
+        self._catalog_payload = None
+        self._catalog_error = None
+
+    async def _refresh_capabilities(self, force: bool = False):
+        """Обновляет главный экран из общего каталога модулей."""
         if self.api_client is None or not self.connection_settings.api_token:
             self.home_view.loading_text.visible = False
             self.home_view._safe_update()
@@ -350,39 +683,16 @@ class AppShell(ft.Column):
 
         self._refreshing_capabilities = True
         try:
-            # Показываем загрузку
             self.home_view.set_capabilities([])
-            
-            # Панели главного экрана строятся только по каталогу модулей.
-            modules_info = await self.api_client.get_modules_info(self.connection_settings)
-
-            module_payload = {
-                "total": modules_info.total,
-                "present": modules_info.present,
-                "enabled": modules_info.enabled,
-                "modules": [
-                    {
-                        "name": module.name,
-                        "title": module.title,
-                        "description": module.description,
-                        "client_description": module.client_description,
-                        "prefix": module.prefix,
-                        "version": module.version,
-                        "enabled": module.enabled,
-                        "present": module.present,
-                        "instructions": module.instructions,
-                    }
-                    for module in modules_info.modules
-                ],
-            }
-            # Обновляем UI: только панели найденных модулей
-            self.home_view.set_capabilities([], module_payload)
-        except Exception as e:
-            # В случае ошибки показываем пустой список с сообщением об ошибке
-            self.home_view.set_capabilities(
-                [],
-                {"error": str(e)}
-            )
+            try:
+                payload = await self._load_catalog(force=force)
+            except Exception as error:
+                LOGGER.debug("capabilities_refresh_failed", error=str(error))
+                self.home_view.set_capabilities([], {"error": str(error)})
+                return
+            self._module_payload = payload
+            self.home_view.set_installed_modules(self.installed_modules.installed())
+            self.home_view.set_capabilities([], payload)
         finally:
             self._refreshing_capabilities = False
 
@@ -564,8 +874,118 @@ class AppShell(ft.Column):
         """Показывает сообщение пользователю на главном экране."""
         self.home_view.set_action_result(message, error=error)
 
-    async def _refresh_modules_info(self):
-        """Обновляет информацию о модулях для экрана настроек."""
+    def show_push_message(self, payload: dict):
+        """Показывает входящее уведомление в карточке уведомлений."""
+        self.home_view.notifications_view.add_message(payload)
+
+    def show_push_error(self, message: str):
+        """Показывает ошибку push-сервиса в карточке уведомлений."""
+        self.home_view.notifications_view.set_error(message)
+
+    def set_push_channels(self, channels: list[ChannelRecord]):
+        """Обновляет индикатор и кнопки каналов в карточке уведомлений."""
+        self.home_view.notifications_view.set_channels(
+            [channel.to_dict() for channel in channels]
+        )
+
+    def show_channel_message(self, message: dict):
+        """Показывает новое сообщение сохранённого канала."""
+        self.home_view.notifications_view.add_channel_message(message)
+
+    def show_channel_history(self, topic: str, sender: str, messages: list):
+        """Показывает историю сообщений выбранного канала."""
+        self.home_view.notifications_view.show_channel_history(topic, sender, messages)
+
+    def open_qr_scanner(self):
+        """Открывает диалог со сканером QR-кода подключения."""
+        self._qr_handled = False
+        self._qr_scanner = QrScanner(on_detected=self._on_qr_detected)
+        self._qr_dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Подключение по QR-коду"),
+            content=ft.Container(width=320, height=320, content=self._qr_scanner),
+            actions=[ft.TextButton("Отмена", on_click=self._close_qr_scanner)],
+        )
+        self._show_dialog(self._qr_dialog)
+
+    def _close_qr_scanner(self, e=None):
+        """Закрывает диалог сканера и освобождает камеру."""
+        if self._qr_dialog is not None:
+            self._hide_dialog()
+            self._qr_dialog = None
+        self._qr_scanner = None
+
+    async def _on_qr_detected(self, e: QrDetectedEvent):
+        """Обрабатывает распознанный QR: закрывает камеру и подключает канал."""
+        if self._qr_handled:
+            return
+        self._qr_handled = True
+        raw = e.raw or ""
+        self._close_qr_scanner()
+        await self._handle_channel_source(raw)
+
+    def _connect_from_link(self, link: str):
+        """Запускает подключение по ссылке, вставленной в карточку."""
+        self._page.run_task(self.handle_channel_link, link)
+
+    async def handle_channel_link(self, link: str):
+        """Обрабатывает ссылку подключения, открытую или вставленную в приложении."""
+        route = link_from_route(link)
+        if route is None:
+            self.show_push_error("Некорректная ссылка подключения")
+            return
+        await self._handle_channel_source(route)
+
+    async def _handle_channel_source(self, raw: str):
+        """Разбирает QR или ссылку и запускает подтверждение канала."""
+        try:
+            envelope = parse_link(raw) if looks_like_link(raw) else parse_envelope(raw)
+        except EnvelopeError as error:
+            self.show_push_error(str(error))
+            return
+        await self._connect_envelope(envelope)
+
+    async def _connect_envelope(self, envelope: PushChannelEnvelope):
+        """Подтверждает конверт через сервис каналов и обновляет UI."""
+        if self.channel_service is None:
+            self.show_push_error("Сервис push-каналов не настроен")
+            return
+        try:
+            record = await self.channel_service.connect(envelope)
+        except ChannelConfirmError as error:
+            LOGGER.debug("push_channel_confirm_failed", error=str(error))
+            self.show_push_error(str(error))
+        except Exception as error:
+            LOGGER.debug("push_channel_connect_failed", error=str(error))
+            self.show_push_error(f"Ошибка подключения канала: {error}")
+        else:
+            self._show_message(f"Канал {record.sender} подключён")
+
+    def _select_push_channel(self, topic: str):
+        """Открывает историю сообщений выбранного канала."""
+        if self.channel_service is None:
+            return
+        channel = self.channel_service.store.get_by_topic(topic)
+        if channel is not None:
+            self.show_channel_history(
+                topic, channel.sender, self.channel_service.store.history(topic)
+            )
+
+    def _disconnect_push_channel(self, topic: str):
+        """Запускает отписку и удаление канала по кнопке пользователя."""
+        if self.channel_service is not None:
+            self._page.run_task(self._do_disconnect, topic)
+
+    async def _do_disconnect(self, topic: str):
+        """Отписывается от топика и обновляет список каналов."""
+        try:
+            await self.channel_service.disconnect(topic)
+            self._show_message("Канал удалён, история очищена")
+        except Exception as error:
+            self.show_push_error(f"Не удалось отписаться: {error}")
+
+    async def _refresh_modules_info(self, force: bool = False):
+        """Обновляет экран настроек из общего каталога модулей."""
         if (
             self._refreshing_modules_info
             or self.api_client is None
@@ -578,43 +998,20 @@ class AppShell(ft.Column):
             return
 
         self._refreshing_modules_info = True
-        # Блокируем кнопку на время обновления
         if self.settings_view:
             self.settings_view.refresh_modules_button.disabled = True
             self.settings_view._safe_update()
         try:
-            # Получаем информацию о модулях
-            modules_info = await self.api_client.get_modules_info(self.connection_settings)
-            
-            # Обновляем UI в настройках
-            self.settings_view.set_modules_info(
-                {
-                    "total": modules_info.total,
-                    "present": modules_info.present,
-                    "enabled": modules_info.enabled,
-                    "modules": [
-                        {
-                            "name": module.name,
-                            "title": module.title,
-                            "description": module.description,
-                            "client_description": module.client_description,
-                            "version": module.version,
-                            "enabled": module.enabled,
-                            "present": module.present,
-                            "endpoints_count": module.endpoints_count,
-                            "panels_count": module.panels_count,
-                        }
-                        for module in modules_info.modules
-                    ]
-                }
-            )
-        except Exception as e:
-            # В случае ошибки показываем сообщение об ошибке
-            self.settings_view.modules_loading_text.value = f"Ошибка: {e!s}"
+            payload = await self._load_catalog(force=force)
+            self.settings_view.set_installed_modules(self.installed_modules.installed())
+            self._settings_modules_payload = payload
+            self.settings_view.set_modules_info(payload)
+        except Exception as error:
+            LOGGER.log("modules_refresh_failed", level="ERROR", error=str(error))
+            self.settings_view.modules_loading_text.value = f"Ошибка: {error!s}"
             self.settings_view.modules_loading_text.visible = True
         finally:
             self._refreshing_modules_info = False
-            # Разблокируем кнопку обновления
             if self.settings_view:
                 self.settings_view.refresh_modules_button.disabled = False
                 self.settings_view._safe_update()

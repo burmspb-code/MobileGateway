@@ -40,6 +40,7 @@ def test_login_success_parses_token():
     assert result.access_token == "token-123"
     assert result.expires_in == 2592000
     assert "30 дн." in result.message
+    assert "дн.." not in result.message
     assert captured["url"] == f"https://example.test{LOGIN_ENDPOINT}"
     assert captured["body"] == {"username": "user", "password": "secret"}
 

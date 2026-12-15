@@ -68,11 +68,40 @@ poetry run flet run --android main.py
 
 На Windows для сборки должен быть включён «Режим разработчика».
 
-```bash
-poetry run flet build apk
+Собираем только под `arm64-v8a`: сборка со всеми архитектурами включает `x86_64`, `arm64-v8a` и `armeabi-v7a` и даёт APK около 188 МБ вместо ~80–90 МБ.
+
+Одна команда (рекомендуемый способ):
+
+```powershell
+poetry run python scripts/build_apk.py
 ```
 
-Готовый файл появится в директории `build/apk/`.
+Скрипт сам выставляет `PYTHONIOENCODING=utf-8` (Rich иначе падает на cp1251 при выводе ✅) и `PIP_NO_CACHE_DIR=1` (иначе pip может взять битый кэш msgpack), выполняет два прохода `flet build apk --arch arm64-v8a` с `prepare_push.py` между ними и проверяет, что все расширения зарегистрированы.
+
+Ручной порядок тот же:
+
+```powershell
+$env:PYTHONIOENCODING='utf-8'
+$env:PIP_NO_CACHE_DIR='1'
+poetry run flet build apk --arch arm64-v8a
+poetry run python scripts/prepare_push.py
+poetry run flet build apk --arch arm64-v8a
+```
+
+Первый проход создаёт шаблон Flutter, `prepare_push.py` встраивает сервисы RuStore Push, QR-сканера и открытия настроек разрешений, второй проход собирает APK с ними. Без `prepare_push.py` панель уведомлений и кнопка перехода в настройки не будут работать.
+
+## Первый запуск и доступ к файлам
+
+1. Установить `build/apk/mobilegateway.apk` (package `ru.mib.mobilegateway`).
+2. При первом запуске появится диалог «Доступ к файлам» с объяснением: приложение сохраняет фото, видео, логи и события модулей. Нажать «Продолжить».
+3. Системный диалог Android запросит `WRITE_EXTERNAL_STORAGE` — подтвердить разрешение.
+4. Только после этого создаётся папка `/storage/emulated/0/MobileGateway` и скрытая `/storage/emulated/0/MobileGateway/.logs/app.jsonl`. Выбор корня сохраняется в приватном `storage_root.json`, поэтому последующие запуски используют тот же путь.
+5. Если разрешение не выдано, приложение работает с `Android/data/ru.mib.mobilegateway/files/MobileGateway` (Android 9) или приватным корнем — папка в корне накопителя не появится. Чтобы переключиться, нужно выдать разрешение и нажать «Удалить папку приложения» в настройках.
+6. После подключения к серверу модули отображаются серыми; кнопка «Подключить» активирует модуль и создаёт `MobileGateway/<модуль>/<video|photo|logs|events>`.
+
+Проверить результат можно через «Посмотреть логи»: первые строки содержат `app_installed` с `root=public` и `storage_permission_requested: granted=true`.
+
+Готовый файл — `build/apk/mobilegateway.apk`.
 
 ## Структура проекта
 

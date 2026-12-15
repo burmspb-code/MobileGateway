@@ -14,6 +14,12 @@ from src.core.media_info import parse_mp4_info
 class CameraView(ft.Column):
     """Рабочее окно модуля камеры с действиями по его API-эндпоинтам."""
 
+    MODULE_ID = "camera"
+    """Идентификатор модуля в реестре папок."""
+
+    STORAGE_KINDS = ("video", "photo", "logs", "events")
+    """Типы данных, которые сохраняет модуль камеры."""
+
     def __init__(
         self,
         on_status,

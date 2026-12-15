@@ -9,12 +9,18 @@ from src.core.config import LOGIN_ENDPOINT, ConnectionSettings
 class SettingsView(ft.Column):
     """Экран настроек подключения: ввод, валидация и сохранение."""
 
-    def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_login=None, on_refresh_modules=None):
+    def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_login=None, on_refresh_modules=None,
+                 on_clear_credentials=None, on_delete_storage=None,
+                 on_show_logs=None):
         """Создаёт форму настроек и карточку результата действий."""
         super().__init__()
         self.on_save = on_save
         self.on_login = on_login
         self.on_refresh_modules = on_refresh_modules
+        self.on_clear_credentials = on_clear_credentials
+        self.on_delete_storage = on_delete_storage
+        self.on_show_logs = on_show_logs
+        self._installed_modules: frozenset[str] = frozenset()
         self.expand = True
         self.spacing = 16
         self.scroll = ft.ScrollMode.AUTO
@@ -74,7 +80,7 @@ class SettingsView(ft.Column):
             hint_text="https://entry.mibdev.crazedns.ru",
             value=initial.api_url,
             keyboard_type=ft.KeyboardType.URL,
-            on_change=self._on_api_url_changed,
+            on_change=self._on_field_changed,
             border_radius=10,
         )
         self.login_url_hint = ft.Text(
@@ -85,12 +91,15 @@ class SettingsView(ft.Column):
         self.username_field = ft.TextField(
             label="Логин",
             hint_text="Логин для входа в API",
+            value=initial.username,
+            on_change=self._on_field_changed,
             border_radius=10,
         )
         self.password_field = ft.TextField(
             label="Пароль",
             password=True,
             can_reveal_password=True,
+            on_change=self._on_field_changed,
             border_radius=10,
         )
         self.api_token = ft.TextField(
@@ -99,6 +108,7 @@ class SettingsView(ft.Column):
             value=initial.api_token,
             password=True,
             can_reveal_password=True,
+            on_change=self._on_field_changed,
             border_radius=10,
         )
         self.timeout = ft.TextField(
@@ -106,11 +116,13 @@ class SettingsView(ft.Column):
             value=str(int(initial.timeout)) if initial.timeout.is_integer() else str(initial.timeout),
             suffix=ft.Text("сек"),
             keyboard_type=ft.KeyboardType.NUMBER,
+            on_change=self._on_field_changed,
             border_radius=10,
         )
         self.save_session_checkbox = ft.Checkbox(
             label="Сохранить настройки сессии",
             value=initial.save_session,
+            on_change=self._on_field_changed,
         )
         self.advanced_tile = ft.ExpansionTile(
             title=ft.Text("Дополнительно", size=14),
@@ -128,12 +140,6 @@ class SettingsView(ft.Column):
         self.token_status_text = ft.Text(
             "Токен не получен — нажмите «Войти и получить токен».",
             size=13,
-            color=ft.Colors.ON_SURFACE_VARIANT,
-        )
-
-        self.result_text = ft.Text(
-            "Действия с подключением пока не выполнялись.",
-            size=14,
             color=ft.Colors.ON_SURFACE_VARIANT,
         )
 
@@ -188,7 +194,18 @@ class SettingsView(ft.Column):
             ),
         )
 
-        self.result_card = ft.Card(
+        self.clear_credentials_button = ft.OutlinedButton(
+            "Удалить учетные данные",
+            icon=ft.Icons.DELETE,
+            on_click=self._on_clear_credentials,
+        )
+        self.delete_storage_button = ft.OutlinedButton(
+            "Удалить папку приложения",
+            icon=ft.Icons.DELETE,
+            on_click=self._on_delete_storage,
+        )
+
+        service_card = ft.Card(
             elevation=0,
             bgcolor=ft.Colors.SURFACE,
             shape=ft.RoundedRectangleBorder(
@@ -201,19 +218,62 @@ class SettingsView(ft.Column):
                     spacing=8,
                     controls=[
                         ft.Text(
-                            "Результат",
+                            "Служебные действия",
                             size=16,
                             weight=ft.FontWeight.W_600,
                         ),
-                        self.result_text,
+                        self.clear_credentials_button,
+                        self.delete_storage_button,
+                        ft.OutlinedButton(
+                            "Посмотреть логи",
+                            icon=ft.Icons.FOLDER,
+                            on_click=self._on_show_logs,
+                        ),
                     ],
                 ),
             ),
         )
 
-        self.controls = [form_card, self.modules_card, self.result_card]
+        self.controls = [form_card, self.modules_card, service_card]
         self._update_login_hint()
         self._update_token_status()
+        self.save_button.disabled = not self.has_unsaved_changes()
+
+    def update_destructive_buttons(
+        self, *, credentials_present: bool, folder_present: bool
+    ) -> None:
+        """Блокирует кнопки удаления, если удалять уже нечего."""
+        self.clear_credentials_button.disabled = not credentials_present
+        self.delete_storage_button.disabled = not folder_present
+        for button in (self.clear_credentials_button, self.delete_storage_button):
+            button.bgcolor = None if not button.disabled else ft.Colors.GREY_400
+        self._safe_update()
+
+    def set_installed_modules(self, names):
+        """Запоминает подключённые модули для индикаторов в карточках."""
+        self._installed_modules = frozenset(names)
+
+    def reset_credentials(self):
+        """Очищает поля формы после удаления сохранённых учётных данных."""
+        self._saved = ConnectionSettings()
+        self._apply_normalized(self._saved)
+        self.save_button.disabled = True
+        self.update_connection_state(False)
+
+    async def _on_clear_credentials(self, e=None):
+        """Передаёт команду удаления учётных данных каркасу приложения."""
+        if self.on_clear_credentials is not None:
+            await self.on_clear_credentials()
+
+    async def _on_delete_storage(self, e=None):
+        """Передаёт команду удаления папки приложения каркасу."""
+        if self.on_delete_storage is not None:
+            await self.on_delete_storage()
+
+    async def _on_show_logs(self, e=None):
+        """Передаёт команду просмотра логов каркасу приложения."""
+        if self.on_show_logs is not None:
+            await self.on_show_logs()
 
     def has_unsaved_changes(self) -> bool:
         """Возвращает True, если форма отличается от сохранённых настроек."""
@@ -230,6 +290,7 @@ class SettingsView(ft.Column):
     def revert(self):
         """Возвращает поля формы к сохранённым значениям."""
         self._apply_normalized(self._saved)
+        self.save_button.disabled = True
 
     def _parse_timeout(self) -> float:
         """Разбирает таймаут из поля ввода, при ошибке возвращает сохранённый."""
@@ -262,16 +323,6 @@ class SettingsView(ft.Column):
             return None, errors
         return settings.normalized(), []
 
-    def _show_message(self, message: str, *, error: bool = False):
-        """Показывает сообщение в карточке результата действий."""
-        self.result_text.value = message
-        self.result_text.color = ft.Colors.ERROR if error else ft.Colors.ON_SURFACE
-        self.update()
-
-    def _show_errors(self, errors: list[str]):
-        """Показывает список ошибок ввода в карточке результата."""
-        self._show_message("Ошибка ввода:\n- " + "\n- ".join(errors), error=True)
-
     def _apply_normalized(self, settings: ConnectionSettings):
         """Заполняет поля формы нормализованными значениями."""
         self.api_url.value = settings.api_url
@@ -294,13 +345,11 @@ class SettingsView(ft.Column):
             self.token_status_text.value = "Токен не получен — нажмите «Войти и получить токен»."
             self.token_status_text.color = ft.Colors.ON_SURFACE_VARIANT
 
-    def _on_api_url_changed(self, e):
-        """Обновляет подсказку с адресом входа при изменении адреса сервера."""
+    def _on_field_changed(self, e=None):
+        """Обновляет подсказку и состояние кнопки сохранения после ввода."""
         self._update_login_hint()
-        try:
-            self.update()
-        except RuntimeError:
-            pass
+        self.save_button.disabled = not self.has_unsaved_changes()
+        self._safe_update()
 
     def _update_login_hint(self):
         """Показывает итоговый адрес входа, который получится из адреса сервера."""
@@ -316,12 +365,12 @@ class SettingsView(ft.Column):
         """Валидирует и сохраняет настройки. Возвращает True при успехе."""
         settings, errors = self._read_form()
         if errors:
-            self._show_errors(errors)
             return False
 
         self._apply_normalized(settings)
         self._saved = settings
-        self._show_message("Настройки сохранены.")
+        self.save_button.disabled = True
+        self._safe_update()
         if self.on_save:
             self.on_save(settings)
         return True
@@ -334,37 +383,30 @@ class SettingsView(ft.Column):
         """Получает токен по логину и паролю и сохраняет его в настройках."""
         settings, errors = self._read_form()
         if errors:
-            self._show_errors(errors)
             return
 
         username = (self.username_field.value or "").strip()
         password = self.password_field.value or ""
         if not username or not password:
-            self._show_message("Укажите логин и пароль.", error=True)
             return
         if self.on_login is None:
-            self._show_message("Вход пока не подключён.", error=True)
             return
 
         self.login_button.disabled = True
-        self._show_message("Выполняем вход...")
 
         try:
             result = await self.on_login(settings, username, password)
         except Exception:
-            self._show_message("Неожиданная ошибка при входе.", error=True)
             return
         finally:
             self.login_button.disabled = False
             self.update()
 
         if not result.ok:
-            self._show_message(result.message, error=True)
             return
 
         self.api_token.value = result.access_token
         self.save_settings()
-        self._show_message(result.message)
 
     def set_modules_info(self, modules_info: dict, capabilities: list | None = None):
         """Обновляет информацию о модулях в интерфейсе."""
@@ -383,11 +425,11 @@ class SettingsView(ft.Column):
             # Общая информация
             total = modules_info.get("total", 0)
             present = modules_info.get("present", 0)
-            enabled = modules_info.get("enabled", 0)
-            
+            connected = len(self._installed_modules)
+
             self.modules_list.controls.append(
                 ft.Text(
-                    f"Всего модулей: {total} (на сервере: {present}, включено: {enabled})",
+                    f"Всего модулей: {total} (на сервере: {present}, подключено: {connected})",
                     size=14,
                     color=ft.Colors.ON_SURFACE_VARIANT,
                 )
@@ -410,9 +452,16 @@ class SettingsView(ft.Column):
 
     def _build_module_info_card(self, module: dict):
         """Строит карточку с информацией о модуле."""
-        status_color = ft.Colors.GREEN_500 if module.get("enabled") else ft.Colors.GREY_400
-        status_text = "Включен" if module.get("enabled") else "Отключен"
-        
+        connected = module.get("name", "") in self._installed_modules
+        status_color = ft.Colors.GREEN_500 if connected else ft.Colors.GREY_400
+        status_dot = ft.Container(
+            width=12,
+            height=12,
+            border_radius=6,
+            bgcolor=status_color,
+            tooltip="Подключён" if connected else "Не подключён",
+        )
+
         card = ft.Container(
             padding=12,
             bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
@@ -428,12 +477,7 @@ class SettingsView(ft.Column):
                                 size=14,
                                 weight=ft.FontWeight.W_600,
                             ),
-                            ft.Container(
-                                content=ft.Text(status_text, size=12, color=status_color),
-                                bgcolor=ft.Colors.SURFACE,
-                                padding=ft.Padding.symmetric(horizontal=8, vertical=2),
-                                border_radius=4,
-                            ),
+                            status_dot,
                         ],
                     ),
                     ft.Text(

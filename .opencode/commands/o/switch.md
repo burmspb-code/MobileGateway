@@ -1,6 +1,6 @@
 ---
 description: Сменить текущую тему (аргумент — название или номер)
-model: tokenharbor/deepseek-v4.1-flash:free
+model: zai/glm-4.7-flash
 ---
 
 Выполни сценарий «`/o/switch`» из `docs/workflow.md`. Выбранная тема: $ARGUMENTS.

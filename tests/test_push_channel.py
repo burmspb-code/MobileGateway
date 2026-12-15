@@ -1,11 +1,14 @@
-"""Тесты проверки универсального конверта v:2 и ссылки подключения."""
+"""Тесты разбора и проверки конверта v4."""
 
 import base64
 import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from src.core import push_channel
 from src.core.push_channel import (
     LINK_PATH,
     EnvelopeError,
@@ -15,123 +18,109 @@ from src.core.push_channel import (
     parse_envelope,
     parse_link,
 )
-from src.core.push_providers import ProviderRegistry
-from tests.signing import (
-    ENDPOINT,
+from tests.push_data import (
+    CERT,
+    CERT_SIG,
     ENDPOINT_HOST,
     LINK_HOST,
     PROVIDER_ID,
-    PROVIDER_SENDER,
-    install_verifier,
-    sign_envelope,
+    ROOT_KEY,
+    ROOT_PUBLIC_KEY,
+    b64u,
+    canonical_bytes,
+    ticket,
 )
 
-install_verifier()
 
-
-def make_envelope(**changes):
-    """Возвращает валидный конверт v:2 с возможными правками."""
-    payload = {
-        "code": "djact_secret_code",
-        "expires_at": None,
-        "sender": PROVIDER_SENDER,
-    }
-    payload.update(changes.pop("payload", {}))
-    envelope = {
-        "v": 2,
-        "action": "push_channel_confirm",
-        "provider": PROVIDER_ID,
-        "endpoint": ENDPOINT,
-        "payload": payload,
-    }
-    envelope.update(changes)
-    return sign_envelope(envelope)
+@pytest.fixture(autouse=True)
+def embedded_root(monkeypatch):
+    """Подменяет вшитый root-ключ тестовым на время каждого теста."""
+    monkeypatch.setattr(push_channel, "ROOT_PUBLIC_KEY", ROOT_PUBLIC_KEY)
 
 
 def make_link(envelope, host=LINK_HOST):
     """Кодирует конверт в каноническую ссылку с параметром d."""
-    canonical = json.dumps(envelope, sort_keys=True, separators=(",", ":"))
+    canonical = json.dumps(envelope, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     encoded = base64.urlsafe_b64encode(canonical.encode()).decode().rstrip("=")
     return f"https://{host}{LINK_PATH}?d={encoded}"
 
 
-def test_qr_envelope_is_parsed_and_provider_is_kept():
-    """QR разбирается, а провайдер и код попадают в модель."""
-    envelope = parse_envelope(json.dumps(make_envelope()))
+def test_ticket_is_parsed_and_certificate_is_kept():
+    """Конверт разбирается, сертификат и обе подписи сохраняются."""
+    envelope = parse_envelope(json.dumps(ticket()))
     assert isinstance(envelope, PushChannelEnvelope)
     assert envelope.provider == PROVIDER_ID
-    assert envelope.sender == PROVIDER_SENDER
-    assert envelope.code == "djact_secret_code"
+    assert envelope.request_id == "req_test_123456789"
+    assert envelope.cert == CERT
+    assert envelope.cert_sig == CERT_SIG
     assert envelope.endpoint.startswith(f"https://{ENDPOINT_HOST}/")
 
 
-def test_unknown_payload_fields_are_ignored():
-    """Поля старого веб-профиля не влияют на проверку конверта."""
-    envelope = make_envelope(
-        payload={
-            "wait_endpoint": "https://attacker.example/status/",
-            "wait_until": "2020-01-01T00:00:00+00:00",
-            "poll_interval_ms": 2500,
-        }
-    )
-    assert parse_envelope(envelope).code == "djact_secret_code"
+def test_new_provider_with_own_cert_is_accepted():
+    """Новый провайдер с сертификатом, подписанным root, не требует правки кода."""
+    other_key = Ed25519PrivateKey.generate()
+    other_cert = {
+        "provider": "brand_new",
+        "kid": "new-1",
+        "pub_key": b64u(
+            other_key.public_key().public_bytes(
+                serialization.Encoding.Raw, serialization.PublicFormat.Raw
+            )
+        ),
+        "expires_at": "2027-12-15T00:00:00Z",
+    }
+    cert_sig = b64u(ROOT_KEY.sign(canonical_bytes(other_cert)))
+    envelope = ticket(provider="brand_new")
+    envelope.pop("sig", None)
+    envelope["cert"] = other_cert
+    envelope["cert_sig"] = cert_sig
+    envelope["sig"] = b64u(other_key.sign(canonical_bytes(envelope)))
+
+    parsed = parse_envelope(envelope)
+    assert parsed.provider == "brand_new"
 
 
-def test_unsigned_or_tampered_envelope_is_rejected():
-    """Без подписи, с испорченной подписью или чужим kid конверт не проходит."""
-    envelope = make_envelope()
-    unsigned = {key: value for key, value in envelope.items() if key != "sig"}
-    with pytest.raises(EnvelopeError, match="нет подписи"):
-        parse_envelope(unsigned)
-
-    tampered = {**envelope, "sig": "AAAA"}
-    with pytest.raises(EnvelopeError, match="недействительна"):
-        parse_envelope(tampered)
-
-    with pytest.raises(EnvelopeError, match="Неизвестный идентификатор"):
-        parse_envelope({**envelope, "kid": "other"})
-
-
-def test_activation_code_is_not_exposed_in_repr():
-    """Код активации не должен попадать в логи через repr конверта."""
-    envelope = parse_envelope(make_envelope())
-    assert "djact_secret_code" not in repr(envelope)
+def test_tampered_signature_or_cert_is_rejected():
+    """Подмена подписи, сертификата или адреса ломает проверку."""
+    envelope = ticket()
+    with pytest.raises(EnvelopeError, match="конверта недействительна"):
+        parse_envelope({**envelope, "sig": "AAAA"})
+    with pytest.raises(EnvelopeError, match="сертификата недействительна"):
+        parse_envelope({**envelope, "cert_sig": "AAAA"})
+    with pytest.raises(EnvelopeError, match="другому провайдеру"):
+        parse_envelope({**envelope, "cert": {**CERT, "provider": "other"}})
 
 
 @pytest.mark.parametrize(
     "changes",
     [
-        {"v": 1},
         {"v": 3},
+        {"v": 5},
         {"action": "unknown"},
         {"provider": ""},
-        {"provider": "unknown_provider"},
+        {"request_id": ""},
         {"endpoint": "http://journal.mibdev.crazedns.ru/confirm/"},
-        {"endpoint": "https://attacker.example/confirm/"},
-        {"payload": {"code": ""}},
-        {"payload": {"sender": ""}},
-        {"payload": {"sender": "x" * 31}},
-        {"payload": {"sender": "Other App"}},
+        {"expires_at": "2020-01-01T00:00:00Z"},
+        {"expires_at": (datetime.now(UTC) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")},
     ],
 )
 def test_invalid_envelopes_are_rejected(changes):
-    """Старая версия, неизвестный провайдер, домен и поля отвергаются."""
+    """Неверная версия, поля или срок заявки отвергаются."""
     with pytest.raises(EnvelopeError):
-        parse_envelope(make_envelope(**changes))
+        parse_envelope(ticket(**changes))
 
 
-def test_expired_envelope_is_rejected():
-    """Истёкший expires_at требует нового QR, wait_until не считается сроком."""
-    expired = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
-    with pytest.raises(EnvelopeError, match="истёк"):
-        parse_envelope(make_envelope(payload={"expires_at": expired}))
+def test_any_https_endpoint_host_is_allowed():
+    """endpoint объявляет провайдер и защищён подписью; whitelist не нужна."""
+    envelope = ticket(endpoint="https://other.example.org/confirm/")
+    assert parse_envelope(envelope).endpoint.startswith("https://other.example.org/")
 
 
 def test_link_is_decoded_with_same_checks():
-    """Ссылка с d декодируется в тот же конверт и проходит те же проверки."""
-    envelope = make_envelope()
+    """Ссылка с d декодируется в тот же конверт и проходит обе проверки."""
+    envelope = ticket()
     parsed = parse_link(make_link(envelope))
-    assert parsed.code == envelope["payload"]["code"]
+    assert parsed.request_id == envelope["request_id"]
     assert parsed.provider == PROVIDER_ID
 
 
@@ -143,25 +132,11 @@ def test_route_link_is_extracted():
     assert looks_like_link(route)
 
 
-def test_link_with_other_host_is_accepted():
-    """Хост ссылки не проверяется по реестру — важен только конверт."""
-    parsed = parse_link(make_link(make_envelope(), host="other.example.org"))
-    assert parsed.provider == PROVIDER_ID
-
-
 def test_invalid_link_is_rejected():
     """Ссылка без корректного d или со старым путём не подходит."""
     with pytest.raises(EnvelopeError):
-        parse_link(f"https://other.example{LINK_PATH}?d=abc".replace("?d=abc", "?d=!!!"))
+        parse_link(f"https://{LINK_HOST}{LINK_PATH}?d=!!!")
     with pytest.raises(EnvelopeError):
         parse_link(f"https://{LINK_HOST}{LINK_PATH}")
     with pytest.raises(EnvelopeError):
         parse_link("https://burm-server.com/users/push-channel/link/?d=abc")
-
-
-def test_empty_registry_is_allowed_and_rejects_connection():
-    """Пустой реестр не ломает запуск, но не разрешает подключение."""
-    empty = ProviderRegistry({"providers": {}}, require_signature=False)
-    assert empty.provider_ids() == ()
-    with pytest.raises(EnvelopeError, match="Неизвестный провайдер"):
-        parse_envelope(make_envelope(), registry=empty)

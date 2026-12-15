@@ -11,7 +11,8 @@ class SettingsView(ft.Column):
 
     def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_login=None, on_refresh_modules=None,
                  on_clear_credentials=None, on_delete_storage=None,
-                 on_show_logs=None):
+                 on_show_logs=None, on_enroll=None, on_pair_request=None,
+                 on_pair_confirm=None):
         """Создаёт форму настроек и карточку результата действий."""
         super().__init__()
         self.on_save = on_save
@@ -20,6 +21,9 @@ class SettingsView(ft.Column):
         self.on_clear_credentials = on_clear_credentials
         self.on_delete_storage = on_delete_storage
         self.on_show_logs = on_show_logs
+        self.on_enroll = on_enroll
+        self.on_pair_request = on_pair_request
+        self.on_pair_confirm = on_pair_confirm
         self._installed_modules: frozenset[str] = frozenset()
         self.expand = True
         self.spacing = 16
@@ -205,6 +209,31 @@ class SettingsView(ft.Column):
             on_click=self._on_delete_storage,
         )
 
+        self.identity_code = ft.TextField(
+            label="Код регистрации устройства",
+            text_size=12,
+        )
+        self.enroll_button = ft.OutlinedButton(
+            "Привязать устройство",
+            icon=ft.Icons.LINK,
+            on_click=self._on_enroll,
+        )
+        self.pair_code = ft.TextField(
+            label="Код связывания второго устройства",
+            text_size=12,
+        )
+        self.pair_request_button = ft.OutlinedButton(
+            "Показать свой код",
+            icon=ft.Icons.QR_CODE,
+            on_click=self._on_pair_request,
+        )
+        self.pair_confirm_button = ft.OutlinedButton(
+            "Подтвердить код",
+            icon=ft.Icons.CHECK,
+            on_click=self._on_pair_confirm,
+        )
+        self.identity_status = ft.Text("", size=12)
+
         service_card = ft.Card(
             elevation=0,
             bgcolor=ft.Colors.SURFACE,
@@ -234,7 +263,34 @@ class SettingsView(ft.Column):
             ),
         )
 
-        self.controls = [form_card, self.modules_card, service_card]
+        identity_card = ft.Card(
+            elevation=0,
+            bgcolor=ft.Colors.SURFACE,
+            shape=ft.RoundedRectangleBorder(
+                radius=16,
+                side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
+            ),
+            content=ft.Container(
+                padding=16,
+                content=ft.Column(
+                    spacing=8,
+                    controls=[
+                        ft.Text(
+                            "Устройство и связывание",
+                            size=16,
+                            weight=ft.FontWeight.W_600,
+                        ),
+                        self.identity_code,
+                        self.enroll_button,
+                        self.pair_request_button,
+                        self.pair_code,
+                        self.pair_confirm_button,
+                        self.identity_status,
+                    ],
+                ),
+            ),
+        )
+        self.controls = [form_card, self.modules_card, identity_card, service_card]
         self._update_login_hint()
         self._update_token_status()
         self.save_button.disabled = not self.has_unsaved_changes()
@@ -274,6 +330,37 @@ class SettingsView(ft.Column):
         """Передаёт команду просмотра логов каркасу приложения."""
         if self.on_show_logs is not None:
             await self.on_show_logs()
+
+    def set_identity_status(self, text: str) -> None:
+        """Показывает результат операций с удостоверением устройства."""
+        self.identity_status.value = text
+        self._safe_update()
+
+    async def _on_enroll(self, e=None):
+        """Передаёт код регистрации identity-сервису."""
+        code = (self.identity_code.value or "").strip()
+        if not code:
+            self.set_identity_status("Введите код регистрации")
+            return
+        self.set_identity_status("Привязка устройства...")
+        if self.on_enroll is not None:
+            await self.on_enroll(code)
+
+    async def _on_pair_request(self, e=None):
+        """Запрашивает короткий код для связывания этого устройства."""
+        self.set_identity_status("Запрос кода связывания...")
+        if self.on_pair_request is not None:
+            await self.on_pair_request()
+
+    async def _on_pair_confirm(self, e=None):
+        """Подтверждает код другого устройства."""
+        code = (self.pair_code.value or "").strip()
+        if not code:
+            self.set_identity_status("Введите код связывания")
+            return
+        self.set_identity_status("Подтверждение кода...")
+        if self.on_pair_confirm is not None:
+            await self.on_pair_confirm(code)
 
     def has_unsaved_changes(self) -> bool:
         """Возвращает True, если форма отличается от сохранённых настроек."""

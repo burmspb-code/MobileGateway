@@ -4,22 +4,26 @@ import asyncio
 import base64
 import json
 
-import httpx
+import pytest
 
+from src.core import push_channel
 from src.core.channel_store import ChannelStore
 from src.core.push_channels import ChannelService
 from src.core.qr_scanner import QrDetectedEvent
 from src.ui.app_shell import AppShell
-from tests.signing import (
-    ENDPOINT,
+from tests.push_data import (
     LINK_HOST,
     PROVIDER_ID,
     PROVIDER_SENDER,
-    install_verifier,
-    sign_envelope,
+    ROOT_PUBLIC_KEY,
+    ticket,
 )
 
-install_verifier()
+
+@pytest.fixture(autouse=True)
+def embedded_root(monkeypatch):
+    """Подменяет вшитый root-ключ тестовым на время каждого теста."""
+    monkeypatch.setattr(push_channel, "ROOT_PUBLIC_KEY", ROOT_PUBLIC_KEY)
 
 
 class _Page:
@@ -65,47 +69,33 @@ class _Push:
 
 
 def make_envelope():
-    """Возвращает валидный QR-конверт контракта."""
-    return sign_envelope(
-        {
-            "v": 2,
-            "action": "push_channel_confirm",
-            "provider": PROVIDER_ID,
-            "endpoint": ENDPOINT,
-            "payload": {
-                "code": "djact_test",
-                "expires_at": None,
-                "sender": PROVIDER_SENDER,
-            },
-        }
-    )
+    """Возвращает валидный конверт v4 с тестовым сертификатом."""
+    return ticket()
 
 
 def make_link(envelope):
     """Кодирует конверт в ссылку с параметром d."""
-    canonical = json.dumps(envelope, sort_keys=True, separators=(",", ":"))
+    canonical = json.dumps(
+        envelope, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
     encoded = base64.urlsafe_b64encode(canonical.encode()).decode().rstrip("=")
     return f"https://{LINK_HOST}/app/push/link/?d={encoded}"
 
 
 def make_shell(tmp_path):
-    """Собирает AppShell с сервисом каналов на моковом HTTP-клиенте."""
+    """Собирает AppShell с сервисом каналов и тестовым подтверждением."""
     page = _Page()
     push = _Push()
     store = ChannelStore(tmp_path / "channels.json")
 
-    def handler(request):
-        """Возвращает успешный ответ confirm."""
-        return httpx.Response(
-            200,
-            json={
-                "detail": "Канал подтверждён.",
-                "push_topic": "dj_1",
-                "sender": "Daily Journal",
-            },
-        )
+    async def confirm(envelope):
+        """Возвращает успешное подтверждение провайдера."""
+        return {
+            "provider": envelope.provider,
+            "push_topic": "dj_1",
+            "sender": PROVIDER_SENDER,
+        }
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     holder: list = []
 
     def emit_channels(channels):
@@ -116,7 +106,7 @@ def make_shell(tmp_path):
     service = ChannelService(
         push,
         store,
-        client=client,
+        confirm=confirm,
         on_channels=emit_channels,
     )
     shell = AppShell(page, channel_service=service)

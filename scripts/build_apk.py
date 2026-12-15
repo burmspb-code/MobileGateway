@@ -15,6 +15,7 @@ EXPECTED_EXTENSIONS = (
     "app_settings.Extension()",
     "qr_scanner.Extension()",
     "rustore_push.Extension()",
+    "device_keys.Extension()",
 )
 """Расширения, которые обязательно должны попасть в финальную сборку."""
 

@@ -13,6 +13,7 @@ CONFIG = ROOT / "rustore_local.json"
 TEMPLATE = ROOT / "scripts/rustore_push_service.dart.tpl"
 QR_TEMPLATE = ROOT / "scripts/qr_scanner_service.dart.tpl"
 APP_SETTINGS_TEMPLATE = ROOT / "scripts/app_settings_service.dart.tpl"
+DEVICE_KEYS_TEMPLATE = ROOT / "scripts/device_keys_service.dart.tpl"
 FLUTTER = ROOT / "build/flutter"
 MAIN_ACTIVITY = (
     FLUTTER
@@ -53,6 +54,9 @@ def write_dart() -> None:
     (FLUTTER / "lib/app_settings_service.dart").write_text(
         APP_SETTINGS_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
     )
+    (FLUTTER / "lib/device_keys_service.dart").write_text(
+        DEVICE_KEYS_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
 
 
 def register_extension() -> None:
@@ -72,6 +76,9 @@ def register_extension() -> None:
         "import 'qr_scanner_service.dart' as qr_scanner;": "  qr_scanner.Extension(),",
         "import 'app_settings_service.dart' as app_settings;": (
             "  app_settings.Extension(),"
+        ),
+        "import 'device_keys_service.dart' as device_keys;": (
+            "  device_keys.Extension(),"
         ),
     }
     for import_line, extension_line in imports.items():
@@ -104,6 +111,13 @@ def patch_main_activity() -> None:
         "import androidx.core.content.ContextCompat\n"
         "import io.flutter.embedding.engine.FlutterEngine\n"
         "import io.flutter.plugin.common.MethodChannel\n"
+        "import android.security.keystore.KeyGenParameterSpec\n"
+        "import android.security.keystore.KeyProperties\n"
+        "import java.security.KeyPairGenerator\n"
+        "import java.security.KeyStore\n"
+        "import java.security.PrivateKey\n"
+        "import java.security.Signature\n"
+        "import java.util.Base64\n"
     )
     package_line = next(
         (line for line in text.splitlines() if line.startswith("package ")),
@@ -148,6 +162,61 @@ def patch_main_activity() -> None:
         "                            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),\n"
         "                            1001,\n"
         "                        )\n"
+        "                    }\n"
+        "                }\n"
+        "                else -> result.notImplemented()\n"
+        "            }\n"
+        "        }\n"
+        "\n"
+        "        MethodChannel(\n"
+        "            flutterEngine.dartExecutor.binaryMessenger,\n"
+        '            "ru.mib.mobilegateway/devicekeys",\n'
+        "        ).setMethodCallHandler { call, result ->\n"
+        '            val alias = "mg_device_key"\n'
+        '            when (call.method) {\n'
+        '                "generate" -> {\n'
+        "                    try {\n"
+        '                        val generator = KeyPairGenerator.getInstance("Ed25519", "AndroidKeyStore")\n'
+        "                        generator.initialize(\n"
+        "                            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN).build()\n"
+        "                        )\n"
+        "                        generator.generateKeyPair()\n"
+        '                        val store = KeyStore.getInstance("AndroidKeyStore")\n'
+        "                        store.load(null)\n"
+        "                        val raw = store.getCertificate(alias).publicKey.encoded.takeLast(32).toByteArray()\n"
+        "                        result.success(Base64.getUrlEncoder().withoutPadding().encodeToString(raw))\n"
+        "                    } catch (error: Exception) {\n"
+        '                        result.error("KEY_ERROR", error.message, null)\n'
+        "                    }\n"
+        "                }\n"
+        '                "publicKey" -> {\n'
+        "                    try {\n"
+        '                        val store = KeyStore.getInstance("AndroidKeyStore")\n'
+        "                        store.load(null)\n"
+        "                        val cert = store.getCertificate(alias)\n"
+        "                        if (cert == null) {\n"
+        "                            result.success(null)\n"
+        "                        } else {\n"
+        "                            val raw = cert.publicKey.encoded.takeLast(32).toByteArray()\n"
+        "                            result.success(Base64.getUrlEncoder().withoutPadding().encodeToString(raw))\n"
+        "                        }\n"
+        "                    } catch (error: Exception) {\n"
+        '                        result.error("KEY_ERROR", error.message, null)\n'
+        "                    }\n"
+        "                }\n"
+        '                "sign" -> {\n'
+        "                    try {\n"
+        '                        val data = Base64.getUrlDecoder().decode(call.argument<String>("data"))\n'
+        '                        val store = KeyStore.getInstance("AndroidKeyStore")\n'
+        "                        store.load(null)\n"
+        '                        val key = store.getKey(alias, null) as PrivateKey\n'
+        '                        val signer = Signature.getInstance("Ed25519")\n'
+        "                        signer.initSign(key)\n"
+        "                        signer.update(data)\n"
+        "                        val out = signer.sign()\n"
+        "                        result.success(Base64.getUrlEncoder().withoutPadding().encodeToString(out))\n"
+        "                    } catch (error: Exception) {\n"
+        '                        result.error("KEY_ERROR", error.message, null)\n'
         "                    }\n"
         "                }\n"
         "                else -> result.notImplemented()\n"
@@ -281,8 +350,8 @@ def main() -> None:
     patch_gradle_properties()
     patch_plugin_gradle()
     print(
-        f"RuStore Push, QR-сканер и настройки разрешений: сервисы, "
-        f"расширения и project_id={project_id} подготовлены"
+        f"RuStore Push, QR-сканер, настройки разрешений и ключи устройства: "
+        f"сервисы, расширения и project_id={project_id} подготовлены"
     )
 
 

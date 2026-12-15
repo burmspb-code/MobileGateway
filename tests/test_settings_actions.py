@@ -58,7 +58,7 @@ def test_service_buttons_call_callbacks():
     )
     buttons = [
         control
-        for control in view.controls[2].content.content.controls
+        for control in view.controls[-1].content.content.controls
         if isinstance(control, ft.OutlinedButton)
     ]
     assert [button.content for button in buttons] == [

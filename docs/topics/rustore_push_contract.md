@@ -23,7 +23,7 @@
   "v": 4,
   "action": "push_channel_confirm",
   "provider": "daily_journal",
-  "endpoint": "https://journal.mibdev.crazedns.ru/api/push-channel/confirm/",
+  "endpoint": "https://journal.mibdev.crazedns.ru/users/api/v1/push-channel/confirm/",
   "request_id": "<случайная строка, >= 128 бит энтропии>",
   "expires_at": "2026-12-15T18:10:00Z",
   "cert": {

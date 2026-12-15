@@ -58,7 +58,7 @@ CERT_SIG = b64u(ROOT_KEY.sign(canonical_bytes(CERT)))
 ENDPOINT_HOST = "journal.mibdev.crazedns.ru"
 """Хост confirm-эндпоинта тестового провайдера."""
 
-ENDPOINT = f"https://{ENDPOINT_HOST}/api/push-channel/confirm/"
+ENDPOINT = f"https://{ENDPOINT_HOST}/users/api/v1/push-channel/confirm/"
 """Confirm-эндпоинт тестового провайдера."""
 
 LINK_HOST = "entry.mibdev.crazedns.ru"

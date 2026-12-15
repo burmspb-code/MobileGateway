@@ -15,6 +15,7 @@ from src.core.push_channel import (
     parse_envelope,
     parse_link,
 )
+from src.core.push_providers import ProviderRegistry
 from tests.signing import (
     ENDPOINT,
     ENDPOINT_HOST,
@@ -156,3 +157,11 @@ def test_invalid_link_is_rejected():
         parse_link(f"https://{LINK_HOST}{LINK_PATH}")
     with pytest.raises(EnvelopeError):
         parse_link("https://burm-server.com/users/push-channel/link/?d=abc")
+
+
+def test_empty_registry_is_allowed_and_rejects_connection():
+    """Пустой реестр не ломает запуск, но не разрешает подключение."""
+    empty = ProviderRegistry({"providers": {}}, require_signature=False)
+    assert empty.provider_ids() == ()
+    with pytest.raises(EnvelopeError, match="Неизвестный провайдер"):
+        parse_envelope(make_envelope(), registry=empty)

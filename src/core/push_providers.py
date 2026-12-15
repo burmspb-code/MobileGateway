@@ -64,6 +64,8 @@ def verify_registry_signature(
     registry: dict, root_key_pem: str | bytes = ROOT_PUBLIC_KEY_PEM
 ) -> None:
     """Проверяет подпись реестра root-ключом, вшитым в приложение."""
+    if not root_key_pem:
+        raise ProviderError("Root-ключ не настроен: обновления реестра недоступны")
     signature = registry.get("sig")
     if not isinstance(signature, str) or not signature:
         raise ProviderError("В реестре нет подписи")
@@ -84,15 +86,23 @@ class ProviderRegistry:
         registry: dict | None = None,
         *,
         root_key_pem: str | bytes = ROOT_PUBLIC_KEY_PEM,
-        require_signature: bool = True,
+        require_signature: bool | None = None,
     ):
-        """Проверяет подпись реестра и разбирает записи провайдеров."""
-        data = FALLBACK_REGISTRY if registry is None else registry
+        """Проверяет реестр и разбирает записи провайдеров.
+
+        Встроенный реестр доверен как часть APK и подпись не требует;
+        загруженный с URL реестр проверяется root-ключом. Пустой реестр
+        допустим: это означает, что подписок на уведомления пока нет.
+        """
+        embedded = registry is None
+        data = FALLBACK_REGISTRY if embedded else registry
+        if require_signature is None:
+            require_signature = not embedded
         if require_signature:
             verify_registry_signature(data, root_key_pem)
         providers = data.get("providers")
-        if not isinstance(providers, dict) or not providers:
-            raise ProviderError("В реестре нет провайдеров")
+        if not isinstance(providers, dict):
+            raise ProviderError("В реестре нет раздела providers")
         self._providers = {
             str(provider_id): self._parse_provider(str(provider_id), item)
             for provider_id, item in providers.items()

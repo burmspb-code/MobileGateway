@@ -76,7 +76,9 @@ def install_verifier() -> None:
     push_providers.ROOT_PUBLIC_KEY_PEM = ROOT_PUBLIC_KEY_PEM
     push_providers.FALLBACK_REGISTRY = FALLBACK_REGISTRY
     push_channel.DEFAULT_REGISTRY = push_providers.ProviderRegistry(
-        FALLBACK_REGISTRY, root_key_pem=ROOT_PUBLIC_KEY_PEM
+        FALLBACK_REGISTRY,
+        root_key_pem=ROOT_PUBLIC_KEY_PEM,
+        require_signature=True,
     )
 
 

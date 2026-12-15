@@ -12,7 +12,7 @@ from src.core.app_log import (
     LOGGER,
     LOGGER_NAME,
     MAX_BYTES,
-    JsonFormatter,
+    HumanFormatter,
     SingleFileHandler,
 )
 from src.core.config import ConnectionSettings
@@ -40,7 +40,19 @@ def test_uses_standard_logging():
     assert LOGGER._logger.name == LOGGER_NAME
     assert isinstance(logging.getLogger(LOGGER_NAME), logging.Logger)
     assert any(isinstance(h, SingleFileHandler) for h in LOGGER._logger.handlers)
-    assert isinstance(LOGGER._logger.handlers[0].formatter, JsonFormatter)
+    assert isinstance(LOGGER._logger.handlers[0].formatter, HumanFormatter)
+
+
+def test_log_is_human_readable():
+    """Запись содержит уровень и детали в виде `ключ=значение`."""
+    LOGGER.debug("readable_event", module="camera", count=2)
+    line = [
+        row for row in LOGGER.content().splitlines() if "readable_event" in row
+    ][-1]
+    assert "DEBUG" in line
+    assert "module=camera" in line
+    assert "count=2" in line
+    assert "{" not in line
 
 
 def test_debug_logging_can_be_disabled(monkeypatch):

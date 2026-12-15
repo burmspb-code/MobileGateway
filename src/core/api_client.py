@@ -285,7 +285,7 @@ class ApiClient:
             expires_in = 0
 
         if expires_in >= 86400 and expires_in % 86400 == 0:
-            lifetime = f"действует {expires_in // 86400} дн."
+            lifetime = f"действует {expires_in // 86400} дн"
         elif expires_in > 0:
             lifetime = f"действует {expires_in} сек"
         else:

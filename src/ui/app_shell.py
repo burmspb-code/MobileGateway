@@ -1,5 +1,7 @@
 """Каркас приложения: основная навигация и служебный экран настроек."""
 
+import asyncio
+
 import flet as ft
 
 from src.core import storage_paths
@@ -79,6 +81,10 @@ class AppShell(ft.Column):
         self.installed_modules = InstalledModulesStore(page)
         self._module_payload: dict | None = None
         self._settings_modules_payload: dict | None = None
+        self._catalog_lock = asyncio.Lock()
+        self._catalog_payload: dict | None = None
+        self._catalog_error: str | None = None
+        self._catalog_loaded = False
         restored = []
         for name in self.installed_modules.installed():
             kinds = MODULE_KINDS.get(name)
@@ -164,7 +170,6 @@ class AppShell(ft.Column):
         self._refreshing_capabilities = False
         self._refreshing_modules_info = False
         self._sync_home_summary()
-        LOGGER.log("app_start", root=str(storage_paths.root()))
         if storage_paths.using_system_directory():
             self._show_storage_permission_dialog()
 
@@ -334,6 +339,7 @@ class AppShell(ft.Column):
         if self.settings_store is not None:
             self.settings_store.clear()
         self.connection_settings = ConnectionSettings(save_session=False)
+        self._invalidate_catalog()
         self.installed_modules.clear()
         storage_paths.reset()
         self.settings_view.reset_credentials()
@@ -447,6 +453,7 @@ class AppShell(ft.Column):
     def _on_settings_saved(self, settings: ConnectionSettings):
         """Применяет сохранённые настройки и сбрасывает статус проверки."""
         self.connection_settings = settings
+        self._invalidate_catalog()
         if self.settings_store:
             self.settings_store.save(settings)
         LOGGER.debug(
@@ -609,8 +616,60 @@ class AppShell(ft.Column):
 
         self._page.update()
 
-    async def _refresh_capabilities(self):
-        """Обновляет список модулей и возможностей с сервера."""
+    async def _load_catalog(self, force: bool = False) -> dict:
+        """Загружает каталог модулей один раз и кэширует результат."""
+        async with self._catalog_lock:
+            if self._catalog_loaded and not force:
+                if self._catalog_error is not None:
+                    raise RuntimeError(self._catalog_error)
+                return self._catalog_payload or {}
+            self._catalog_error = None
+            try:
+                info = await self.api_client.get_modules_info(self.connection_settings)
+                self._catalog_payload = {
+                    "total": info.total,
+                    "present": info.present,
+                    "enabled": info.enabled,
+                    "modules": [
+                        {
+                            "name": module.name,
+                            "title": module.title,
+                            "description": module.description,
+                            "client_description": module.client_description,
+                            "prefix": module.prefix,
+                            "version": module.version,
+                            "enabled": module.enabled,
+                            "present": module.present,
+                            "instructions": module.instructions,
+                            "endpoints_count": module.endpoints_count,
+                            "panels_count": module.panels_count,
+                        }
+                        for module in info.modules
+                    ],
+                }
+                LOGGER.debug(
+                    "module_catalog_loaded",
+                    total=info.total,
+                    present=info.present,
+                    enabled=info.enabled,
+                    modules=[module.name for module in info.modules],
+                )
+            except Exception as error:
+                self._catalog_error = str(error)
+                LOGGER.debug("module_catalog_load_failed", error=str(error))
+                raise
+            finally:
+                self._catalog_loaded = True
+            return self._catalog_payload or {}
+
+    def _invalidate_catalog(self) -> None:
+        """Сбрасывает кэш каталога после изменения подключения."""
+        self._catalog_loaded = False
+        self._catalog_payload = None
+        self._catalog_error = None
+
+    async def _refresh_capabilities(self, force: bool = False):
+        """Обновляет главный экран из общего каталога модулей."""
         if self.api_client is None or not self.connection_settings.api_token:
             self.home_view.loading_text.visible = False
             self.home_view._safe_update()
@@ -620,49 +679,16 @@ class AppShell(ft.Column):
 
         self._refreshing_capabilities = True
         try:
-            # Показываем загрузку
             self.home_view.set_capabilities([])
-            
-            # Панели главного экрана строятся только по каталогу модулей.
-            modules_info = await self.api_client.get_modules_info(self.connection_settings)
-
-            module_payload = {
-                "total": modules_info.total,
-                "present": modules_info.present,
-                "enabled": modules_info.enabled,
-                "modules": [
-                    {
-                        "name": module.name,
-                        "title": module.title,
-                        "description": module.description,
-                        "client_description": module.client_description,
-                        "prefix": module.prefix,
-                        "version": module.version,
-                        "enabled": module.enabled,
-                        "present": module.present,
-                        "instructions": module.instructions,
-                    }
-                    for module in modules_info.modules
-                ],
-            }
-            LOGGER.debug(
-                "capabilities_refreshed",
-                total=modules_info.total,
-                present=modules_info.present,
-                enabled=modules_info.enabled,
-                modules=[module.name for module in modules_info.modules],
-            )
-            # Обновляем UI: только панели найденных модулей
-            self._module_payload = module_payload
+            try:
+                payload = await self._load_catalog(force=force)
+            except Exception as error:
+                LOGGER.debug("capabilities_refresh_failed", error=str(error))
+                self.home_view.set_capabilities([], {"error": str(error)})
+                return
+            self._module_payload = payload
             self.home_view.set_installed_modules(self.installed_modules.installed())
-            self.home_view.set_capabilities([], module_payload)
-        except Exception as e:
-            LOGGER.debug("capabilities_refresh_failed", error=str(e))
-            # В случае ошибки показываем пустой список с сообщением об ошибке
-            self.home_view.set_capabilities(
-                [],
-                {"error": str(e)}
-            )
+            self.home_view.set_capabilities([], payload)
         finally:
             self._refreshing_capabilities = False
 
@@ -954,8 +980,8 @@ class AppShell(ft.Column):
         except Exception as error:
             self.show_push_error(f"Не удалось отписаться: {error}")
 
-    async def _refresh_modules_info(self):
-        """Обновляет информацию о модулях для экрана настроек."""
+    async def _refresh_modules_info(self, force: bool = False):
+        """Обновляет экран настроек из общего каталога модулей."""
         if (
             self._refreshing_modules_info
             or self.api_client is None
@@ -968,50 +994,20 @@ class AppShell(ft.Column):
             return
 
         self._refreshing_modules_info = True
-        # Блокируем кнопку на время обновления
         if self.settings_view:
             self.settings_view.refresh_modules_button.disabled = True
             self.settings_view._safe_update()
         try:
-            # Получаем информацию о модулях
-            modules_info = await self.api_client.get_modules_info(self.connection_settings)
-
-            # Обновляем UI в настройках
+            payload = await self._load_catalog(force=force)
             self.settings_view.set_installed_modules(self.installed_modules.installed())
-            self._settings_modules_payload = {
-                    "total": modules_info.total,
-                    "present": modules_info.present,
-                    "enabled": modules_info.enabled,
-                    "modules": [
-                        {
-                            "name": module.name,
-                            "title": module.title,
-                            "description": module.description,
-                            "client_description": module.client_description,
-                            "version": module.version,
-                            "enabled": module.enabled,
-                            "present": module.present,
-                            "endpoints_count": module.endpoints_count,
-                            "panels_count": module.panels_count,
-                        }
-                        for module in modules_info.modules
-                    ]
-                }
-            LOGGER.debug(
-                "module_catalog_refreshed",
-                total=modules_info.total,
-                present=modules_info.present,
-                modules=[module.name for module in modules_info.modules],
-            )
-            self.settings_view.set_modules_info(self._settings_modules_payload)
-        except Exception as e:
-            # В случае ошибки показываем сообщение об ошибке
-            LOGGER.log("modules_refresh_failed", level="ERROR", error=str(e))
-            self.settings_view.modules_loading_text.value = f"Ошибка: {e!s}"
+            self._settings_modules_payload = payload
+            self.settings_view.set_modules_info(payload)
+        except Exception as error:
+            LOGGER.log("modules_refresh_failed", level="ERROR", error=str(error))
+            self.settings_view.modules_loading_text.value = f"Ошибка: {error!s}"
             self.settings_view.modules_loading_text.visible = True
         finally:
             self._refreshing_modules_info = False
-            # Разблокируем кнопку обновления
             if self.settings_view:
                 self.settings_view.refresh_modules_button.disabled = False
                 self.settings_view._safe_update()

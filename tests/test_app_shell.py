@@ -1,7 +1,7 @@
 """Тесты индикации подключения на главном экране."""
 
 import asyncio
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import flet as ft
 import pytest
@@ -247,6 +247,27 @@ def test_saving_credentials_unlocks_delete_button():
     )
 
     assert not shell.settings_view.clear_credentials_button.disabled
+
+
+def test_catalog_is_fetched_once_for_both_screens():
+    """Главный экран и настройки используют один запрос каталога."""
+    page = _Page()
+    client = MagicMock()
+    client.get_modules_info = AsyncMock(
+        return_value=MagicMock(total=0, present=0, enabled=0, modules=[])
+    )
+    shell = AppShell(
+        page,
+        settings_store=_Store(
+            ConnectionSettings(api_url="https://example.test", api_token="token")
+        ),
+        api_client=client,
+    )
+
+    asyncio.run(shell._refresh_capabilities())
+    asyncio.run(shell._refresh_modules_info())
+
+    assert client.get_modules_info.await_count == 1
 
 
 def test_open_settings_disables_buttons_when_nothing_left():

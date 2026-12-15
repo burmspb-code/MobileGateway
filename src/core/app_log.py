@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 from src.core import storage_paths
@@ -46,18 +46,25 @@ def _redact(value: object) -> object:
     return value
 
 
-class JsonFormatter(logging.Formatter):
-    """Форматирует запись в строку JSONL."""
+class HumanFormatter(logging.Formatter):
+    """Форматирует запись в читаемую строку с деталями `ключ=значение`."""
 
     def format(self, record: logging.LogRecord) -> str:
-        """Собирает время, уровень, событие и детали в JSON."""
-        payload = {
-            "time": datetime.fromtimestamp(record.created, UTC).isoformat(),
-            "level": record.levelname,
-            "event": record.getMessage(),
-            "details": _redact(getattr(record, "details", None) or {}),
-        }
-        return json.dumps(payload, ensure_ascii=False)
+        """Собирает время, уровень, событие и детали в одну строку."""
+        stamp = datetime.fromtimestamp(record.created).astimezone().strftime(
+            "%d.%m %H:%M:%S"
+        )
+        details = _redact(getattr(record, "details", None) or {})
+        parts = [f"{key}={_display(value)}" for key, value in details.items()]
+        suffix = f": {', '.join(parts)}" if parts else ""
+        return f"{stamp} {record.levelname:<7} {record.getMessage()}{suffix}"
+
+
+def _display(value: object) -> str:
+    """Превращает значение деталей в читаемый текст."""
+    if isinstance(value, (dict, list, tuple)):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return str(value)
 
 
 class SingleFileHandler(logging.Handler):
@@ -96,7 +103,7 @@ class AppLogger:
             isinstance(handler, SingleFileHandler) for handler in self._logger.handlers
         ):
             handler = SingleFileHandler()
-            handler.setFormatter(JsonFormatter())
+            handler.setFormatter(HumanFormatter())
             self._logger.addHandler(handler)
 
     def log(self, event: str, level: str = "INFO", **details: object) -> None:

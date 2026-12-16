@@ -97,6 +97,7 @@ MobileGateway/
 Проект следует правилам, описанным в:
 - `AGENTS.md` - правила для агентов
 - `docs/topics/INDEX.md` - реестр тем разработки
+- `docs/trusted-device-instruction.md` - требование привязки push-канала к доверенному device_id пользователя
 
 ### Тестирование
 

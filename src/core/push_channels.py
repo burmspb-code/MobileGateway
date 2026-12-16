@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from src.core.channel_store import ChannelRecord, ChannelStore
-from src.core.identity import IdentityError
+from src.core.identity import IdentityError, IdentityRequestError
 from src.core.push import Push
 from src.core.push_channel import PushChannelEnvelope
 
@@ -18,7 +18,15 @@ ConfirmCallback = Callable[[PushChannelEnvelope], Awaitable[dict]]
 
 
 class ChannelConfirmError(Exception):
-    """Сервер не подтвердил код активации канала."""
+    """Сервер не подтвердил заявку на канал."""
+
+    def __init__(
+        self, message: str, *, code: str = "", detail: str = ""
+    ) -> None:
+        """Сохраняет код и текст ошибки провайдера для UI."""
+        super().__init__(message)
+        self.code = code
+        self.detail = detail
 
 
 @dataclass(frozen=True)
@@ -148,6 +156,10 @@ class ChannelService:
             raise ChannelConfirmError("Подтверждение каналов не настроено")
         try:
             response = await self._confirm(envelope)
+        except IdentityRequestError as error:
+            raise ChannelConfirmError(
+                error.detail or error.code, code=error.code, detail=error.detail
+            ) from error
         except IdentityError as error:
             raise ChannelConfirmError(str(error)) from error
 

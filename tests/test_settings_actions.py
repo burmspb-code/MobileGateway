@@ -7,6 +7,14 @@ import flet as ft
 from src.ui.views.settings_view import SettingsView
 
 
+def test_device_id_is_shown_and_selectable():
+    """ID устройства показывается в настройках как выделяемый текст."""
+    view = SettingsView()
+    view.set_device_id("dev_" + "a" * 32)
+    assert view.device_id_text.value == "dev_" + "a" * 32
+    assert view.device_id_text.selectable
+
+
 def test_module_info_uses_installed_indicator():
     """Индикатор зелёный только у подключённого модуля."""
     view = SettingsView()

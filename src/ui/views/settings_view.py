@@ -233,6 +233,7 @@ class SettingsView(ft.Column):
             on_click=self._on_pair_confirm,
         )
         self.identity_status = ft.Text("", size=12)
+        self.device_id_text = ft.Text("", size=12, selectable=True)
 
         service_card = ft.Card(
             elevation=0,
@@ -285,6 +286,13 @@ class SettingsView(ft.Column):
                         self.pair_request_button,
                         self.pair_code,
                         self.pair_confirm_button,
+                        ft.Text("ID устройства", size=12, weight=ft.FontWeight.W_600),
+                        self.device_id_text,
+                        ft.Text(
+                            "Укажите этот ID в Daily Journal, которое запрашивает push-канал",
+                            size=11,
+                            color=ft.Colors.ON_SURFACE_VARIANT,
+                        ),
                         self.identity_status,
                     ],
                 ),
@@ -334,6 +342,11 @@ class SettingsView(ft.Column):
     def set_identity_status(self, text: str) -> None:
         """Показывает результат операций с удостоверением устройства."""
         self.identity_status.value = text
+        self._safe_update()
+
+    def set_device_id(self, device_id: str) -> None:
+        """Показывает ID устройства для ручного ввода в Daily Journal."""
+        self.device_id_text.value = device_id
         self._safe_update()
 
     async def _on_enroll(self, e=None):

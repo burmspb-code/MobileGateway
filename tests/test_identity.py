@@ -17,6 +17,7 @@ import src.core.identity as identity_module
 from src.core.identity import (
     IdentityClient,
     IdentityError,
+    IdentityRequestError,
     IdentityStore,
     canonical_bytes,
 )
@@ -250,6 +251,80 @@ def test_confirm_channel_verifies_signed_response(tmp_path, monkeypatch):
         base64.urlsafe_b64decode(keys.public_value + "==")
     )
     key.verify(base64.urlsafe_b64decode(padded), canonical_bytes(signed))
+    asyncio.run(http.aclose())
+
+
+def test_confirm_channel_keeps_structured_error(tmp_path, monkeypatch):
+    """Ошибка 403 сохраняет код и текст и не повторяется."""
+    import src.core.push_channel as push_channel
+    from tests.push_data import ROOT_PUBLIC_KEY as TEST_ROOT
+    from tests.push_data import ticket
+
+    monkeypatch.setattr(push_channel, "ROOT_PUBLIC_KEY", TEST_ROOT)
+    envelope = push_channel.parse_envelope(ticket())
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Возвращает структурированную ошибку провайдера."""
+        requests.append(request)
+        return httpx.Response(
+            403,
+            json={"error": "device_not_allowed", "detail": "Устройство не доверенное"},
+        )
+
+    client, http, _ = make_client(tmp_path, handler, monkeypatch)
+    client._state["identity"] = identity_doc(client.device_id)
+
+    with pytest.raises(IdentityRequestError) as raised:
+        asyncio.run(client.confirm_channel(envelope))
+
+    assert raised.value.code == "device_not_allowed"
+    assert raised.value.detail == "Устройство не доверенное"
+    assert raised.value.status == 403
+    assert str(raised.value) == "Устройство не доверенное"
+    assert len(requests) == 1
+    asyncio.run(http.aclose())
+
+
+def test_confirm_channel_retries_429(tmp_path, monkeypatch):
+    """На 429 запрос повторяется и второй ответ принимается."""
+    import src.core.push_channel as push_channel
+    from tests.push_data import (
+        PROVIDER_KEY,
+        b64u,
+        canonical_bytes,
+        ticket,
+    )
+    from tests.push_data import (
+        ROOT_PUBLIC_KEY as TEST_ROOT,
+    )
+
+    monkeypatch.setattr(push_channel, "ROOT_PUBLIC_KEY", TEST_ROOT)
+    envelope = push_channel.parse_envelope(ticket())
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Первый ответ — 429, второй — подписанное подтверждение."""
+        requests.append(request)
+        if len(requests) == 1:
+            return httpx.Response(429, json={"error": "throttled", "detail": "лимит"})
+        response = {
+            "v": 1,
+            "provider": envelope.provider,
+            "push_topic": "dj_retried",
+            "sender": "Daily Journal",
+            "request_id": envelope.request_id,
+            "issued_at": "2026-12-15T18:09:31Z",
+        }
+        response["sig"] = b64u(PROVIDER_KEY.sign(canonical_bytes(response)))
+        return httpx.Response(200, json=response)
+
+    client, http, _ = make_client(tmp_path, handler, monkeypatch)
+    client._state["identity"] = identity_doc(client.device_id)
+    result = asyncio.run(client.confirm_channel(envelope))
+
+    assert result["push_topic"] == "dj_retried"
+    assert len(requests) == 2
     asyncio.run(http.aclose())
 
 

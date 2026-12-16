@@ -226,3 +226,26 @@ def test_handlers_are_dispatched_by_type_with_generic_fallback(tmp_path):
     assert len(typed) == 1
     assert len(generic) == 1
     assert generic[0].type == "brand_new_type"
+
+
+def test_confirm_error_detail_is_not_lost(tmp_path):
+    """Код и текст ошибки провайдера доходят до ChannelConfirmError."""
+    from src.core.identity import IdentityRequestError
+
+    push, store = FakePush(), ChannelStore(tmp_path / "push.json")
+
+    async def denied(envelope):
+        """Имитирует отказ провайдера."""
+        raise IdentityRequestError(
+            "device_not_allowed", "Устройство не доверенное", 403
+        )
+
+    service = ChannelService(push, store, confirm=denied)
+    with pytest.raises(ChannelConfirmError) as raised:
+        asyncio.run(service.connect(ENVELOPE))
+
+    assert str(raised.value) == "Устройство не доверенное"
+    assert raised.value.code == "device_not_allowed"
+    assert raised.value.detail == "Устройство не доверенное"
+    assert store.channels() == []
+    assert push.subscribed == []

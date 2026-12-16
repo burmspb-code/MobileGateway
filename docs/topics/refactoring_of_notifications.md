@@ -16,7 +16,8 @@ created: 2026-12-15
 ## Сделано
 - 2026-12-15 создана карточка темы в рамках `/o/start`.
 - 2026-12-15 переписана спецификация конверта `docs/topics/rustore_push_qr_link.md` и согласована с ней сводка `docs/topics/rustore_push_contract.md`; решение зафиксировано в `docs/decisions.md`.
-- 2026-12-15 код переведён на `v:4`: `push_channel.py` проверяет root-подписанный сертификат и подпись тикета; `identity.py` подтверждает канал proof устройства; `ChannelService` получает topic/sender из подписанного ответа; `sender` в `data` необязателен; `channel_disabled` сверяется по `topic`+`provider`. Обновлены тесты; `ruff check .` чисто, 200 тестов. Сборка APK — только по команде пользователя.
+- 2026-12-15 код переведён на `v:4`: `push_channel.py` проверяет root-подписанный сертификат и подпись тикета; `identity.py` подтверждает канал proof устройства; `ChannelService` получает topic/sender из подписанного ответа; `sender` в `data` необязателен; `channel_disabled` сверяется по `topic`+`provider`. Сборка APK — только по команде пользователя.
+- 2026-12-16 реализовано доверенное устройство: в настройках показан выделяемый `device_id`, добавлены структурированные ошибки подтверждения (`IdentityRequestError` → `ChannelConfirmError` → UI) и ранняя сверка `identity.device_id`. `ruff check .` чисто, 204 теста.
 
 ## Блокировка
 Нет.

@@ -33,6 +33,17 @@ class IdentityError(Exception):
     """Identity-сервис или удостоверение не прошли проверку."""
 
 
+class IdentityRequestError(IdentityError):
+    """Ошибка запроса с кодом, текстом и HTTP-статусом от сервера."""
+
+    def __init__(self, code: str, detail: str, status: int):
+        """Сохраняет код, текст ответа и HTTP-статус."""
+        super().__init__(detail or code)
+        self.code = code
+        self.detail = detail
+        self.status = status
+
+
 def canonical_bytes(data: dict) -> bytes:
     """Возвращает канонические байты JSON для подписи и проверки."""
     return json.dumps(
@@ -134,7 +145,18 @@ class IdentityClient:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 response = await client.request(method, url, **kwargs)
         if response.status_code >= 400:
-            raise IdentityError(f"Identity-сервис вернул HTTP {response.status_code}")
+            code = ""
+            detail = ""
+            try:
+                data = response.json()
+            except ValueError:
+                data = None
+            if isinstance(data, dict):
+                code = str(data.get("error", "") or "")
+                detail = str(data.get("detail", "") or "")
+            raise IdentityRequestError(
+                code, detail or f"HTTP {response.status_code}", response.status_code
+            )
         try:
             data = response.json()
         except ValueError as error:
@@ -152,6 +174,8 @@ class IdentityClient:
         identity = self.identity
         if not isinstance(identity, dict):
             raise IdentityError("Устройство не зарегистрировано в identity-сервисе")
+        if identity.get("device_id") != self.device_id:
+            raise IdentityError("Удостоверение выдано другому устройству")
         body = {
             "request_id": envelope.request_id,
             "device_id": self.device_id,
@@ -168,8 +192,8 @@ class IdentityClient:
         for attempt in range(attempts):
             try:
                 data = await self._request_url("POST", envelope.endpoint, json=body)
-            except IdentityError as error:
-                retryable = "HTTP 429" in str(error) or "HTTP 5" in str(error)
+            except IdentityRequestError as error:
+                retryable = error.status == 429 or 500 <= error.status < 600
                 if not retryable or attempt == attempts - 1:
                     raise
                 await asyncio.sleep(0.5 * 2**attempt)

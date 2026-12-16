@@ -207,6 +207,7 @@ class AppShell(ft.Column):
         # Обновляем состояние кнопки обновления модулей после перехода на экран
         self.settings_view.update_connection_state(self._has_connection())
         self._sync_destructive_buttons()
+        self._refresh_identity_view()
         if self._has_connection() and not self._refreshing_modules_info:
             self._page.run_task(self._refresh_modules_info)
 
@@ -283,6 +284,11 @@ class AppShell(ft.Column):
         self.settings_view.set_identity_status(text)
         LOGGER.log("identity_ui", detail=text)
 
+    def _refresh_identity_view(self) -> None:
+        """Обновляет показанный ID устройства из identity-клиента."""
+        if self.identity_client is not None:
+            self.settings_view.set_device_id(self.identity_client.device_id)
+
     async def _enroll_identity(self, code: str) -> None:
         """Привязывает устройство по одноразовому коду регистрации."""
         if self.identity_client is None:
@@ -294,6 +300,7 @@ class AppShell(ft.Column):
             self._identity_status(f"Ошибка: {error}")
             LOGGER.log("identity_enroll_failed", level="ERROR", error=str(error))
         else:
+            self._refresh_identity_view()
             self._identity_status("Устройство привязано")
 
     async def _pair_request_identity(self) -> None:

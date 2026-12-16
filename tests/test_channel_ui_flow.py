@@ -149,7 +149,7 @@ def test_no_debug_diagnostics_after_connect(tmp_path):
     view = shell.home_view.notifications_view
     assert not hasattr(view, "statuses")
     assert not hasattr(view, "token_text")
-    assert not hasattr(shell, "clipboard")
+    assert not hasattr(view, "copy_diagnostics_button")
     assert view.subscribe_button.content == "Подписаться"
     assert view.qr_button.content == "По QR-коду"
     assert view.link_mode_button.content == "По ссылке"

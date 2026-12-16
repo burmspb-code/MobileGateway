@@ -8,9 +8,10 @@ from src.core.api_client import ApiClient
 from src.core.app_log import LOGGER
 from src.core.app_settings import AppSettings
 from src.core.channel_store import ChannelStore
+from src.core.clipboard import Clipboard
 from src.core.config import settings
 from src.core.device_keys import DeviceKeys
-from src.core.identity import IdentityClient
+from src.core.identity import IdentityClient, IdentityError
 from src.core.push import Push, PushErrorEvent, PushMessageEvent
 from src.core.push_channel import link_from_route
 from src.core.push_channels import ChannelService
@@ -138,6 +139,8 @@ async def main(page: ft.Page):
     api_client = ApiClient()
     device_keys = DeviceKeys()
     page.services.append(device_keys)
+    clipboard = Clipboard()
+    page.services.append(clipboard)
     identity_client = IdentityClient(device_keys)
 
     channel_service = ChannelService(
@@ -156,9 +159,19 @@ async def main(page: ft.Page):
         channel_service=channel_service,
         app_settings=app_settings,
         identity_client=identity_client,
+        clipboard=clipboard,
     )
     page.add(shell)
     page.on_route_change = handle_route
+
+    async def register_device() -> None:
+        """Регистрирует устройство при первом запуске, не блокируя UI."""
+        try:
+            await identity_client.ensure_identity()
+        except IdentityError as error:
+            LOGGER.log("device_registration_failed", level="WARNING", error=str(error))
+
+    page.run_task(register_device)
 
     for kind, payload in pending:
         apply_event(kind, payload)

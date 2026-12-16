@@ -9,6 +9,8 @@ __pycache__/
 .venv/
 venv/
 rustore_local.json
+build_key.json
+src/core/_build_key.py
 src/core/google-services.json
 
 # Локальные данные и конфигурация сервера (перенесено из API-server,

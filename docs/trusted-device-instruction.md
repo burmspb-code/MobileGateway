@@ -1,8 +1,8 @@
 # Доверенное устройство в MobileGateway: требование разработчику клиента
 
-Дата: 16.12.2026 · статус: в разработке — пользователь подтвердил ручной ввод `device_id` в Daily Journal
+Дата: 17.12.2026 · статус: в разработке — устройство регистрируется автоматически по ключу сборки, `device_id` пользователь вводит в Daily Journal вручную
 
-Документ для разработчика MobileGateway. Серверная часть описана в `Daily_Journal/docs/trusted-device-instruction.md`, формат конверта — в `MIB_server/docs/push-channel-envelope-v4.md`.
+Документ для разработчика MobileGateway. Серверная часть описана в `Daily_Journal/docs/trusted-device-instruction.md`, формат конверта — в `MIB_server/docs/push-channel-envelope-v4.md`, фоновая регистрация устройства — в `MIB_server/docs/identity-service-build-key.md`.
 
 ## 1. Цель и угроза
 
@@ -30,14 +30,14 @@ MobileGateway не меняет криптографию конверта v4: QR
 
 ### 4.1. Показать `device_id` пользователю
 
-В `src/ui/views/settings_view.py`, в карточке «Устройство и связывание», добавить строку «ID устройства» с `ft.Text(value, selectable=True)`:
+Карточка «Устройство и связывание» удалена. ID устройства и кнопка «Скопировать ID устройства» перенесены в «Служебные действия»:
 
-- значение берётся из `IdentityClient.device_id` (свойство уже сохраняет его при первом доступе);
+- значение берётся из `IdentityClient.device_id`;
 - формат `dev_[0-9a-f]{32}` не трогать;
-- `selectable=True` позволяет пользователю выделить и скопировать значение системным действием — отдельный нативный буфер обмена не нужен (в текущей версии Flet нет `Page.set_clipboard`, а старый `clipboard_service.dart` был удалён);
-- рядом короткая подсказка: «Укажите этот ID в Daily Journal, которое запрашивает push-канал».
+- текст остаётся выделяемым (`selectable=True`), плюс кнопка копирует значение через нативный сервис `Clipboard` (`src/core/clipboard.py`, Dart-шаблон и MethodChannel `ru.mib.mobilegateway/clipboard`);
+- рядом подсказка: «Укажите этот ID в Daily Journal, которое запрашивает push-канал».
 
-В `AppShell` добавить метод, обновляющий строку при открытии настроек и после `enroll()`. Кнопку «Скопировать» добавлять только если отдельно потребуется нативный Clipboard-сервис.
+Ручное поле кода регистрации и кнопка «Привязать устройство» удалены: при первом запуске `IdentityClient.ensure_identity()` вызывает `/identity/enroll-by-build-key` и сохраняет удостоверение без участия пользователя. `AppShell` обновляет ID при открытии настроек и после регистрации.
 
 ### 4.2. Структурная обработка ошибок подтверждения
 
@@ -102,7 +102,7 @@ class IdentityRequestError(IdentityError):
 - Daily Journal добавляет поле `trusted_device_id`, привязывает `request_id` к аккаунту и сверяет `identity.device_id == proof.device_id == user.trusted_device_id`.
 - Daily Journal возвращает структурированные ошибки из раздела 4.3.
 - Daily Journal по умолчанию держит push выключенным и ротирует канал на галочке.
-- Identity Service в этом потоке не вызывается; новых эндпоинтов там нет.
+- Identity Service вызывается один раз при первом запуске (`POST /identity/enroll-by-build-key`); в момент проверки конверта и удостоверения он не нужен. Новый эндпоинт описан в `MIB_server/docs/identity-service-build-key.md`.
 
 ## 7. Чек-лист приёмки
 

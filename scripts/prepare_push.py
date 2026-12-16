@@ -14,6 +14,7 @@ TEMPLATE = ROOT / "scripts/rustore_push_service.dart.tpl"
 QR_TEMPLATE = ROOT / "scripts/qr_scanner_service.dart.tpl"
 APP_SETTINGS_TEMPLATE = ROOT / "scripts/app_settings_service.dart.tpl"
 DEVICE_KEYS_TEMPLATE = ROOT / "scripts/device_keys_service.dart.tpl"
+CLIPBOARD_TEMPLATE = ROOT / "scripts/clipboard_service.dart.tpl"
 FLUTTER = ROOT / "build/flutter"
 MAIN_ACTIVITY = (
     FLUTTER
@@ -57,6 +58,9 @@ def write_dart() -> None:
     (FLUTTER / "lib/device_keys_service.dart").write_text(
         DEVICE_KEYS_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
     )
+    (FLUTTER / "lib/clipboard_service.dart").write_text(
+        CLIPBOARD_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
 
 
 def register_extension() -> None:
@@ -79,6 +83,9 @@ def register_extension() -> None:
         ),
         "import 'device_keys_service.dart' as device_keys;": (
             "  device_keys.Extension(),"
+        ),
+        "import 'clipboard_service.dart' as clipboard;": (
+            "  clipboard.Extension(),"
         ),
     }
     for import_line, extension_line in imports.items():
@@ -218,6 +225,25 @@ def patch_main_activity() -> None:
         "                    } catch (error: Exception) {\n"
         '                        result.error("KEY_ERROR", error.message, null)\n'
         "                    }\n"
+        "                }\n"
+        "                else -> result.notImplemented()\n"
+        "            }\n"
+        "        }\n"
+        "\n"
+        "        MethodChannel(\n"
+        "            flutterEngine.dartExecutor.binaryMessenger,\n"
+        '            "ru.mib.mobilegateway/clipboard",\n'
+        "        ).setMethodCallHandler { call, result ->\n"
+        '            when (call.method) {\n'
+        '                "copy" -> {\n'
+        '                    val text = call.argument<String>("text") ?: ""\n'
+        "                    val clipboard = getSystemService(\n"
+        "                        android.content.Context.CLIPBOARD_SERVICE\n"
+        "                    ) as android.content.ClipboardManager\n"
+        '                    clipboard.setPrimaryClip(\n'
+        '                        android.content.ClipData.newPlainText("device_id", text)\n'
+        "                    )\n"
+        "                    result.success(null)\n"
         "                }\n"
         "                else -> result.notImplemented()\n"
         "            }\n"

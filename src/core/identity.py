@@ -14,7 +14,16 @@ from pathlib import Path
 
 import httpx
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
+
+try:
+    from src.core._build_key import BUILD_KEY_ID, BUILD_PRIVATE_KEY_B64
+except ImportError:
+    BUILD_KEY_ID = ""
+    BUILD_PRIVATE_KEY_B64 = ""
 
 from src.core.device_keys import DeviceKeys
 from src.core.push_channel import MAX_SENDER_LENGTH, PushChannelEnvelope
@@ -276,6 +285,43 @@ class IdentityClient:
         self._state["identity"] = identity
         self.store.save(self._state)
         return identity
+
+    async def enroll_by_build_key(self) -> dict:
+        """Регистрирует устройство по ключу сборки без действий пользователя."""
+        if not BUILD_KEY_ID or not BUILD_PRIVATE_KEY_B64:
+            raise IdentityError("Ключ сборки не настроен")
+        public_key = await self.ensure_key()
+        body = {
+            "kid": BUILD_KEY_ID,
+            "device_id": self.device_id,
+            "pub_key": public_key,
+            "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "nonce": secrets.token_urlsafe(16),
+        }
+        private_key = Ed25519PrivateKey.from_private_bytes(
+            _b64url_decode(BUILD_PRIVATE_KEY_B64)
+        )
+        body["sig"] = _b64url_encode(private_key.sign(canonical_bytes(body)))
+
+        data = await self._request("POST", "/identity/enroll-by-build-key", json=body)
+        issuer = data.get("issuer")
+        identity = data.get("identity")
+        if not isinstance(issuer, dict) or not isinstance(identity, dict):
+            raise IdentityError("В ответе нет удостоверения или intermediate-ключа")
+        verify_document(issuer, ROOT_PUBLIC_KEY)
+        verify_document(identity, str(issuer["pub_key"]))
+        if identity.get("device_id") != self.device_id:
+            raise IdentityError("Удостоверение выдано другому устройству")
+        self._state["issuer"] = issuer
+        self._state["identity"] = identity
+        self.store.save(self._state)
+        return identity
+
+    async def ensure_identity(self) -> None:
+        """Обеспечивает удостоверение, регистрируя устройство при первом запуске."""
+        if self.identity is not None:
+            return
+        await self.enroll_by_build_key()
 
     async def renew(self) -> dict:
         """Обновляет удостоверение устройства по подписи его ключом."""

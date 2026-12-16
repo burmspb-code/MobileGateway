@@ -328,6 +328,48 @@ def test_confirm_channel_retries_429(tmp_path, monkeypatch):
     asyncio.run(http.aclose())
 
 
+def test_enroll_by_build_key_is_automatic(tmp_path, monkeypatch):
+    """Первый запуск регистрирует устройство по ключу сборки без кода."""
+    build_private = Ed25519PrivateKey.generate()
+    build_private_b64 = b64u(
+        build_private.private_bytes(
+            serialization.Encoding.Raw,
+            serialization.PrivateFormat.Raw,
+            serialization.NoEncryption(),
+        )
+    )
+    build_public_b64 = raw_public_key(build_private)
+    monkeypatch.setattr(identity_module, "BUILD_KEY_ID", "mg-build-test")
+    monkeypatch.setattr(identity_module, "BUILD_PRIVATE_KEY_B64", build_private_b64)
+
+    bodies: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Отдаёт удостоверение, проверяя подпись ключом сборки."""
+        body = json.loads(request.content)
+        bodies.append(body)
+        signed = {name: value for name, value in body.items() if name != "sig"}
+        public = Ed25519PublicKey.from_public_bytes(
+            base64.urlsafe_b64decode(build_public_b64 + "==")
+        )
+        padded = body["sig"] + "=" * (-len(body["sig"]) % 4)
+        public.verify(base64.urlsafe_b64decode(padded), canonical_bytes(signed))
+        return httpx.Response(
+            200,
+            json={"identity": identity_doc(body["device_id"]), "issuer": ISSUER_DOC},
+        )
+
+    client, http, _ = make_client(tmp_path, handler, monkeypatch)
+    asyncio.run(client.ensure_identity())
+
+    assert client.identity is not None
+    assert bodies[0]["kid"] == "mg-build-test"
+    assert bodies[0]["device_id"] == client.device_id
+    assert client.identity["device_id"] == client.device_id
+    assert IdentityStore(tmp_path / "identity.json").load()["identity"] == client.identity
+    asyncio.run(http.aclose())
+
+
 def test_revocations_are_verified(tmp_path, monkeypatch):
     """Список отзывов проверяется подписью intermediate."""
     doc = sign_document(

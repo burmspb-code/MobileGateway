@@ -14,8 +14,9 @@ from src.core.api_client import (
 from src.core.app_log import LOGGER
 from src.core.app_settings import AppSettings
 from src.core.channel_store import ChannelRecord
+from src.core.clipboard import Clipboard
 from src.core.config import ConnectionSettings
-from src.core.identity import IdentityClient, IdentityError
+from src.core.identity import IdentityClient
 from src.core.installed_modules import InstalledModulesStore
 from src.core.push_channel import (
     EnvelopeError,
@@ -52,6 +53,7 @@ class AppShell(ft.Column):
         channel_service: ChannelService | None = None,
         app_settings: AppSettings | None = None,
         identity_client: IdentityClient | None = None,
+        clipboard: Clipboard | None = None,
     ):
         """Создаёт вью, кнопки шапки и восстанавливает настройки подключения."""
         super().__init__()
@@ -61,6 +63,7 @@ class AppShell(ft.Column):
         self.api_client = api_client
         self.channel_service = channel_service
         self.identity_client = identity_client
+        self.clipboard = clipboard
         self._qr_dialog: ft.AlertDialog | None = None
         self._qr_scanner: QrScanner | None = None
         self._qr_handled = False
@@ -142,9 +145,7 @@ class AppShell(ft.Column):
             on_clear_credentials=self.clear_credentials,
             on_delete_storage=self.delete_storage,
             on_show_logs=self.show_logs,
-            on_enroll=self._enroll_identity,
-            on_pair_request=self._pair_request_identity,
-            on_pair_confirm=self._pair_confirm_identity,
+            on_copy_device_id=self._copy_device_id,
         )
         self.settings_view.set_installed_modules(self.installed_modules.installed())
 
@@ -289,45 +290,16 @@ class AppShell(ft.Column):
         if self.identity_client is not None:
             self.settings_view.set_device_id(self.identity_client.device_id)
 
-    async def _enroll_identity(self, code: str) -> None:
-        """Привязывает устройство по одноразовому коду регистрации."""
-        if self.identity_client is None:
-            self._identity_status("Identity-сервис не настроен")
+    async def _copy_device_id(self, device_id: str) -> None:
+        """Копирует ID устройства в системный буфер через нативный сервис."""
+        if self.clipboard is None:
+            self._identity_status("Сервис буфера обмена не настроен")
             return
         try:
-            await self.identity_client.enroll(code)
-        except IdentityError as error:
-            self._identity_status(f"Ошибка: {error}")
-            LOGGER.log("identity_enroll_failed", level="ERROR", error=str(error))
-        else:
-            self._refresh_identity_view()
-            self._identity_status("Устройство привязано")
-
-    async def _pair_request_identity(self) -> None:
-        """Создаёт короткий код для связывания этого устройства."""
-        if self.identity_client is None:
-            self._identity_status("Identity-сервис не настроен")
-            return
-        try:
-            code = await self.identity_client.pair_request()
-        except IdentityError as error:
-            self._identity_status(f"Ошибка: {error}")
-            LOGGER.log("identity_pair_failed", level="ERROR", error=str(error))
-        else:
-            self._identity_status(f"Код связывания: {code}")
-
-    async def _pair_confirm_identity(self, code: str) -> None:
-        """Подтверждает код связывания другого устройства."""
-        if self.identity_client is None:
-            self._identity_status("Identity-сервис не настроен")
-            return
-        try:
-            await self.identity_client.pair_confirm(code)
-        except IdentityError as error:
-            self._identity_status(f"Ошибка: {error}")
-            LOGGER.log("identity_pair_failed", level="ERROR", error=str(error))
-        else:
-            self._identity_status("Устройства связаны")
+            await self.clipboard.copy(device_id)
+        except Exception as error:
+            LOGGER.log("clipboard_copy_failed", level="ERROR", error=str(error))
+            self._identity_status("Не удалось скопировать ID устройства")
 
     async def request_storage(self):
         """Открывает настройки разрешений приложения через нативный сервис."""

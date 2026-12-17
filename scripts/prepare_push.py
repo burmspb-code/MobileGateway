@@ -106,8 +106,6 @@ def patch_main_activity() -> None:
     if not MAIN_ACTIVITY.is_file():
         return
     text = MAIN_ACTIVITY.read_text(encoding="utf-8")
-    if '"requestPermission"' in text:
-        return
     imports = (
         "import android.Manifest\n"
         "import android.content.Intent\n"

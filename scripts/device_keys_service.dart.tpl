@@ -34,7 +34,8 @@ class DeviceKeysService extends FletService {
       case 'publicKey':
         return await _channel.invokeMethod('publicKey');
       case 'sign':
-        return await _channel.invokeMethod('sign', {'data': args});
+        final data = args is Map ? args['data']?.toString() ?? '' : args?.toString() ?? '';
+        return await _channel.invokeMethod('sign', {'data': data});
       default:
         throw 'Unknown DeviceKeys method: $name';
     }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import hashlib
 import json
 import os
 import secrets
@@ -193,9 +194,31 @@ class IdentityClient:
             "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "nonce": secrets.token_urlsafe(16),
         }
-        signature = await self.keys.sign(_b64url_encode(canonical_bytes(body)))
+        encoded = _b64url_encode(canonical_bytes(body))
+        signature = await self.keys.sign(encoded)
         if not signature:
             raise IdentityError("Устройство не смогло подписать proof")
+        identity_key = str(identity.get("pub_key", "") or "")
+        LOGGER.log(
+            "device_proof_keys",
+            identity_fp=hashlib.sha256(identity_key.encode()).hexdigest()[:12],
+            stored_fp=hashlib.sha256(
+                str(self._state.get("pub_key", "") or "").encode()
+            ).hexdigest()[:12],
+        )
+        try:
+            Ed25519PublicKey.from_public_bytes(
+                _b64url_decode(identity_key)
+            ).verify(_b64url_decode(signature), canonical_bytes(body))
+        except (InvalidSignature, ValueError, TypeError) as error:
+            LOGGER.log(
+                "device_proof_signature_mismatch",
+                level="ERROR",
+                error=f"{type(error).__name__}: {error}",
+            )
+            raise IdentityError(
+                "Подпись proof не соответствует ключу удостоверения"
+            ) from error
         body["sig"] = signature
 
         attempts = 3

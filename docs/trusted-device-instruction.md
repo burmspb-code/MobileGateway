@@ -104,6 +104,8 @@ class IdentityRequestError(IdentityError):
 - Daily Journal по умолчанию держит push выключенным и ротирует канал на галочке.
 - Identity Service вызывается один раз при первом запуске (`POST /identity/enroll-by-build-key`); в момент проверки конверта и удостоверения он не нужен. Новый эндпоинт описан в `MIB_server/docs/identity-service-build-key.md`.
 
+На Android 9 Keystore не поддерживает Ed25519 (`no such algorithm: Ed25519 for provider AndroidKeyStore`). При именно этой ошибке `DeviceKeys` использует запасной путь: ключ генерируется в Python и хранится в приватном `device_key_fallback.json` внутри sandbox приложения; протокол и сервер не меняются.
+
 ## 7. Чек-лист приёмки
 
 1. Пользователь видит свой `device_id` в MobileGateway и копирует его в Daily Journal.

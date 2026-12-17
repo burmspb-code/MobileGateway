@@ -8,6 +8,10 @@ __pycache__/
 .env
 .venv/
 venv/
+rustore_local.json
+build_key.json
+src/core/_build_key.py
+src/core/google-services.json
 
 # Локальные данные и конфигурация сервера (перенесено из API-server,
 # чтобы автозагрузка kit не теряла эти правила)
@@ -22,3 +26,13 @@ connection_settings.json
 !.opencode/commands/
 !.opencode/commands/o/
 !.opencode/commands/o/*.md
+
+# Явно отменяем глобальные исключения из ~/.config/git/ignore:
+# агентские и проектные файлы должны храниться в git каждого проекта
+!AGENTS.md
+!КОМАНДЫ.md
+!ИНСТРУКЦИЯ.md
+!docs/INDEX.md
+!docs/workflow.md
+!docs/handoff.md
+!docs/decisions.md

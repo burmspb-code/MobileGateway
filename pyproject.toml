@@ -11,6 +11,7 @@ dependencies = [
     "flet (>=1.1.2,<2.0.0)",
     "flet-video (>=1.1.2,<2.0.0)",
     "httpx (>=0.28.1,<0.29.0)",
+    "cryptography (>=46.0.0,<52.0.0)",
     "python-dotenv (>=1.2.4,<2.0.0)"
 ]
 
@@ -18,6 +19,35 @@ dependencies = [
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.flet]
+# Package name приложения, зарегистрированного в Консоли RuStore.
+org = "ru.mib"
+bundle_id = "ru.mib.mobilegateway"
+
+# Push-уведомления доставляются через RuStore, Google/Firebase не нужны.
+[tool.flet.flutter.pubspec.dependencies]
+flutter_rustore_push = "^7.6.0"
+mobile_scanner = "^7.5.1"
+
+# Автоматический backup Android восстанавливает SharedPreferences после
+# переустановки — отключаем, чтобы старые данные подключения не вернулись.
+[tool.flet.android.manifest_application]
+allowBackup = false
+
+# Разрешения: QR-сканер, уведомления Android 13+ и запись в публичное хранилище (Android ≤ 9).
+[tool.flet.android.permission]
+"android.permission.CAMERA" = true
+"android.permission.POST_NOTIFICATIONS" = true
+"android.permission.WRITE_EXTERNAL_STORAGE" = true
+
+# Общая ссылка подключения для всех провайдеров: источник берётся из конверта.
+[[tool.flet.android.activity.intent_filter]]
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
+data = [
+    { scheme = "https", host = "entry.mibdev.crazedns.ru", pathPrefix = "/app/push/link" },
+]
 
 [tool.ruff]
 exclude = ["build", ".flet", "data", ".qodo"]

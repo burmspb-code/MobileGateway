@@ -13,9 +13,6 @@ from src.ui.views.health_view import HealthView
 def _view(checks: list, report: dict):
     """Создаёт окно здоровья с предсказуемыми ответами API."""
     return HealthView(
-        on_service=AsyncMock(
-            return_value=HealthCheckResult(True, 200, "Соединение установлено (200)")
-        ),
         on_checks=AsyncMock(return_value=checks),
         on_check=AsyncMock(
             return_value=HealthCheckResult(True, None, "Проверка nginx прошла успешно")
@@ -24,8 +21,8 @@ def _view(checks: list, report: dict):
     )
 
 
-def test_health_view_shows_service_checks_and_security():
-    """Окно показывает самопроверку, проверки и отчёт безопасности."""
+def test_health_view_shows_checks_and_security():
+    """Окно показывает проверки сервера и отчёт безопасности."""
     report = {
         "checked_at": "2026-12-06T09:35:03+00:00",
         "ok": True,
@@ -40,9 +37,6 @@ def test_health_view_shows_service_checks_and_security():
         [{"name": "nginx", "type": "systemd"}],
         report,
     )
-
-    asyncio.run(view._show_service())
-    assert "Соединение установлено" in view.result_text.value
 
     asyncio.run(view._show_checks())
     assert "Проверок найдено: 1" in view.result_text.value
@@ -64,9 +58,9 @@ def test_health_view_handles_errors_and_empty_checks():
     asyncio.run(view._show_checks())
     assert "Проверок нет" in view.checks_list.controls[0].value
 
-    view.on_service = AsyncMock(side_effect=RuntimeError("нет сети"))
-    asyncio.run(view._show_service())
-    assert "Ошибка проверки сервиса" in view.result_text.value
+    view.on_checks = AsyncMock(side_effect=RuntimeError("нет сети"))
+    asyncio.run(view._show_checks())
+    assert "Ошибка получения проверок" in view.result_text.value
 
 
 def test_health_buttons_and_clear_state():
@@ -75,7 +69,6 @@ def test_health_buttons_and_clear_state():
     buttons_row = view.controls[2]
     buttons = buttons_row.controls
     assert [button.content for button in buttons] == [
-        "Проверить сервис",
         "Список проверок",
         "Отчёт безопасности",
     ]

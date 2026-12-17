@@ -55,3 +55,4 @@ closed: 2026-12-06
 
 ## Связи
 - 2026-12-09 [Синхронизация с контрактом API-server](api_contract_sync.md): кнопка «Документация» перенесена в заголовок панели модуля (иконка книги `#DC143C`), обновлены тесты панелей; проверить при возобновлении.
+- 2026-12-17 [refactoring_of_notifications](./refactoring_of_notifications.md): затронуты общие файлы уведомлений, main.py, app_shell.py, settings_view.py, scripts сборки, docs/decisions.md и docs/handoff.md; проверить при возобновлении.

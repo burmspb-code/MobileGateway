@@ -52,3 +52,4 @@ closed: 2026-11-27
 - 2026-11-27 [Старт](start.md): при закрытии шага 2 затронуты `docs/topics/INDEX.md`, `docs/handoff.md` — проверить актуальность при возобновлении.
 - 2026-11-28 [Камера](../camera.md): затронуты `main.py`, `src/core/*.py`, `src/ui/**/*.py` — добавлена кнопка «Камера» и docstring; проверить при возобновлении.
 - 2026-12-09 [Синхронизация с контрактом API-server](api_contract_sync.md): изменена панель документации в `src/ui/views/home_view.py`; проверить при возобновлении.
+- 2026-12-17 [refactoring_of_notifications](./refactoring_of_notifications.md): затронуты общие файлы уведомлений, main.py, app_shell.py, settings_view.py, scripts сборки, docs/decisions.md и docs/handoff.md; проверить при возобновлении.

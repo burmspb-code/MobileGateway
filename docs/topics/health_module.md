@@ -32,3 +32,4 @@
 ## Следующие шаги
 - Модуль полностью реализован и протестирован
 - Готов к интеграции с основной системой
+- 2026-12-17 [refactoring_of_notifications](./closed/refactoring_of_notifications.md): затронуты общие файлы уведомлений, main.py, app_shell.py, settings_view.py, scripts сборки, docs/decisions.md и docs/handoff.md; проверить при возобновлении.

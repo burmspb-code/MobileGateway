@@ -11,7 +11,7 @@ from src.core.channel_store import ChannelStore
 from src.core.clipboard import Clipboard
 from src.core.config import settings
 from src.core.device_keys import DeviceKeys
-from src.core.identity import IdentityClient, IdentityError
+from src.core.identity import IdentityClient
 from src.core.push import Push, PushErrorEvent, PushMessageEvent
 from src.core.push_channel import link_from_route
 from src.core.push_channels import ChannelService
@@ -166,10 +166,15 @@ async def main(page: ft.Page):
 
     async def register_device() -> None:
         """Регистрирует устройство при первом запуске, не блокируя UI."""
+        LOGGER.log("device_registration_task_started")
         try:
             await identity_client.ensure_identity()
-        except IdentityError as error:
-            LOGGER.log("device_registration_failed", level="WARNING", error=str(error))
+        except Exception as error:
+            LOGGER.log(
+                "device_registration_failed",
+                level="ERROR",
+                error=f"{type(error).__name__}: {error}",
+            )
 
     page.run_task(register_device)
 

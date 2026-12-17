@@ -25,6 +25,7 @@ except ImportError:
     BUILD_KEY_ID = ""
     BUILD_PRIVATE_KEY_B64 = ""
 
+from src.core.app_log import LOGGER
 from src.core.device_keys import DeviceKeys
 from src.core.push_channel import MAX_SENDER_LENGTH, PushChannelEnvelope
 
@@ -290,7 +291,9 @@ class IdentityClient:
         """Регистрирует устройство по ключу сборки без действий пользователя."""
         if not BUILD_KEY_ID or not BUILD_PRIVATE_KEY_B64:
             raise IdentityError("Ключ сборки не настроен")
+        LOGGER.log("device_registration_started", kid=BUILD_KEY_ID)
         public_key = await self.ensure_key()
+        LOGGER.log("device_key_ready")
         body = {
             "kid": BUILD_KEY_ID,
             "device_id": self.device_id,
@@ -312,9 +315,11 @@ class IdentityClient:
         verify_document(identity, str(issuer["pub_key"]))
         if identity.get("device_id") != self.device_id:
             raise IdentityError("Удостоверение выдано другому устройству")
+        LOGGER.log("device_identity_received")
         self._state["issuer"] = issuer
         self._state["identity"] = identity
         self.store.save(self._state)
+        LOGGER.log("device_identity_saved")
         return identity
 
     async def ensure_identity(self) -> None:

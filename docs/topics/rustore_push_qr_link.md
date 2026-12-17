@@ -1,140 +1,59 @@
-# Правило формирования QR-кода и ссылки для подключения к Push-каналу MobileGateway
+# Конверт подключения к push-каналу v4 (в MobileGateway)
 
-СПЕЦИФИКАЦИЯ ДЛЯ СЕРВЕРНОГО ПРИЛОЖЕНИЯ · версия конверта `v = 1` · действие `push_channel_confirm`
+Полная спецификация для провайдеров: `C:\My_projects\MIB_server\docs\push-channel-envelope-v4.md`.
+Ниже — правила, по которым MobileGateway разбирает и проверяет конверт.
 
-Этот файл — единственное место, где описано, как серверное приложение обязано
-формировать QR-код и ссылку подключения к подписке на топики MobileGateway.
-MobileGateway проверяет ровно те же правила при приёме артефакта. Контракт
-обмена, подтверждения и доставки сообщений — [rustore_push_contract.md](rustore_push_contract.md),
-состояние реализации — [rustore_push.md](rustore_push.md).
+**Принцип:** QR/ссылка — открытый подписанный тикет с TTL 170 секунд. В нём нет
+кода активации, `sender` и `push_topic`. Identity-сервис в момент подключения
+не вызывается: приложение проверяет подписи локально вшитым root-ключом.
 
-## 1. Общий конверт
-
-QR-код и ссылка несут **один и тот же конверт**. Отдельного протокола,
-отдельного кода и отдельной подписи для ссылки нет.
+## 1. Поля конверта
 
 ```json
 {
-  "v": 1,
+  "v": 4,
   "action": "push_channel_confirm",
-  "kid": "mg1",
-  "endpoint": "https://<доступный-https-хост>/users/api/v1/push-channel/confirm/",
-  "payload": {
-    "code": "djact_<секретный-код>",
-    "expires_at": null,
-    "sender": "Daily Journal",
-    "wait_endpoint": "https://<хост>/users/api/v1/push-channel/status/",
-    "wait_until": "2026-12-13T16:10:00+00:00",
-    "poll_interval_ms": 2500
+  "provider": "daily_journal",
+  "endpoint": "https://journal.mibdev.crazedns.ru/users/api/v1/push-channel/confirm/",
+  "request_id": "<случайная строка, >= 128 бит энтропии>",
+  "expires_at": "2026-12-15T18:10:00Z",
+  "cert": {
+    "provider": "daily_journal",
+    "kid": "dj-sign-1",
+    "pub_key": "<base64url Ed25519>",
+    "expires_at": "2027-12-15T00:00:00Z"
   },
-  "sig": "<base64url(подпись Ed25519)>"
+  "cert_sig": "<подпись cert root-ключом>",
+  "sig": "<подпись конверта ключом провайдера>"
 }
 ```
 
-Обязательные поля конверта:
+Проверки `parse_envelope()` / `parse_link()`:
 
-| Поле | Правило |
-|---|---|
-| `v` | всегда `1` |
-| `action` | всегда `push_channel_confirm` |
-| `kid` | идентификатор ключа подписи; сейчас `mg1` |
-| `endpoint` | абсолютный URL confirm-эндпоинта, только `https://`, хост любой |
-| `payload.code` | непустой секретный код активации; в логи не попадает |
-| `payload.sender` | непустая строка ≤ 30 символов; ключ канала в MobileGateway |
-| `payload.expires_at` | сейчас `null`; код многоразовый до явной ротации |
-| `sig` | подпись Ed25519 канонического JSON без поля `sig` |
+- `v == 4`, `action == push_channel_confirm`, endpoint HTTPS;
+- `request_id` непустой, `expires_at` в будущем и не длиннее 170 секунд;
+- `cert.provider == provider`, `cert_sig` проверяется вшитым root-ключом;
+- `sig` проверяется `cert.pub_key` и покрывает весь конверт, включая `cert` и `cert_sig`.
 
-Поля `wait_endpoint`, `wait_until`, `poll_interval_ms` — **только для веб-профиля**.
-Они не являются сроком действия кода; MobileGateway их игнорирует и на
-`wait_endpoint` не ходит. Топик (`push_topic`) и S2S-токен в артефакт не кладутся:
-топик выдаётся ответом confirm, S2S-токен остаётся только на сервере.
+## 2. Подтверждение
 
-## 2. Каноническая сериализация
+MobileGateway отправляет на `endpoint` из тикета proof: `request_id`, `device_id`,
+удостоверение устройства, `timestamp`, `nonce`, `sig` ключом устройства из Keystore.
+Ответ провайдера подписан его ключом и содержит `provider`, `push_topic`, `sender`.
+Приложение проверяет подпись ответа ключом из `cert.pub_key`, сохраняет канал с
+`providerId`, `sender`, `topic` и подписывается через RuStore SDK.
 
-И QR, и ссылка, и подпись используют **одну и ту же** сериализацию:
+## 3. Сообщения
 
-```python
-json.dumps(envelope, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-```
+В `data` обязательны `topic`, `task_id`, `type`; `sender` не обязателен — имя берётся
+из сохранённой записи канала. `source`, `deadline`, `is_late` и неизвестные поля
+сохраняются и отображаются. Дедупликация по `(topic, task_id, deadline)`.
+`channel_disabled` приходит data-only с `topic` и `provider`.
 
-Ключи сортируются, пробелы не добавляются, Unicode не экранируется. Любое
-отклонение (другой порядок ключей, пробелы, `"\\u..."` вместо символов) ломает
-подпись — MobileGateway посчитает артефакт недействительным.
+## 4. Чек-лист
 
-## 3. Подпись Ed25519
-
-1. Взять конверт **до** добавления `sig` (с полем `kid`).
-2. Посчитать канонический JSON по правилу раздела 2 и закодировать в UTF-8.
-3. Подписать эти байты приватным Ed25519-ключом сервера.
-4. Закодировать подпись в URL-safe base64 **без завершающих `=`** и положить
-   в `sig`.
-
-```python
-signed = dict(envelope)
-signed["kid"] = "mg1"
-message = json.dumps(signed, sort_keys=True, separators=(",", ":"),
-                     ensure_ascii=False).encode("utf-8")
-signed["sig"] = urlsafe_b64encode(private_key.sign(message)).decode("ascii").rstrip("=")
-```
-
-Ключи:
-
-- приватный ключ — только на сервере, в `.env` как `PUSH_CHANNEL_SIGNING_KEY`
-  (base64 PEM); в git и в APK не попадает;
-- публичный ключ вшит в MobileGateway (`src/core/push_channel_keys.py`), не секрет;
-- `kid` позволяет ротировать ключи, не ломая старые QR; Project ID RuStore и
-  S2S-токен в качестве ключей подписи **не используются**.
-
-Образец генерации пары: `scripts/generate_push_channel_keys.py` в MobileGateway.
-
-## 4. QR-код
-
-В QR-код кодируется **сырой канонический JSON конверта** (не base64!),
-включая `kid` и `sig`:
-
-```python
-data = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-qr.add_data(data)
-```
-
-Рекомендуемые параметры qrcode: `ERROR_CORRECT_M`, `box_size=10`, `border=4`.
-Код активации является частью подписанного конверта, но MobileGateway не показывает его в интерфейсе и не пишет в логи.
-
-## 5. Ссылка
-
-```
-https://<хост>/users/push-channel/link/?d=<base64url(JSON-конверт)>
-```
-
-`d` — канонический JSON **того же конверта вместе с `kid` и `sig`**, закодированный
-в URL-safe base64 без `=`:
-
-```python
-data = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-d = urlsafe_b64encode(data.encode("utf-8")).decode("ascii").rstrip("=")
-url = f"{link_url}?d={d}"
-```
-
-MobileGateway декодирует `d`, проверяет подпись и вызывает тот же обработчик,
-что и для QR. Ссылка работает и из поля ввода, и как deep link.
-
-## 6. Повторное подключение и ротация
-
-- QR и ссылка несут один код; повторное нажатие «Подключиться» **не ротирует**
-  канал и не меняет топик.
-- Ротация (новый `code` и новый `push_topic`) — только после явного отключения
-  канала.
-- Один код можно использовать на нескольких устройствах: все подписываются на
-  один топик.
-- Подпись недействительна (нет `sig`, чужой `kid`, испорченные байты) — канал не
-  создаётся, пользователю показывается ошибка подключения.
-
-## 7. Чек-лист перед выдачей артефакта
-
-1. `v == 1`, `action == "push_channel_confirm"`, `kid` совпадает с вшитым ключом.
-2. `endpoint` — доступный HTTPS-хост (проверить DNS и порт 443; hostname из
-   конверта должен резолвиться).
-3. `payload.sender` непустой и ≤ 30 символов, `payload.code` не логируется.
-4. `sig` посчитан по каноническому JSON без `sig`, base64url без `=`.
-5. QR кодирует сырой JSON; ссылка кодирует base64url(JSON) в `d`.
-6. Тестовое подтверждение и тестовый push через топик прошли на устройстве.
+1. `v == 4`, обе подписи действительны, сертификат принадлежит провайдеру.
+2. TTL заявки ≤ 170 сек.
+3. `endpoint` HTTPS и доступен.
+4. Ответ подтверждения подписан ключом провайдера и содержит топик и имя.
+5. Тестовый push пришёл в канал и отобразился на панели.

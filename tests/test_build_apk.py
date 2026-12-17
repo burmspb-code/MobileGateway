@@ -36,6 +36,23 @@ def test_patch_main_activity_adds_permission_methods(monkeypatch, tmp_path):
     assert activity.read_text(encoding="utf-8") == first
 
 
+def test_patch_main_activity_repairs_stale_kotlin(monkeypatch, tmp_path):
+    """Уже пропатченный, но устаревший MainActivity перезаписывается целиком."""
+    activity = tmp_path / "MainActivity.kt"
+    activity.write_text(
+        'package ru.mib.mobilegateway\n'
+        '"requestPermission"\n'
+        'class MainActivity : FlutterFragmentActivity()\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(prepare_push, "MAIN_ACTIVITY", activity)
+
+    prepare_push.patch_main_activity()
+    patched = activity.read_text(encoding="utf-8")
+    assert '"ru.mib.mobilegateway/devicekeys"' in patched
+    assert '"ru.mib.mobilegateway/clipboard"' in patched
+
+
 def test_verify_requires_generated_file(monkeypatch, tmp_path):
     """Без сгенерированного проекта сборка не считается готовой."""
     monkeypatch.setattr(build_apk, "GENERATED", tmp_path / "flet_generated.dart")

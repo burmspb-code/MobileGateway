@@ -1,31 +1,37 @@
-"""Парсер и валидатор конвертов QR-кода и ссылки для подключения канала RuStore."""
+"""Парсер и валидатор самодостаточного конверта подключения v4."""
 
 from __future__ import annotations
 
 import base64
 import binascii
 import json
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-
-from src.core.push_channel_keys import PUBLIC_KEY_ID, PUBLIC_KEY_PEM
 
 ALLOWED_ACTIONS = frozenset({"push_channel_confirm"})
 """Разрешённые действия конверта."""
 
-LINK_HOST = "burm-server.com"
-"""Хост по умолчанию для относительных маршрутов deep link."""
+ENVELOPE_VERSION = 4
+"""Поддерживаемая версия конверта."""
 
-LINK_PATH = "/users/push-channel/link/"
-"""Путь ссылки-приглашения."""
+TICKET_TTL_SECONDS = 170
+"""Максимальное время жизни заявки в QR/ссылке."""
+
+LINK_HOST = "entry.mibdev.crazedns.ru"
+"""Хост deep link приложения."""
+
+LINK_PATH = "/app/push/link/"
+"""Общий путь ссылки подключения для всех провайдеров."""
+
+ROOT_PUBLIC_KEY = "xcQe-5ODL-_RohRyVa6JUKNtC8GHnrBfrdSoJTQdOUs"
+"""Вшитый публичный root-ключ — якорь доверия."""
 
 MAX_SENDER_LENGTH = 30
-"""Максимальная длина имени отправителя."""
+"""Максимальная длина имени отправителя в подтверждении."""
 
 
 class EnvelopeError(ValueError):
@@ -34,67 +40,89 @@ class EnvelopeError(ValueError):
 
 @dataclass(frozen=True, kw_only=True)
 class PushChannelEnvelope:
-    """Проверенный конверт с кодом активации канала."""
+    """Проверенный конверт v4 с подписанным сертификатом провайдера."""
+
+    provider: str
+    """Идентификатор провайдера; совпадает с `cert.provider`."""
 
     endpoint: str
-    """Адрес POST-запроса подтверждения."""
+    """HTTPS-адрес для подтверждения; подписан конвертом."""
 
-    code: str = field(repr=False)
-    """Код активации: намеренно скрыт из repr, чтобы не попасть в логи."""
+    request_id: str
+    """Одноразовый идентификатор заявки."""
 
-    sender: str
-    """Имя отправителя из конверта."""
+    expires_at: str
+    """Момент истечения заявки."""
 
-    expires_at: str | None = None
-    """Срок действия кода; сейчас сервер передаёт null."""
+    cert: dict
+    """Подписанный root-ключом сертификат публичного ключа провайдера."""
 
-    version: int = 1
+    cert_sig: str
+    """Подпись сертификата root-ключом."""
+
+    version: int = ENVELOPE_VERSION
     """Версия формата конверта."""
 
-    key_id: str | None = None
-    """Идентификатор ключа подписи из поля kid."""
 
-
-def canonical_envelope_bytes(envelope: dict) -> bytes:
-    """Возвращает канонический JSON конверта без поля подписи."""
-    signed_data = {
-        key: value for key, value in envelope.items() if key != "sig"
-    }
+def canonical_bytes(data: dict) -> bytes:
+    """Возвращает канонические байты JSON для подписи."""
     return json.dumps(
-        signed_data, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        data, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
 
 
-def verify_envelope_signature(
-    envelope: dict, public_key_pem: str | bytes | None = None
-) -> None:
-    """Проверяет подпись QR/ссылки вшитым публичным ключом Ed25519."""
-    signature = envelope.get("sig")
-    if not isinstance(signature, str) or not signature:
-        raise EnvelopeError("В конверте нет подписи")
-    key_id = envelope.get("kid", PUBLIC_KEY_ID)
-    if key_id != PUBLIC_KEY_ID:
-        raise EnvelopeError(f"Неизвестный идентификатор ключа: {key_id!r}")
+def _b64url_decode(value: str) -> bytes:
+    """Декодирует base64url без заполнения в байты."""
+    padded = value + "=" * (-len(value) % 4)
     try:
-        raw_key = (public_key_pem or PUBLIC_KEY_PEM).encode("utf-8") if isinstance(
-            public_key_pem or PUBLIC_KEY_PEM, str
-        ) else (public_key_pem or PUBLIC_KEY_PEM)
-        key = serialization.load_pem_public_key(raw_key)
-        if not isinstance(key, Ed25519PublicKey):
-            raise EnvelopeError("Публичный ключ должен быть Ed25519")
-        padded = signature + "=" * (-len(signature) % 4)
-        key.verify(base64.urlsafe_b64decode(padded), canonical_envelope_bytes(envelope))
-    except (InvalidSignature, ValueError, binascii.Error, TypeError) as error:
-        raise EnvelopeError("Подпись QR-кода или ссылки недействительна") from error
+        return base64.urlsafe_b64decode(padded.encode("ascii"))
+    except (binascii.Error, UnicodeEncodeError, ValueError) as error:
+        raise EnvelopeError("Некорректный base64url") from error
 
 
-def parse_envelope(
-    source: str | bytes | dict,
-    *,
-    require_signature: bool = True,
-    public_key_pem: str | bytes | None = None,
-) -> PushChannelEnvelope:
-    """Разбирает JSON-конверт и проверяет поля и подпись push-канала."""
+def _verify(data: dict, signature: str, public_key: str, what: str) -> None:
+    """Проверяет Ed25519-подпись канонического JSON без поля sig."""
+    if not isinstance(signature, str) or not signature:
+        raise EnvelopeError(f"В {what} нет подписи")
+    signed = {key: value for key, value in data.items() if key != "sig"}
+    try:
+        key = Ed25519PublicKey.from_public_bytes(_b64url_decode(public_key))
+        key.verify(_b64url_decode(signature), canonical_bytes(signed))
+    except (InvalidSignature, ValueError, TypeError) as error:
+        raise EnvelopeError(f"Подпись {what} недействительна") from error
+
+
+def _parse_iso(value: object, field: str) -> datetime:
+    """Разбирает ISO 8601 и приводит к UTC."""
+    if not isinstance(value, str) or not value:
+        raise EnvelopeError(f"Поле {field} должно быть датой ISO 8601")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise EnvelopeError(f"Поле {field} не является датой ISO 8601") from error
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed
+
+
+def verify_envelope(source: dict) -> str:
+    """Проверяет сертификат и подпись конверта, возвращая ключ провайдера."""
+    cert = source.get("cert")
+    if not isinstance(cert, dict):
+        raise EnvelopeError("В конверте нет сертификата провайдера")
+    if cert.get("provider") != source.get("provider"):
+        raise EnvelopeError("Сертификат принадлежит другому провайдеру")
+    _verify(cert, str(source.get("cert_sig", "")), ROOT_PUBLIC_KEY, "сертификата")
+    public_key = cert.get("pub_key")
+    if not isinstance(public_key, str) or not public_key:
+        raise EnvelopeError("В сертификате нет публичного ключа")
+    _parse_iso(cert.get("expires_at"), "срока действия сертификата")
+    _verify(source, str(source.get("sig", "")), public_key, "конверта")
+    return public_key
+
+
+def parse_envelope(source: str | bytes | dict) -> PushChannelEnvelope:
+    """Разбирает конверт v4 и проверяет обе подписи и срок заявки."""
     if isinstance(source, bytes):
         try:
             source = source.decode("utf-8")
@@ -109,53 +137,39 @@ def parse_envelope(
         raise EnvelopeError("Конверт должен быть объектом JSON")
 
     version = source.get("v")
-    if isinstance(version, bool) or version != 1:
+    if isinstance(version, bool) or version != ENVELOPE_VERSION:
         raise EnvelopeError(f"Неподдерживаемая версия конверта: {version!r}")
     action = source.get("action")
     if action not in ALLOWED_ACTIONS:
         raise EnvelopeError(f"Неизвестное действие конверта: {action!r}")
 
-    payload = source.get("payload")
-    if not isinstance(payload, dict):
-        raise EnvelopeError("В конверте нет payload")
+    provider = source.get("provider")
+    if not isinstance(provider, str) or not provider.strip():
+        raise EnvelopeError("В конверте нет провайдера")
+    request_id = source.get("request_id")
+    if not isinstance(request_id, str) or not request_id.strip():
+        raise EnvelopeError("В конверте нет идентификатора заявки")
+
+    expires = _parse_iso(source.get("expires_at"), "срока действия заявки")
+    age = expires - datetime.now(UTC)
+    if age <= timedelta(0) or age > timedelta(seconds=TICKET_TTL_SECONDS):
+        raise EnvelopeError("Срок действия заявки истёк или слишком длинный")
 
     endpoint = _validate_endpoint(source.get("endpoint"))
-    code = payload.get("code")
-    if not isinstance(code, str) or not code.strip():
-        raise EnvelopeError("В конверте нет кода активации")
-    sender = payload.get("sender")
-    if not isinstance(sender, str) or not sender.strip():
-        raise EnvelopeError("В конверте нет имени отправителя")
-    sender = sender.strip()
-    if len(sender) > MAX_SENDER_LENGTH:
-        raise EnvelopeError("Имя отправителя длиннее 30 символов")
+    verify_envelope(source)
 
-    expires_at = payload.get("expires_at")
-    if expires_at is not None:
-        if not isinstance(expires_at, str):
-            raise EnvelopeError("expires_at должен быть строкой или null")
-        _validate_expiration(expires_at)
-
-    # wait_endpoint, wait_until и poll_interval_ms намеренно игнорируются:
-    # это поля веб-профиля, а не срок действия кода.
-    if require_signature:
-        verify_envelope_signature(source, public_key_pem)
     return PushChannelEnvelope(
+        provider=provider.strip(),
         endpoint=endpoint,
-        code=code.strip(),
-        sender=sender,
-        expires_at=expires_at,
-        key_id=source.get("kid"),
+        request_id=request_id.strip(),
+        expires_at=str(source["expires_at"]),
+        cert=dict(source["cert"]),
+        cert_sig=str(source["cert_sig"]),
     )
 
 
-def parse_link(
-    link: str,
-    *,
-    require_signature: bool = True,
-    public_key_pem: str | bytes | None = None,
-) -> PushChannelEnvelope:
-    """Декодирует `d`, проверяет конверт, подпись и те же поля, что и QR."""
+def parse_link(link: str) -> PushChannelEnvelope:
+    """Декодирует `d`, проверяет конверт и обе подписи."""
     if not isinstance(link, str) or not link.strip():
         raise EnvelopeError("Ссылка пустая")
     raw_link = link.strip()
@@ -171,11 +185,7 @@ def parse_link(
     values = parse_qs(parsed.query, keep_blank_values=True).get("d", [])
     if len(values) != 1 or not values[0]:
         raise EnvelopeError("В ссылке нет параметра d")
-    return parse_envelope(
-        _decode_base64url(values[0]),
-        require_signature=require_signature,
-        public_key_pem=public_key_pem,
-    )
+    return parse_envelope(_b64url_decode(values[0]))
 
 
 def looks_like_link(value: str) -> bool:
@@ -188,7 +198,7 @@ def link_from_route(route: str) -> str | None:
     """Превращает маршрут Flet в ссылку подключения, если это deep link."""
     if not route or not isinstance(route, str):
         return None
-    if "push-channel/link/" not in route or "d=" not in route:
+    if "app/push/link/" not in route or "d=" not in route:
         return None
     if route.startswith(("https://", "http://")):
         return route
@@ -210,24 +220,3 @@ def _validate_endpoint(value: object) -> str:
     if not parsed.path.startswith("/"):
         raise EnvelopeError("Endpoint должен содержать путь")
     return endpoint
-
-
-def _validate_expiration(expires_at: str) -> None:
-    """Проверяет, что срок действия кода ещё не истёк."""
-    try:
-        expires = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
-    except ValueError as error:
-        raise EnvelopeError("expires_at не является датой ISO 8601") from error
-    if expires.tzinfo is None:
-        expires = expires.replace(tzinfo=UTC)
-    if expires <= datetime.now(UTC):
-        raise EnvelopeError("Срок действия кода истёк, запросите новый QR")
-
-
-def _decode_base64url(value: str) -> bytes:
-    """Декодирует канонический JSON из URL-safe base64 без заполнения."""
-    padded = value + "=" * (-len(value) % 4)
-    try:
-        return base64.urlsafe_b64decode(padded.encode("ascii"))
-    except (binascii.Error, UnicodeEncodeError, ValueError) as error:
-        raise EnvelopeError("Параметр d не является base64url") from error

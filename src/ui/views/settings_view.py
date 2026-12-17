@@ -11,7 +11,7 @@ class SettingsView(ft.Column):
 
     def __init__(self, initial: ConnectionSettings | None = None, on_save=None, on_login=None, on_refresh_modules=None,
                  on_clear_credentials=None, on_delete_storage=None,
-                 on_show_logs=None):
+                 on_show_logs=None, on_copy_device_id=None):
         """Создаёт форму настроек и карточку результата действий."""
         super().__init__()
         self.on_save = on_save
@@ -20,6 +20,7 @@ class SettingsView(ft.Column):
         self.on_clear_credentials = on_clear_credentials
         self.on_delete_storage = on_delete_storage
         self.on_show_logs = on_show_logs
+        self.on_copy_device_id = on_copy_device_id
         self._installed_modules: frozenset[str] = frozenset()
         self.expand = True
         self.spacing = 16
@@ -205,6 +206,14 @@ class SettingsView(ft.Column):
             on_click=self._on_delete_storage,
         )
 
+        self.copy_device_id_button = ft.OutlinedButton(
+            "Скопировать ID устройства",
+            icon=ft.Icons.COPY,
+            on_click=self._on_copy_device_id,
+        )
+        self.device_id_text = ft.Text("", size=12, selectable=True)
+        self.identity_status = ft.Text("", size=12)
+
         service_card = ft.Card(
             elevation=0,
             bgcolor=ft.Colors.SURFACE,
@@ -229,6 +238,15 @@ class SettingsView(ft.Column):
                             icon=ft.Icons.FOLDER,
                             on_click=self._on_show_logs,
                         ),
+                        ft.Text("ID устройства", size=12, weight=ft.FontWeight.W_600),
+                        self.device_id_text,
+                        self.copy_device_id_button,
+                        ft.Text(
+                            "Укажите этот ID в Daily Journal, которое запрашивает push-канал",
+                            size=11,
+                            color=ft.Colors.ON_SURFACE_VARIANT,
+                        ),
+                        self.identity_status,
                     ],
                 ),
             ),
@@ -274,6 +292,26 @@ class SettingsView(ft.Column):
         """Передаёт команду просмотра логов каркасу приложения."""
         if self.on_show_logs is not None:
             await self.on_show_logs()
+
+    def set_identity_status(self, text: str) -> None:
+        """Показывает результат операций с удостоверением устройства."""
+        self.identity_status.value = text
+        self._safe_update()
+
+    def set_device_id(self, device_id: str) -> None:
+        """Показывает ID устройства для ручного ввода в Daily Journal."""
+        self.device_id_text.value = device_id
+        self._safe_update()
+
+    async def _on_copy_device_id(self, e=None):
+        """Копирует ID устройства в буфер через нативный сервис."""
+        device_id = self.device_id_text.value or ""
+        if not device_id:
+            self.set_identity_status("ID устройства ещё не получен")
+            return
+        if self.on_copy_device_id is not None:
+            await self.on_copy_device_id(device_id)
+            self.set_identity_status("ID устройства скопирован")
 
     def has_unsaved_changes(self) -> bool:
         """Возвращает True, если форма отличается от сохранённых настроек."""

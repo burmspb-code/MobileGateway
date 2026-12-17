@@ -7,6 +7,14 @@ import flet as ft
 from src.ui.views.settings_view import SettingsView
 
 
+def test_device_id_is_shown_and_selectable():
+    """ID устройства показывается в настройках как выделяемый текст."""
+    view = SettingsView()
+    view.set_device_id("dev_" + "a" * 32)
+    assert view.device_id_text.value == "dev_" + "a" * 32
+    assert view.device_id_text.selectable
+
+
 def test_module_info_uses_installed_indicator():
     """Индикатор зелёный только у подключённого модуля."""
     view = SettingsView()
@@ -51,31 +59,42 @@ def test_service_buttons_call_callbacks():
         """Имитирует открытие просмотра логов."""
         shown.append("logs")
 
+    copied: list[str] = []
+
+    async def copy(device_id: str):
+        """Имитирует копирование ID устройства."""
+        copied.append(device_id)
+
     view = SettingsView(
         on_clear_credentials=clear,
         on_delete_storage=delete,
         on_show_logs=show,
+        on_copy_device_id=copy,
     )
     buttons = [
         control
-        for control in view.controls[2].content.content.controls
+        for control in view.controls[-1].content.content.controls
         if isinstance(control, ft.OutlinedButton)
     ]
     assert [button.content for button in buttons] == [
         "Удалить учетные данные",
         "Удалить папку приложения",
         "Посмотреть логи",
+        "Скопировать ID устройства",
     ]
     assert buttons[0].icon == ft.Icons.DELETE
     assert buttons[1].icon == ft.Icons.DELETE
     assert buttons[2].icon == ft.Icons.FOLDER
 
+    view.set_device_id("dev_" + "a" * 32)
     asyncio.run(buttons[0].on_click(None))
     asyncio.run(buttons[1].on_click(None))
     asyncio.run(buttons[2].on_click(None))
+    asyncio.run(buttons[3].on_click(None))
     assert cleared == ["credentials"]
     assert deleted == ["storage"]
     assert shown == ["logs"]
+    assert copied == ["dev_" + "a" * 32]
 
 
 def test_save_button_tracks_unsaved_changes():

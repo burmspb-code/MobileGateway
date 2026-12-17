@@ -15,6 +15,8 @@ EXPECTED_EXTENSIONS = (
     "app_settings.Extension()",
     "qr_scanner.Extension()",
     "rustore_push.Extension()",
+    "device_keys.Extension()",
+    "clipboard.Extension()",
 )
 """Расширения, которые обязательно должны попасть в финальную сборку."""
 
@@ -48,6 +50,7 @@ def main() -> None:
     if flet is None:
         raise SystemExit("Flet CLI не найден — запустите сборку через `poetry run`")
 
+    run([sys.executable, str(ROOT / "scripts/prepare_build_key.py")])
     run([flet, "build", "apk", "--arch", "arm64-v8a"])
     run([sys.executable, str(ROOT / "scripts/prepare_push.py")])
     run([flet, "build", "apk", "--arch", "arm64-v8a"])

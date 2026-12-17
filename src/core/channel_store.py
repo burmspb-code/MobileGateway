@@ -15,13 +15,16 @@ MAX_HISTORY = 50
 
 @dataclass
 class ChannelRecord:
-    """Сохранённый канал уведомлений одного отправителя."""
+    """Сохранённый канал уведомлений одного независимого провайдера."""
 
     sender: str
     """Имя отправителя, отображаемое на кнопке."""
 
     topic: str
     """Секретный топик RuStore, полученный ответом confirm."""
+
+    provider_id: str = ""
+    """Идентификатор провайдера из универсального конверта."""
 
     account_id: str = ""
     """Идентификатор учётной записи, если его передал сервер."""
@@ -39,6 +42,7 @@ class ChannelRecord:
         """Восстанавливает запись канала из сохранённого JSON."""
         return cls(
             sender=str(data.get("sender", "")),
+            provider_id=str(data.get("providerId", data.get("provider_id", ""))),
             topic=str(data.get("topic", "")),
             account_id=str(data.get("accountId", data.get("account_id", ""))),
             status=str(data.get("status", "active")),
@@ -49,6 +53,7 @@ class ChannelRecord:
     def to_dict(self) -> dict:
         """Возвращает запись в формате, описанном в контракте."""
         return {
+            "providerId": self.provider_id,
             "sender": self.sender,
             "topic": self.topic,
             "accountId": self.account_id,
@@ -81,16 +86,21 @@ class ChannelStore:
             self._channels = []
             self._messages = {}
             return
+        # Каналы старого формата без providerId не мигрируют: v:2 несовместим с v:1.
         self._channels = [
             ChannelRecord.from_dict(item)
             for item in data.get("channels", [])
-            if isinstance(item, dict) and item.get("sender") and item.get("topic")
+            if isinstance(item, dict)
+            and (item.get("providerId") or item.get("provider_id"))
+            and item.get("sender")
+            and item.get("topic")
         ]
+        known_topics = {channel.topic for channel in self._channels}
         raw_messages = data.get("messages", {})
         self._messages = {
             str(topic): [dict(item) for item in items if isinstance(item, dict)]
             for topic, items in raw_messages.items()
-            if isinstance(items, list)
+            if isinstance(items, list) and str(topic) in known_topics
         } if isinstance(raw_messages, dict) else {}
 
     def save(self) -> None:
@@ -130,16 +140,28 @@ class ChannelStore:
                 return deepcopy(channel)
         return None
 
+    def get_by_provider(self, provider_id: str) -> ChannelRecord | None:
+        """Находит канал независимого провайдера по его идентификатору."""
+        for channel in self._channels:
+            if channel.provider_id == provider_id:
+                return deepcopy(channel)
+        return None
+
+    @staticmethod
+    def _same_source(channel: ChannelRecord, record: ChannelRecord) -> bool:
+        """Сравнивает каналы по провайдеру, а при его отсутствии — по отправителю."""
+        if channel.provider_id and record.provider_id:
+            return channel.provider_id == record.provider_id
+        return channel.sender == record.sender
+
     def upsert(self, record: ChannelRecord) -> str | None:
-        """Заменяет канал отправителя и возвращает прежний топик для отписки."""
+        """Заменяет канал провайдера и возвращает прежний топик для отписки."""
         old_topic = None
         for index, channel in enumerate(self._channels):
-            if channel.sender == record.sender and channel.topic != record.topic:
-                old_topic = channel.topic
-                self._messages.pop(old_topic, None)
-                self._channels[index] = deepcopy(record)
-                break
-            if channel.sender == record.sender:
+            if self._same_source(channel, record):
+                if channel.topic != record.topic:
+                    old_topic = channel.topic
+                    self._messages.pop(old_topic, None)
                 self._channels[index] = deepcopy(record)
                 break
         else:

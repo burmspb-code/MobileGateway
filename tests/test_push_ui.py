@@ -122,6 +122,31 @@ def test_channel_indicator_and_app_buttons():
     assert "Подписаться" in view.channels_list.controls[0].value
 
 
+def test_multiple_sources_are_shown_on_panel():
+    """Панель показывает каждый подключённый источник отдельной кнопкой."""
+    view = NotificationsView()
+    view.set_channels(
+        [
+            {
+                "sender": "Daily Journal",
+                "providerId": "daily_journal",
+                "topic": "dj_1",
+                "status": "active",
+            },
+            {
+                "sender": "mib-api-server",
+                "providerId": "api_server",
+                "topic": "api_1",
+                "status": "active",
+            },
+        ]
+    )
+    assert [control.content for control in view.channels_list.controls] == [
+        "Daily Journal · daily_journal",
+        "mib-api-server · api_server",
+    ]
+
+
 def test_channel_history_and_unsubscribe():
     """Кнопка приложения раскрывает историю и «Отписаться», повтор сворачивает."""
     selected: list[str] = []

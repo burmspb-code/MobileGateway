@@ -1,6 +1,6 @@
 # Handoff
 
-Активная тема не выбрана — тема «Сохранение видео камеры» закрыта (`docs/topics/closed/save_camera_video.md`).
+Активная тема — refactoring_of_notifications (`docs/topics/refactoring_of_notifications.md`). Тема «Рефакторинг по архитектуре сервера» закрыта (`docs/topics/closed/server_architecture_refactoring.md`).
 
 При старте сессии ассистент читает этот файл и, если тема указана, продолжает с неё без повторного выбора.
 

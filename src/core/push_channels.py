@@ -2,29 +2,31 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from urllib.parse import urlparse
-
-import httpx
+from dataclasses import dataclass, field
 
 from src.core.channel_store import ChannelRecord, ChannelStore
+from src.core.identity import IdentityError, IdentityRequestError
 from src.core.push import Push
 from src.core.push_channel import PushChannelEnvelope
 
-DEFAULT_MAX_ATTEMPTS = 3
-"""Сколько раз повторяем confirm при временных ошибках."""
-
-RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
-"""Ответы сервера, при которых имеет смысл повторить запрос."""
-
 ChannelsCallback = Callable[[list[ChannelRecord]], None]
 MessageCallback = Callable[["ChannelMessage"], None]
+ConfirmCallback = Callable[[PushChannelEnvelope], Awaitable[dict]]
+"""Подтверждает тикет v4 и возвращает provider, push_topic и sender."""
+"""Обработчик сообщения: используется и для конкретного `type`, и как fallback."""
 
 
 class ChannelConfirmError(Exception):
-    """Сервер не подтвердил код активации канала."""
+    """Сервер не подтвердил заявку на канал."""
+
+    def __init__(
+        self, message: str, *, code: str = "", detail: str = ""
+    ) -> None:
+        """Сохраняет код и текст ошибки провайдера для UI."""
+        super().__init__(message)
+        self.code = code
+        self.detail = detail
 
 
 @dataclass(frozen=True)
@@ -41,7 +43,13 @@ class ChannelMessage:
     """Идентификатор задачи отправителя."""
 
     type: str
-    """Тип сообщения: reminder, channel_disabled и т. д."""
+    """Класс события: reminder, health, info; channel_disabled зарезервирован."""
+
+    source: str = ""
+    """Конкретный модуль-источник: camera, health, monitoring и другие."""
+
+    extra: dict = field(default_factory=dict)
+    """Неизвестные поля data, которые не теряются при сохранении."""
 
     deadline: str = ""
     """Срок задачи в формате отправителя."""
@@ -58,22 +66,39 @@ class ChannelMessage:
     @classmethod
     def from_data(cls, data: dict, payload: dict | None = None) -> ChannelMessage | None:
         """Собирает сообщение из строковых полей data, если они обязательны."""
-        required = ("topic", "sender", "task_id", "type")
+        required = ("topic", "task_id", "type")
         values: dict[str, str] = {}
         for key in required:
             value = data.get(key)
             if not isinstance(value, str) or not value.strip():
                 return None
             values[key] = value.strip()
-        extra = payload or {}
-        notification = extra.get("notification") or {}
-        title = notification.get("title") or extra.get("title") or ""
-        body = notification.get("body") or extra.get("body") or ""
+        raw_sender = data.get("sender")
+        sender = raw_sender.strip() if isinstance(raw_sender, str) else ""
+        outer = payload or {}
+        notification = outer.get("notification") or {}
+        title = notification.get("title") or outer.get("title") or ""
+        body = notification.get("body") or outer.get("body") or ""
+        known = {
+            "topic",
+            "sender",
+            "task_id",
+            "type",
+            "source",
+            "deadline",
+            "is_late",
+            "v",
+        }
+        extra = {
+            key: str(value) for key, value in data.items() if key not in known
+        }
         return cls(
             topic=values["topic"],
-            sender=values["sender"],
+            sender=sender,
             task_id=values["task_id"],
             type=values["type"],
+            source=str(data.get("source", "") or ""),
+            extra=extra,
             deadline=str(data.get("deadline", "") or ""),
             is_late=str(data.get("is_late", "") or ""),
             title=str(title),
@@ -87,6 +112,8 @@ class ChannelMessage:
             "sender": self.sender,
             "task_id": self.task_id,
             "type": self.type,
+            "source": self.source,
+            "extra": dict(self.extra),
             "deadline": self.deadline,
             "is_late": self.is_late,
             "title": self.title,
@@ -104,96 +131,60 @@ class ChannelService:
         *,
         on_channels: ChannelsCallback | None = None,
         on_message: MessageCallback | None = None,
-        client: httpx.AsyncClient | None = None,
-        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-        max_attempts: int = DEFAULT_MAX_ATTEMPTS,
+        confirm: ConfirmCallback | None = None,
     ):
-        """Создаёт сервис с внедряемыми колбэками и сетевым клиентом."""
+        """Создаёт сервис с подтверждением, подписками и фильтрацией push."""
         self.push = push
         self.store = store
         self._on_channels = on_channels
         self._on_message = on_message
-        self._client = client
-        self._sleep = sleep
-        self._max_attempts = max(1, max_attempts)
+        self._handlers: dict[str, MessageCallback] = {}
+        self._confirm = confirm
 
     def _notify_channels(self) -> None:
         """Сообщает UI, что список каналов изменился."""
         if self._on_channels is not None:
             self._on_channels(self.store.channels())
 
+    def register_handler(self, message_type: str, handler: MessageCallback) -> None:
+        """Регистрирует обработчик для класса события `type`."""
+        self._handlers[message_type] = handler
+
     async def connect(self, envelope: PushChannelEnvelope) -> ChannelRecord:
-        """Подтверждает конверт, подписывается и сохраняет новый канал."""
-        response = await self._confirm(envelope)
+        """Подтверждает тикет v4, подписывается и сохраняет новый канал."""
+        if self._confirm is None:
+            raise ChannelConfirmError("Подтверждение каналов не настроено")
+        try:
+            response = await self._confirm(envelope)
+        except IdentityRequestError as error:
+            raise ChannelConfirmError(
+                error.detail or error.code, code=error.code, detail=error.detail
+            ) from error
+        except IdentityError as error:
+            raise ChannelConfirmError(str(error)) from error
+
         sender = str(response.get("sender", "") or "").strip()
         topic = str(response.get("push_topic", "") or "").strip()
-        if sender != envelope.sender:
-            raise ChannelConfirmError(
-                "Отправитель в ответе не совпадает с QR/ссылкой — канал не создан"
-            )
-        if not topic:
-            raise ChannelConfirmError("Сервер не вернул push_topic")
+        provider = str(response.get("provider", "") or "").strip()
+        if not topic or not sender:
+            raise ChannelConfirmError("В подтверждении нет топика или имени отправителя")
+        if provider and provider != envelope.provider:
+            raise ChannelConfirmError("Подтверждение выдано другому провайдеру")
 
         old_topic = self.store.upsert(
             ChannelRecord(
                 sender=sender,
+                provider_id=envelope.provider,
                 topic=topic,
-                account_id=str(response.get("accountId", "") or ""),
             )
         )
         if old_topic and old_topic != topic:
             await self._unsubscribe(old_topic)
         await self._subscribe(topic)
         self._notify_channels()
-        return self.store.get_by_topic(topic) or ChannelRecord(sender, topic)
-
-    async def _confirm(self, envelope: PushChannelEnvelope) -> dict:
-        """Отправляет код на endpoint с экспоненциальными повторами."""
-        last_error = ""
-        for attempt in range(self._max_attempts):
-            try:
-                response = await self._post(envelope)
-            except httpx.HTTPError as error:
-                last_error = str(error)
-                host = urlparse(envelope.endpoint).hostname or ""
-                if (
-                    "No address associated with hostname" in last_error
-                    or "nodename nor servname" in last_error
-                ):
-                    raise ChannelConfirmError(
-                        f"Хост {host} не разрешается DNS — проверьте адрес endpoint "
-                        "в QR/ссылке на сервере"
-                    ) from error
-            else:
-                if response.status_code == 200:
-                    try:
-                        data = response.json()
-                    except ValueError as error:
-                        raise ChannelConfirmError(
-                            "Сервер вернул некорректный JSON"
-                        ) from error
-                    if not isinstance(data, dict):
-                        raise ChannelConfirmError("Ответ сервера не объект JSON")
-                    return data
-                if response.status_code == 400:
-                    raise ChannelConfirmError(
-                        "Код недействителен или отозван — запросите новый QR"
-                    )
-                last_error = f"HTTP {response.status_code}"
-                if response.status_code not in RETRYABLE_STATUSES and response.status_code < 500:
-                    raise ChannelConfirmError(f"Ошибка подтверждения: {last_error}")
-            if attempt < self._max_attempts - 1:
-                await self._sleep(0.5 * 2**attempt)
-        raise ChannelConfirmError(f"Не удалось подтвердить канал: {last_error}")
-
-    async def _post(self, envelope: PushChannelEnvelope) -> httpx.Response:
-        """Выполняет POST без JWT, переиспользуя переданный клиент."""
-        if self._client is not None:
-            return await self._client.post(
-                envelope.endpoint, json={"code": envelope.code}
-            )
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            return await client.post(envelope.endpoint, json={"code": envelope.code})
+        return self.store.get_by_topic(topic) or ChannelRecord(
+            sender, topic, provider_id=envelope.provider
+        )
 
     async def _subscribe(self, topic: str) -> None:
         """Подписывается на топик уведомлений."""
@@ -238,20 +229,21 @@ class ChannelService:
         channel = self.store.get_by_topic(message.topic)
         if channel is None or channel.status != "active":
             return None
-        if channel.sender != message.sender:
+        if message.sender and message.sender != channel.sender:
             return None
         if not self.store.add_message(message.topic, message.to_dict()):
             return None
-        if self._on_message is not None:
-            self._on_message(message)
+        handler = self._handlers.get(message.type) or self._on_message
+        if handler is not None:
+            handler(message)
         return message
 
     async def _handle_disabled(self, data: dict) -> None:
         """Удаляет канал по data-only уведомлению channel_disabled."""
         topic = data.get("topic")
-        sender = data.get("sender")
+        provider = str(data.get("provider", "") or "")
         channel = self.store.get_by_topic(str(topic or ""))
-        if channel is None or channel.sender != str(sender or ""):
+        if channel is None or (provider and channel.provider_id != provider):
             return
         try:
             await self.push.unsubscribe_topic(channel.topic)

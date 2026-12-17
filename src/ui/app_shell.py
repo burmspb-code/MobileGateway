@@ -14,7 +14,9 @@ from src.core.api_client import (
 from src.core.app_log import LOGGER
 from src.core.app_settings import AppSettings
 from src.core.channel_store import ChannelRecord
+from src.core.clipboard import Clipboard
 from src.core.config import ConnectionSettings
+from src.core.identity import IdentityClient
 from src.core.installed_modules import InstalledModulesStore
 from src.core.push_channel import (
     EnvelopeError,
@@ -50,6 +52,8 @@ class AppShell(ft.Column):
         api_client: ApiClient | None = None,
         channel_service: ChannelService | None = None,
         app_settings: AppSettings | None = None,
+        identity_client: IdentityClient | None = None,
+        clipboard: Clipboard | None = None,
     ):
         """Создаёт вью, кнопки шапки и восстанавливает настройки подключения."""
         super().__init__()
@@ -58,6 +62,8 @@ class AppShell(ft.Column):
         self.settings_store = settings_store
         self.api_client = api_client
         self.channel_service = channel_service
+        self.identity_client = identity_client
+        self.clipboard = clipboard
         self._qr_dialog: ft.AlertDialog | None = None
         self._qr_scanner: QrScanner | None = None
         self._qr_handled = False
@@ -139,6 +145,7 @@ class AppShell(ft.Column):
             on_clear_credentials=self.clear_credentials,
             on_delete_storage=self.delete_storage,
             on_show_logs=self.show_logs,
+            on_copy_device_id=self._copy_device_id,
         )
         self.settings_view.set_installed_modules(self.installed_modules.installed())
 
@@ -201,6 +208,7 @@ class AppShell(ft.Column):
         # Обновляем состояние кнопки обновления модулей после перехода на экран
         self.settings_view.update_connection_state(self._has_connection())
         self._sync_destructive_buttons()
+        self._refresh_identity_view()
         if self._has_connection() and not self._refreshing_modules_info:
             self._page.run_task(self._refresh_modules_info)
 
@@ -271,6 +279,27 @@ class AppShell(ft.Column):
         """Закрывает диалог просмотра логов."""
         self._hide_dialog()
         self._logs_dialog = None
+
+    def _identity_status(self, text: str) -> None:
+        """Показывает результат операции с удостоверением в настройках."""
+        self.settings_view.set_identity_status(text)
+        LOGGER.log("identity_ui", detail=text)
+
+    def _refresh_identity_view(self) -> None:
+        """Обновляет показанный ID устройства из identity-клиента."""
+        if self.identity_client is not None:
+            self.settings_view.set_device_id(self.identity_client.device_id)
+
+    async def _copy_device_id(self, device_id: str) -> None:
+        """Копирует ID устройства в системный буфер через нативный сервис."""
+        if self.clipboard is None:
+            self._identity_status("Сервис буфера обмена не настроен")
+            return
+        try:
+            await self.clipboard.copy(device_id)
+        except Exception as error:
+            LOGGER.log("clipboard_copy_failed", level="ERROR", error=str(error))
+            self._identity_status("Не удалось скопировать ID устройства")
 
     async def request_storage(self):
         """Открывает настройки разрешений приложения через нативный сервис."""
@@ -889,8 +918,15 @@ class AppShell(ft.Column):
         )
 
     def show_channel_message(self, message: dict):
-        """Показывает новое сообщение сохранённого канала."""
-        self.home_view.notifications_view.add_channel_message(message)
+        """Показывает сообщение канала, подставляя имя из сохранённой записи."""
+        data = dict(message or {})
+        if not data.get("sender") and self.channel_service is not None:
+            channel = self.channel_service.store.get_by_topic(
+                str(data.get("topic", ""))
+            )
+            if channel is not None:
+                data["sender"] = channel.sender
+        self.home_view.notifications_view.add_channel_message(data)
 
     def show_channel_history(self, topic: str, sender: str, messages: list):
         """Показывает историю сообщений выбранного канала."""

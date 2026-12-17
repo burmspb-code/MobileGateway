@@ -1,9 +1,10 @@
 # Реестр тем
 
 ## Активные темы
-- [server_architecture_refactoring](./server_architecture_refactoring.md) - Рефакторинг по архитектуре сервера 🔄
+- [refactoring_of_notifications](./refactoring_of_notifications.md) - refactoring of notifications 🔄
 
 ## Завершённые темы
+- [server_architecture_refactoring](./closed/server_architecture_refactoring.md) - Рефакторинг по архитектуре сервера ✅
 - [save_camera_video](./closed/save_camera_video.md) - Сохранение видео камеры ✅
 - [camera_workspace](./closed/camera_workspace.md) - Рабочие окна модулей ✅
 - [api_contract_sync](./closed/api_contract_sync.md) - Синхронизация с контрактом API-server ✅

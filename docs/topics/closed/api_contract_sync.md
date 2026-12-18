@@ -64,7 +64,7 @@ created: 2026-12-07
 - [Камера](../camera.md) — общий `src/ui/views/home_view.py`: изменена панель документации модуля; проверить при возобновлении.
 - [Реализация модуля Camera](../camera_module.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
 - [Реализация модуля Health](../health_module.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
-- [Подключение к mib_server](../mib_server.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
+- [Подключение к mib_server](./mib_server.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
 - [Фиксы подключения модулей](module_connection_fixes.md) — общие `src/ui/views/home_view.py`, `tests/test_module_panels.py`; проверить при возобновлении.
 - [Реализация шага №2](step_2.md) — общий `src/ui/views/home_view.py`; проверить при возобновлении.
 - [Старт](start.md) — 2026-12-09 в `AGENTS.md` и `КОМАНДЫ.md` обновлён ID слабой модели; проверить при возобновлении.

@@ -68,4 +68,4 @@ created: 2026-11-24
 - 2026-12-15 [refactoring_of_notifications](./refactoring_of_notifications.md): в `docs/decisions.md` зафиксировано решение об универсальном конверте v:2; затронут `pyproject.toml` — intent-filter переведён на `/app/push/link/`; проверить при возобновлении.
 - 2026-12-15 [Рефакторинг по архитектуре сервера](../server_architecture_refactoring.md): `AGENTS.md`, `docs/workflow.md`, `КОМАНДЫ.md`, `ИНСТРУКЦИЯ.md` и команды `/o/*` синхронизированы с `_agent-kit`, добавлена `/o/model-info`; проверить при возобновлении.
 - [refactoring_of_notifications](./refactoring_of_notifications.md) — 2026-12-18 затронуты универсальные `AGENTS.md`, `docs/workflow.md`, `КОМАНДЫ.md`, `ИНСТРУКЦИЯ.md` и команды `/o/*` при синхронизации с `_agent-kit`; локальный выбор моделей сохранён; проверить при возобновлении.
-- [mib_server](../mib_server.md) — 2026-12-18 затронут общий `docs/handoff.md` при выборе темы; проверить при возобновлении.
+- [mib_server](./mib_server.md) — 2026-12-18 затронут общий `docs/handoff.md` при выборе темы; проверить при возобновлении.

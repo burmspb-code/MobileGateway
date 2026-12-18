@@ -52,8 +52,8 @@ created: 2026-12-15
 ## Затронутые темы
 - [RuStore Push](./rustore_push.md) — 2026-12-15 изменены `docs/topics/rustore_push_qr_link.md`, `docs/topics/rustore_push_contract.md` и код push-подсистемы: подписанный тикет v:4 с root-сертификатом провайдера вместо v:1–v:3; проверить при возобновлении.
 - [Рефакторинг по архитектуре сервера](./server_architecture_refactoring.md), [Старт](./start.md) — 2026-12-15 затронут общий `pyproject.toml`: intent-filter переведён на `/app/push/link/`; проверить при возобновлении.
-- [Камера](../camera.md), [Подключение к mib_server](../mib_server.md), [Синхронизация с контрактом API-server](./api_contract_sync.md), [Рабочие окна модулей](./camera_workspace.md), [Сохранение видео камеры](./save_camera_video.md), [Рефакторинг по архитектуре сервера](./server_architecture_refactoring.md), [Старт](./start.md) — 2026-12-15 затронут общий `docs/decisions.md`: решение о самодостаточном конверте v:3; проверить при возобновлении.
-- [Камера](../camera.md), [Подключение к mib_server](../mib_server.md) — 2026-12-18 затронут общий `docs/handoff.md` при синхронизации агентских файлов; проверить при возобновлении.
+- [Камера](../camera.md), [Подключение к mib_server](./mib_server.md), [Синхронизация с контрактом API-server](./api_contract_sync.md), [Рабочие окна модулей](./camera_workspace.md), [Сохранение видео камеры](./save_camera_video.md), [Рефакторинг по архитектуре сервера](./server_architecture_refactoring.md), [Старт](./start.md) — 2026-12-15 затронут общий `docs/decisions.md`: решение о самодостаточном конверте v:3; проверить при возобновлении.
+- [Камера](../camera.md), [Подключение к mib_server](./mib_server.md) — 2026-12-18 затронут общий `docs/handoff.md` при синхронизации агентских файлов; проверить при возобновлении.
 - [Рефакторинг по архитектуре сервера](./server_architecture_refactoring.md), [Старт](./start.md) — 2026-12-18 затронуты общие `AGENTS.md`, `docs/workflow.md`, `КОМАНДЫ.md`, `ИНСТРУКЦИЯ.md` и `.opencode/commands/o/*.md`; проверить при возобновлении.
 - _заполняется при пересечении файлов с другими темами_
 

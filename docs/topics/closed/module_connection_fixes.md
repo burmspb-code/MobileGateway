@@ -49,7 +49,7 @@ closed: 2026-12-06
 
 ## Затронутые темы
 - [Рефакторинг по архитектуре сервера](server_architecture_refactoring.md) — 2026-12-05 изменён `home_view.py`: описание модуля раскрывается текстовым блоком; общие файлы также `api_client.py`, `config.py`, `app_shell.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
-- [Подключение к mib_server](mib_server.md) — 2026-12-05 создана тема по фиксам подключения модулей; общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
+- [Подключение к mib_server](./mib_server.md) — 2026-12-05 создана тема по фиксам подключения модулей; общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
 - [Камера](camera.md) — 2026-12-05 создана тема по фиксам подключения модулей; общие файлы `api_client.py`, `config.py`, `app_shell.py`, `home_view.py`, `settings_view.py`, `docs/topics/INDEX.md`, `docs/handoff.md`; проверить при возобновлении.
 - [API-server / Рефакторинг под модульную архитектуру](../../../../API-server/docs/topics/modular-refactoring.md) — 2026-12-05 в `instructions` вместо пути отдаётся текст README; после деплоя проверить отображение в `home_view.py`.
 

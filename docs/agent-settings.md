@@ -6,27 +6,27 @@
 
 | Команда | Что делает | Модель |
 |---|---|---|
-| `/o/start` | Старт — синхронизация наработок, проверки, выбор темы и брифинг | `opencode/hy4-flash-free` |
-| `/o/finish` | Завершение темы — карточка, связи, проверки и коммит | `opencode/hy4-flash-free` |
-| `/o/topics` | Показать все темы: текущую, активные, ожидающие и архивные | `opencode/hy4-flash-free` |
-| `/o/switch` | Сменить текущую тему (аргумент — название или номер) | `opencode/hy4-flash-free` |
-| `/o/close` | Закрыть текущую тему — финиш, архив и коммит | `opencode/hy4-flash-free` |
-| `/o/archive` | Показать закрытые темы — посмотреть или возобновить | `opencode/hy4-flash-free` |
-| `/o/docs` | Прочитать нужный документ проекта по карте документации | `opencode/hy4-flash-free` |
-| `/o/help` | Показать список всех доступных команд `/o/*` с описаниями | `opencode/hy4-flash-free` |
-| `/o/update` | Обновить агентские файлы проекта из `_agent-kit`, сохранив локальный выбор моделей | `opencode/hy4-flash-free` |
-| `/o/model-strong` | Переключить основную модель между Hy4 flash Free и DeepSeek V4.1 Flash Free | `opencode/hy4-flash-free` |
-| `/o/model-weak` | Переключить слабую модель между GLM-4.7-Flash и DeepSeek V4.1 Flash Free (Token Harbor, нужен VPN) | `opencode/hy4-flash-free` |
-| `/o/one-model` | Одна модель — перевести оркестрацию на сильную модель или вернуть слабую | `opencode/hy4-flash-free` |
-| `/o/reset` | Сбросить агентские настройки проекта к дефолтам `_agent-kit` | `opencode/hy4-flash-free` |
+| `/o/start` | Старт — синхронизация наработок, проверки, выбор темы и брифинг | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/finish` | Завершение темы — карточка, связи, проверки и коммит | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/topics` | Показать все темы: текущую, активные, ожидающие и архивные | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/switch` | Сменить текущую тему (аргумент — название или номер) | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/close` | Закрыть текущую тему — финиш, архив и коммит | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/archive` | Показать закрытые темы — посмотреть или возобновить | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/docs` | Прочитать нужный документ проекта по карте документации | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/help` | Показать список всех доступных команд `/o/*` с описаниями | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/update` | Обновить агентские файлы проекта из `_agent-kit`, сохранив локальный выбор моделей | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/model-strong` | Переключить основную модель между Hy4 flash Free и DeepSeek V4.1 Flash Free | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/model-weak` | Переключить слабую модель между GLM-4.7-Flash и DeepSeek V4.1 Flash Free (Token Harbor, нужен VPN) | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/one-model` | Одна модель — перевести оркестрацию на сильную модель или вернуть слабую | `tokenharbor/deepseek-v4.1-flash:free` |
+| `/o/reset` | Сбросить агентские настройки проекта к дефолтам `_agent-kit` | `tokenharbor/deepseek-v4.1-flash:free` |
 
 Колонка «Модель» — локальное состояние проекта. При `/o/model-*`, `/o/one-model` и `/o/reset` обновляй её. У команд без `model:` во frontmatter указана модель текущей сессии — здесь `opencode/hy4-flash-free`.
 
 ## Режим моделей
 
-- Активный режим: одна модель — сильная `opencode/hy4-flash-free`.
+- Активный режим: обычный — основная `opencode/hy4-flash-free`, слабая `tokenharbor/deepseek-v4.1-flash:free`.
 - Основная модель: `opencode/hy4-flash-free`; основная слабая: `zai/glm-4.7-flash` (не меняется); альтернатива: `tokenharbor/deepseek-v4.1-flash:free` (Token Harbor, только с VPN). Провайдер `neuralgate` удалён из конфигурации.
-- Сейчас включён режим одной модели; в `docs/handoff.md` сохранена строка `Слабая модель до /o/one-model:` для возврата.
+- Сейчас включён обычный режим; слабая модель — `tokenharbor/deepseek-v4.1-flash:free`.
 
 ## Правила работы
 

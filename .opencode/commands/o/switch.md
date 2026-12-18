@@ -1,6 +1,6 @@
 ---
 description: Сменить текущую тему (аргумент — название или номер)
-model: opencode/hy4-flash-free
+model: tokenharbor/deepseek-v4.1-flash:free
 ---
 
 Выполни сценарий «`/o/switch`» из `docs/workflow.md`. Выбранная тема: $ARGUMENTS.

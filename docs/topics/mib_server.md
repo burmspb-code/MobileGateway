@@ -21,6 +21,7 @@ created: 2026-12-01
 - Адрес в локальном `connection_settings.json` исправлен с устаревшего IP на публичный домен.
 - Тесты: 9 зелёных; AST-аудит docstring'ов без пропусков.
 - **Пользователь подтвердил: вход в сервер заработал.**
+- 2026-12-18 тема взята в работу; `docs/handoff.md` обновлён.
 
 ## Блокировка
 Нет.
@@ -46,6 +47,7 @@ created: 2026-12-01
 
 ## Затронутые темы
 - [Камера](camera.md) — 2026-12-01 затронуты общие файлы UI/core (`home_view.py`, `settings_view.py`, `app_shell.py`, `config.py`, `settings_store.py`); проверить при возобновлении.
+- [Камера](camera.md), [Старт](closed/start.md), [Рефакторинг по архитектуре сервера](closed/server_architecture_refactoring.md) — 2026-12-18 затронут общий `docs/handoff.md` при выборе темы; проверить при возобновлении.
 
 ## Связи
 - [Рефакторинг по архитектуре сервера](server_architecture_refactoring.md) — 2026-12-04 затронуты общие служебные файлы `docs/topics/INDEX.md`, `docs/handoff.md`, а также `src/core/api_client.py`, `src/core/config.py`; проверить при возобновлении.

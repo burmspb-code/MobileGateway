@@ -53,4 +53,5 @@ created: 2026-11-28
 - 2026-12-09 [Синхронизация с контрактом API-server](closed/api_contract_sync.md): кнопка «Документация» перенесена в заголовок панели модуля (иконка книги `#DC143C`), рабочая кнопка растянута; проверить при возобновлении.
 - 2026-12-15 [refactoring_of_notifications](closed/refactoring_of_notifications.md): в `docs/decisions.md` зафиксировано решение об универсальном конверте v:2; проверить при возобновлении.
 - [refactoring_of_notifications](closed/refactoring_of_notifications.md) — 2026-12-18 затронут общий `docs/handoff.md` при синхронизации агентских файлов; проверить при возобновлении.
+- [mib_server](mib_server.md) — 2026-12-18 затронут общий `docs/handoff.md` при выборе темы; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

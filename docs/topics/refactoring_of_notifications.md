@@ -20,6 +20,7 @@ created: 2026-12-15
 - 2026-12-16 реализовано доверенное устройство: структурированные ошибки подтверждения (`IdentityRequestError` → `ChannelConfirmError` → UI) и ранняя сверка `identity.device_id`.
 - 2026-12-17 регистрация стала фоновой: `enroll_by_build_key()` при первом запуске, удалены ручной код и карточка «Устройство и связывание»; ID устройства и кнопка копирования перенесены в «Служебные действия», добавлен нативный Clipboard-сервис.
 - 2026-12-17 подтверждена ошибка Android 9 (`no such algorithm: Ed25519 for provider AndroidKeyStore`); добавлен запасной путь `DeviceKeys` через приватный `device_key_fallback.json`. `ruff check .` чисто, 209 тестов. Сборка APK — только по команде пользователя.
+- 2026-12-18 по `/o/start` синхронизированы универсальные файлы из `_agent-kit`; локальный выбор моделей сохранён (режим одной модели, `opencode/hy4-flash-free`), `ruff check .` чисто.
 
 ## Блокировка
 Нет.
@@ -51,7 +52,9 @@ created: 2026-12-15
 - [RuStore Push](./closed/rustore_push.md) — 2026-12-15 изменены `docs/topics/rustore_push_qr_link.md`, `docs/topics/rustore_push_contract.md` и код push-подсистемы: подписанный тикет v:4 с root-сертификатом провайдера вместо v:1–v:3; проверить при возобновлении.
 - [Рефакторинг по архитектуре сервера](./closed/server_architecture_refactoring.md), [Старт](./closed/start.md) — 2026-12-15 затронут общий `pyproject.toml`: intent-filter переведён на `/app/push/link/`; проверить при возобновлении.
 - [Камера](./camera.md), [Подключение к mib_server](./mib_server.md), [Синхронизация с контрактом API-server](./closed/api_contract_sync.md), [Рабочие окна модулей](./closed/camera_workspace.md), [Сохранение видео камеры](./closed/save_camera_video.md), [Рефакторинг по архитектуре сервера](./closed/server_architecture_refactoring.md), [Старт](./closed/start.md) — 2026-12-15 затронут общий `docs/decisions.md`: решение о самодостаточном конверте v:3; проверить при возобновлении.
+- [Камера](./camera.md), [Подключение к mib_server](./mib_server.md) — 2026-12-18 затронут общий `docs/handoff.md` при синхронизации агентских файлов; проверить при возобновлении.
+- [Рефакторинг по архитектуре сервера](./closed/server_architecture_refactoring.md), [Старт](./closed/start.md) — 2026-12-18 затронуты общие `AGENTS.md`, `docs/workflow.md`, `КОМАНДЫ.md`, `ИНСТРУКЦИЯ.md` и `.opencode/commands/o/*.md`; проверить при возобновлении.
 - _заполняется при пересечении файлов с другими темами_
 
 ## Связи
-- _заполняется, когда другая тема затронула файлы этой темы_
+- [Старт](./closed/start.md), [Рефакторинг по архитектуре сервера](./closed/server_architecture_refactoring.md) — 2026-12-18 синхронизация универсальных файлов из `_agent-kit`, локальный выбор моделей сохранён; проверить при возобновлении.

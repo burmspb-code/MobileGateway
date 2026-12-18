@@ -83,4 +83,5 @@ created: 2026-12-04
 - [Старт](./closed/start.md) — 2026-12-15 затронуты `AGENTS.md`, `docs/workflow.md`, `КОМАНДЫ.md`, `ИНСТРУКЦИЯ.md` при синхронизации с `_agent-kit`; проверить при возобновлении.
 - 2026-12-15 [refactoring_of_notifications](../refactoring_of_notifications.md): в `docs/decisions.md` зафиксировано решение об универсальном конверте v:2; проверить при возобновлении.
 - 2026-12-15 [refactoring_of_notifications](../refactoring_of_notifications.md): затронут `pyproject.toml` — intent-filter deep-link переведён на `/app/push/link/`; проверить при возобновлении.
+- [refactoring_of_notifications](../refactoring_of_notifications.md) — 2026-12-18 затронуты универсальные `AGENTS.md`, `docs/workflow.md`, `КОМАНДЫ.md`, `ИНСТРУКЦИЯ.md`, `.opencode/commands/o/*.md` и `docs/handoff.md` при синхронизации с `_agent-kit`; локальный выбор моделей сохранён; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

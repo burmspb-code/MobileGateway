@@ -101,6 +101,6 @@ created: 2026-12-10
 - [Рефакторинг по архитектуре сервера](server_architecture_refactoring.md) — общие `docs/topics/INDEX.md`, `docs/decisions.md`, `docs/handoff.md`; проверить при возобновлении.
 
 ## Связи
-- 2026-12-15 [refactoring_of_notifications](../refactoring_of_notifications.md): `docs/topics/rustore_push_qr_link.md` и `docs/topics/rustore_push_contract.md` переписаны под универсальный конверт v:2 (provider, реестр, root-подпись); проверить при возобновлении.
-- 2026-12-15 [refactoring_of_notifications](../refactoring_of_notifications.md): код переведён на конверт v:2 — реестр провайдеров, `source`/`extra`, generic fallback, `providerId`, общий путь `/app/push/link/`; 201 тест; проверить при возобновлении.
+- 2026-12-15 [refactoring_of_notifications](./refactoring_of_notifications.md): `docs/topics/rustore_push_qr_link.md` и `docs/topics/rustore_push_contract.md` переписаны под универсальный конверт v:2 (provider, реестр, root-подпись); проверить при возобновлении.
+- 2026-12-15 [refactoring_of_notifications](./refactoring_of_notifications.md): код переведён на конверт v:2 — реестр провайдеров, `source`/`extra`, generic fallback, `providerId`, общий путь `/app/push/link/`; 201 тест; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

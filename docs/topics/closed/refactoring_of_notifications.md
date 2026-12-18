@@ -1,6 +1,6 @@
 ---
 title: refactoring of notifications
-status: active
+status: closed
 created: 2026-12-15
 ---
 
@@ -26,8 +26,8 @@ created: 2026-12-15
 ## Блокировка
 Нет.
 
-## Следующий шаг
-Уточнить границы рефакторинга: какие уведомления (push, ошибки, статус каналов) и какие файлы входят в тему.
+## Итог
+Архитектура уведомлений приведена к единой модели: подписанный конверт `v:4`, подтверждение через доверенное устройство, фоновая регистрация и запасной путь `DeviceKeys` для Android 9. Границы дальнейшего рефакторинга (push, ошибки, статус каналов) не уточнены — при возобновлении начать с них. `ruff check .` чисто, 209 тестов; сборка APK — только по команде пользователя.
 
 ## Файлы
 - `main.py`
@@ -45,17 +45,17 @@ created: 2026-12-15
 - `tests/push_data.py`
 - `tests/test_identity.py`
 - `docs/identity-service-instruction.md`
-- `docs/topics/refactoring_of_notifications.md`
+- `docs/topics/closed/refactoring_of_notifications.md`
 - `docs/topics/INDEX.md`
 - `docs/handoff.md`
 
 ## Затронутые темы
-- [RuStore Push](./closed/rustore_push.md) — 2026-12-15 изменены `docs/topics/rustore_push_qr_link.md`, `docs/topics/rustore_push_contract.md` и код push-подсистемы: подписанный тикет v:4 с root-сертификатом провайдера вместо v:1–v:3; проверить при возобновлении.
-- [Рефакторинг по архитектуре сервера](./closed/server_architecture_refactoring.md), [Старт](./closed/start.md) — 2026-12-15 затронут общий `pyproject.toml`: intent-filter переведён на `/app/push/link/`; проверить при возобновлении.
-- [Камера](./camera.md), [Подключение к mib_server](./mib_server.md), [Синхронизация с контрактом API-server](./closed/api_contract_sync.md), [Рабочие окна модулей](./closed/camera_workspace.md), [Сохранение видео камеры](./closed/save_camera_video.md), [Рефакторинг по архитектуре сервера](./closed/server_architecture_refactoring.md), [Старт](./closed/start.md) — 2026-12-15 затронут общий `docs/decisions.md`: решение о самодостаточном конверте v:3; проверить при возобновлении.
-- [Камера](./camera.md), [Подключение к mib_server](./mib_server.md) — 2026-12-18 затронут общий `docs/handoff.md` при синхронизации агентских файлов; проверить при возобновлении.
-- [Рефакторинг по архитектуре сервера](./closed/server_architecture_refactoring.md), [Старт](./closed/start.md) — 2026-12-18 затронуты общие `AGENTS.md`, `docs/workflow.md`, `КОМАНДЫ.md`, `ИНСТРУКЦИЯ.md` и `.opencode/commands/o/*.md`; проверить при возобновлении.
+- [RuStore Push](./rustore_push.md) — 2026-12-15 изменены `docs/topics/rustore_push_qr_link.md`, `docs/topics/rustore_push_contract.md` и код push-подсистемы: подписанный тикет v:4 с root-сертификатом провайдера вместо v:1–v:3; проверить при возобновлении.
+- [Рефакторинг по архитектуре сервера](./server_architecture_refactoring.md), [Старт](./start.md) — 2026-12-15 затронут общий `pyproject.toml`: intent-filter переведён на `/app/push/link/`; проверить при возобновлении.
+- [Камера](../camera.md), [Подключение к mib_server](../mib_server.md), [Синхронизация с контрактом API-server](./api_contract_sync.md), [Рабочие окна модулей](./camera_workspace.md), [Сохранение видео камеры](./save_camera_video.md), [Рефакторинг по архитектуре сервера](./server_architecture_refactoring.md), [Старт](./start.md) — 2026-12-15 затронут общий `docs/decisions.md`: решение о самодостаточном конверте v:3; проверить при возобновлении.
+- [Камера](../camera.md), [Подключение к mib_server](../mib_server.md) — 2026-12-18 затронут общий `docs/handoff.md` при синхронизации агентских файлов; проверить при возобновлении.
+- [Рефакторинг по архитектуре сервера](./server_architecture_refactoring.md), [Старт](./start.md) — 2026-12-18 затронуты общие `AGENTS.md`, `docs/workflow.md`, `КОМАНДЫ.md`, `ИНСТРУКЦИЯ.md` и `.opencode/commands/o/*.md`; проверить при возобновлении.
 - _заполняется при пересечении файлов с другими темами_
 
 ## Связи
-- [Старт](./closed/start.md), [Рефакторинг по архитектуре сервера](./closed/server_architecture_refactoring.md) — 2026-12-18 синхронизация универсальных файлов из `_agent-kit`, локальный выбор моделей сохранён; проверить при возобновлении.
+- [Старт](./start.md), [Рефакторинг по архитектуре сервера](./server_architecture_refactoring.md) — 2026-12-18 синхронизация универсальных файлов из `_agent-kit`, локальный выбор моделей сохранён; проверить при возобновлении.

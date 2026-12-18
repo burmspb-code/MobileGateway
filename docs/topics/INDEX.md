@@ -1,9 +1,10 @@
 # Реестр тем
 
 ## Активные темы
-- [refactoring_of_notifications](./refactoring_of_notifications.md) - refactoring of notifications 🔄
+- Нет активных тем
 
 ## Завершённые темы
+- [refactoring_of_notifications](./closed/refactoring_of_notifications.md) - refactoring of notifications ✅
 - [server_architecture_refactoring](./closed/server_architecture_refactoring.md) - Рефакторинг по архитектуре сервера ✅
 - [save_camera_video](./closed/save_camera_video.md) - Сохранение видео камеры ✅
 - [camera_workspace](./closed/camera_workspace.md) - Рабочие окна модулей ✅

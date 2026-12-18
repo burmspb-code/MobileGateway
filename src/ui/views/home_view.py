@@ -3,18 +3,15 @@
 
 import flet as ft
 
-from src.ui.views.notifications_view import NotificationsView
-
-# Бирюзовые тона панелей найденных модулей и контрастный тёмный текст на них.
-MODULE_PANEL_BG = ft.Colors.TEAL_200
-MODULE_DOCS_BG = ft.Colors.TEAL_50
-MODULE_PANEL_TEXT = ft.Colors.BLACK_87
-MODULE_PANEL_TEXT_MUTED = ft.Colors.BLACK_54
-# Активные кнопки панели повторяют стиль «Открыть настройки», неактивные — серые.
-MODULE_BUTTON_STYLE = ft.ButtonStyle(
-    shape=ft.RoundedRectangleBorder(radius=10),
-    padding=ft.Padding.symmetric(horizontal=20, vertical=16),
+from src.ui.styles import (
+    CARD_BUTTON_STYLE,
+    MODULE_BUTTON_STYLE,
+    MODULE_DOCS_BG,
+    MODULE_PANEL_BG,
+    MODULE_PANEL_TEXT,
+    MODULE_PANEL_TEXT_MUTED,
 )
+from src.ui.views.notifications_view import NotificationsView
 
 
 class HomeView(ft.Column):
@@ -86,10 +83,7 @@ class HomeView(ft.Column):
             "Обновить модули",
             icon=ft.Icons.REFRESH,
             on_click=self._on_refresh_capabilities,
-            style=ft.ButtonStyle(
-                shape=ft.RoundedRectangleBorder(radius=10),
-                padding=ft.Padding.symmetric(vertical=14),
-            ),
+            style=CARD_BUTTON_STYLE,
         )
         self.loading_text = ft.Text(
             "Загрузка модулей...",
@@ -164,10 +158,7 @@ class HomeView(ft.Column):
                             "Открыть настройки",
                             icon=ft.Icons.SETTINGS,
                             on_click=self._open_settings,
-                            style=ft.ButtonStyle(
-                                shape=ft.RoundedRectangleBorder(radius=10),
-                                padding=ft.Padding.symmetric(vertical=14),
-                            ),
+                            style=CARD_BUTTON_STYLE,
                         ),
                     ],
                 ),

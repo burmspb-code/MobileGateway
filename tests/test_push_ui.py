@@ -5,6 +5,12 @@ from flet.controls.control_event import get_event_field_type
 from flet.utils import from_dict
 
 from src.core.push import Push, PushErrorEvent, PushMessageEvent
+from src.ui.styles import (
+    CARD_BUTTON_STYLE,
+    CHANNEL_ARROW_BG_HAS_MESSAGES,
+    CHANNEL_ARROW_BG_IDLE,
+    CHANNEL_ARROW_ICON,
+)
 from src.ui.views.notifications_view import NotificationsView
 
 
@@ -53,7 +59,8 @@ def test_error_is_shown_in_card():
     """Ошибка подключения показывается пользователю, а не в скрытом журнале."""
     view = NotificationsView()
     view.set_error("Некорректная ссылка")
-    assert "Некорректная ссылка" in view.error_text.value
+    assert view.error_text.value == "Ошибка подключения"
+    assert view.error_text.visible
 
 
 def test_subscribe_menu_shows_two_options():
@@ -71,6 +78,129 @@ def test_subscribe_menu_shows_two_options():
     assert connected == [True]
     assert not view.qr_button.visible
     assert not view.link_actions.visible
+
+
+def test_subscribe_button_matches_card_buttons():
+    """Кнопка «Подписаться» использует общий стиль кнопок карточек."""
+    view = NotificationsView()
+    assert view.subscribe_button.style is CARD_BUTTON_STYLE
+
+
+def test_subscribed_channel_and_history_use_teal_background():
+    """Активная подписка и раскрытая история выделены бирюзовым фоном."""
+    view = NotificationsView()
+    view.set_channels([{"sender": "Daily Journal", "topic": "dj_1", "status": "active"}])
+    button = view.channels_list.controls[0]
+    assert button.style.bgcolor == ft.Colors.TEAL_200
+    assert button.style.color == ft.Colors.BLACK_87
+
+    view.show_channel_history(
+        "dj_1", "Daily Journal", [{"title": "Старое", "body": "текст"}]
+    )
+    assert view.history_panel.bgcolor == ft.Colors.TEAL_200
+
+    view.channels_list.controls[0].on_click(None)
+    assert view.history_panel.bgcolor is None
+
+
+def test_arrow_background_marks_unread_and_read_messages():
+    """Подложка жёлтая до закрытия списка и белая после прочтения."""
+    view = NotificationsView()
+    view.set_channels([{"sender": "Daily Journal", "topic": "dj_1", "status": "active"}])
+    arrow = view.channels_list.controls[0].content.controls[0]
+
+    assert arrow.bgcolor == CHANNEL_ARROW_BG_IDLE
+    view.add_channel_message({"topic": "dj_1", "title": "Новое", "body": "текст"})
+    arrow = view.channels_list.controls[0].content.controls[0]
+    assert arrow.bgcolor == CHANNEL_ARROW_BG_HAS_MESSAGES
+    assert not view.history_panel.visible
+
+    view.show_channel_history(
+        "dj_1", "Daily Journal", [{"title": "Новое", "body": "текст"}]
+    )
+    arrow = view.channels_list.controls[0].content.controls[0]
+    assert arrow.bgcolor == CHANNEL_ARROW_BG_HAS_MESSAGES
+    assert view.history_panel.visible
+
+    view.channels_list.controls[0].on_click(None)
+    arrow = view.channels_list.controls[0].content.controls[0]
+    assert arrow.bgcolor == CHANNEL_ARROW_BG_IDLE
+    assert not view.history_panel.visible
+
+
+def test_two_apps_have_independent_arrow_states():
+    """Каждое приложение хранит своё состояние сообщений и историю."""
+    view = NotificationsView()
+    view.set_channels(
+        [
+            {"sender": "Daily Journal", "topic": "dj_1", "status": "active"},
+            {"sender": "API server", "topic": "api_1", "status": "active"},
+        ]
+    )
+    view.add_channel_message({"topic": "api_1", "title": "Новое", "body": "текст"})
+
+    arrows = [button.content.controls[0] for button in view.channels_list.controls]
+    assert arrows[0].bgcolor == CHANNEL_ARROW_BG_IDLE
+    assert arrows[1].bgcolor == CHANNEL_ARROW_BG_HAS_MESSAGES
+
+    view.show_channel_history("api_1", "API server", [])
+    assert [control.value for control in view.messages_list.controls] == [
+        "Уведомления: API server"
+    ]
+    arrows = [button.content.controls[0] for button in view.channels_list.controls]
+    assert arrows[0].bgcolor == CHANNEL_ARROW_BG_IDLE
+    assert arrows[1].bgcolor == CHANNEL_ARROW_BG_HAS_MESSAGES
+
+    view.channels_list.controls[-1].on_click(None)
+    arrows = [button.content.controls[0] for button in view.channels_list.controls]
+    assert arrows[0].bgcolor == CHANNEL_ARROW_BG_IDLE
+    assert arrows[1].bgcolor == CHANNEL_ARROW_BG_IDLE
+
+
+def test_selected_channel_and_history_form_single_surface():
+    """Выбранное приложение и история имеют сплошной фон без двойного скругления."""
+    view = NotificationsView()
+    view.set_channels(
+        [
+            {"sender": "API server", "topic": "api_1", "status": "active"},
+            {"sender": "Daily Journal", "topic": "dj_1", "status": "active"},
+        ]
+    )
+    view.show_channel_history(
+        "api_1", "API server", [{"title": "Старое", "body": "текст"}]
+    )
+
+    buttons = view.channels_list.controls
+    assert buttons[-1].content.controls[1].value == "API server"
+    radius = buttons[-1].style.shape.radius
+    assert (radius.top_left, radius.top_right) == (8, 8)
+    assert (radius.bottom_left, radius.bottom_right) == (0, 0)
+
+    panel_radius = view.history_panel.border_radius
+    assert (panel_radius.top_left, panel_radius.top_right) == (0, 0)
+    assert (panel_radius.bottom_left, panel_radius.bottom_right) == (8, 8)
+    assert view.channel_history.spacing == 0
+    assert view.channel_history.horizontal_alignment == ft.CrossAxisAlignment.STRETCH
+    assert view.channels_list.horizontal_alignment == ft.CrossAxisAlignment.STRETCH
+    assert view.history_panel.margin.top == -4
+
+    buttons[-1].on_click(None)
+    assert all(
+        button.style.shape.radius == 8 for button in view.channels_list.controls
+    )
+    assert view.history_panel.border_radius == 8
+    assert view.history_panel.margin == 0
+
+
+def test_no_empty_history_placeholder():
+    """Заглушка «Сообщений пока нет» не выводится в панели уведомлений."""
+    view = NotificationsView()
+    view.set_channels([{"sender": "Daily Journal", "topic": "dj_1", "status": "active"}])
+    view.show_channel_history("dj_1", "Daily Journal", [])
+    assert [control.value for control in view.messages_list.controls] == [
+        "Уведомления: Daily Journal"
+    ]
+    assert not hasattr(view, "empty_text")
 
 
 def test_link_mode_opens_field_and_uses_callback():
@@ -103,22 +233,26 @@ def test_cancel_link_returns_to_initial_view():
     assert not view.link_cancel_button.visible
     assert view.link_field.value == ""
     assert view.error_text.value == ""
+    assert not view.error_text.visible
     assert not view.subscribe_actions.visible
 
 
-def test_channel_indicator_and_app_buttons():
-    """Индикатор показывает активный канал, кнопки приложений созданы по sender."""
+def test_channel_button_has_no_status_dot():
+    """Кнопка приложения содержит только стрелку и имя, без кружка статуса."""
     view = NotificationsView()
     view.set_channels([{"sender": "Daily Journal", "topic": "dj_1", "status": "active"}])
-    assert view.channel_dot.bgcolor == ft.Colors.GREEN_500
     assert len(view.channels_list.controls) == 1
-    assert view.channels_list.controls[0].content == "Daily Journal"
+    parts = view.channels_list.controls[0].content.controls
+    assert len(parts) == 2
+    assert parts[0].content.icon == ft.Icons.EXPAND_MORE
+    assert parts[0].content.color == CHANNEL_ARROW_ICON
+    assert parts[1].value == "Daily Journal"
 
     view.set_channels([{"sender": "Daily Journal", "topic": "dj_1", "status": "off"}])
-    assert view.channel_dot.bgcolor == ft.Colors.RED_500
+    parts = view.channels_list.controls[0].content.controls
+    assert len(parts) == 2
 
     view.set_channels([])
-    assert view.channel_dot.bgcolor == ft.Colors.GREY_400
     assert "Подписаться" in view.channels_list.controls[0].value
 
 
@@ -141,10 +275,14 @@ def test_multiple_sources_are_shown_on_panel():
             },
         ]
     )
-    assert [control.content for control in view.channels_list.controls] == [
-        "Daily Journal · daily_journal",
-        "mib-api-server · api_server",
+    assert [
+        control.content.controls[1].value for control in view.channels_list.controls
+    ] == [
+        "Daily Journal",
+        "mib-api-server",
     ]
+    assert "daily_journal" in view.channels_list.controls[0].tooltip
+    assert "api_server" in view.channels_list.controls[1].tooltip
 
 
 def test_channel_history_and_unsubscribe():
@@ -172,7 +310,8 @@ def test_channel_history_and_unsubscribe():
 
     view.channels_list.controls[0].on_click(None)
     assert not view.unsubscribe_button.visible
-    assert view.messages_list.controls == [view.empty_text]
+    assert view.messages_list.controls == []
+    assert not view.history_panel.visible
 
 
 def test_messages_are_prepended_and_limited():

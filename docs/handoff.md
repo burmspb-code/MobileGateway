@@ -1,9 +1,7 @@
 # Handoff
 
-Активная тема не выбрана — тема mib_server закрыта (`docs/topics/closed/mib_server.md`), тема refactoring_of_notifications закрыта (`docs/topics/closed/refactoring_of_notifications.md`). Тема «Рефакторинг по архитектуре сервера» закрыта (`docs/topics/closed/server_architecture_refactoring.md`).
+Активная тема: **Пользовательский интерфейс** (`docs/topics/user_interface.md`).
 
 При старте сессии ассистент читает этот файл и, если тема указана, продолжает с неё без повторного выбора.
-
-Чтобы выбрать тему: «Начинаем работу» или «Меняем тему».
 
 Реестр: [docs/topics/INDEX.md](topics/INDEX.md)

@@ -908,7 +908,8 @@ class AppShell(ft.Column):
         self.home_view.notifications_view.add_message(payload)
 
     def show_push_error(self, message: str):
-        """Показывает ошибку push-сервиса в карточке уведомлений."""
+        """Пишет подробность в лог, а в карточке показывает краткую ошибку."""
+        LOGGER.log("push_ui_error", level="ERROR", detail=message)
         self.home_view.notifications_view.set_error(message)
 
     def set_push_channels(self, channels: list[ChannelRecord]):

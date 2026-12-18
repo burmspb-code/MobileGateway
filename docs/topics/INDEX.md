@@ -1,7 +1,7 @@
 # Реестр тем
 
 ## Активные темы
-- Нет активных тем
+- [user_interface](./user_interface.md) — Пользовательский интерфейс
 
 ## Завершённые темы
 - [mib_server](./closed/mib_server.md) - Подключение к mib_server ✅

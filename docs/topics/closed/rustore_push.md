@@ -106,4 +106,5 @@ created: 2026-12-10
 - 2026-12-15 [refactoring_of_notifications](./refactoring_of_notifications.md): `docs/topics/rustore_push_qr_link.md` и `docs/topics/rustore_push_contract.md` переписаны под универсальный конверт v:2 (provider, реестр, root-подпись); проверить при возобновлении.
 - 2026-12-15 [refactoring_of_notifications](./refactoring_of_notifications.md): код переведён на конверт v:2 — реестр провайдеров, `source`/`extra`, generic fallback, `providerId`, общий путь `/app/push/link/`; 201 тест; проверить при возобновлении.
 - 2026-12-29 [Пользовательский интерфейс](../user_interface.md): `scripts/make_screenshots.py` использует обновлённый `src/ui/views/notifications_view.py` и `src/ui/views/home_view.py` для демонстрации каналов и состояния подключения; проверить при возобновлении.
+- 2026-12-30 [Камера](../camera.md): реализован вариант 1 универсального плеера, затронуты общие `main.py`, `scripts/prepare_push.py`; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

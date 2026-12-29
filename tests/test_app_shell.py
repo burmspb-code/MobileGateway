@@ -592,6 +592,7 @@ def test_live_url_does_not_duplicate_api_suffix():
         "quality": "main",
         "playlist": "",
         "codec": "hvc1.1.6.L153.B0",
+        "hwdec": "no",
         "bitrate_bps": 192000,
         "width": 1280,
         "height": 720,

@@ -85,4 +85,5 @@ created: 2026-12-04
 - 2026-12-15 [refactoring_of_notifications](./refactoring_of_notifications.md): затронут `pyproject.toml` — intent-filter deep-link переведён на `/app/push/link/`; проверить при возобновлении.
 - [refactoring_of_notifications](./refactoring_of_notifications.md) — 2026-12-18 затронуты универсальные `AGENTS.md`, `docs/workflow.md`, `КОМАНДЫ.md`, `ИНСТРУКЦИЯ.md`, `.opencode/commands/o/*.md` и `docs/handoff.md` при синхронизации с `_agent-kit`; локальный выбор моделей сохранён; проверить при возобновлении.
 - [mib_server](./mib_server.md) — 2026-12-18 затронут общий `docs/handoff.md` при выборе темы; проверить при возобновлении.
+- 2026-12-30 [Камера](../camera.md): реализован вариант 1 универсального плеера, затронуты общие `docs/decisions.md`, `src/ui/app_shell.py`; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

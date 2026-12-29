@@ -15,6 +15,7 @@ QR_TEMPLATE = ROOT / "scripts/qr_scanner_service.dart.tpl"
 APP_SETTINGS_TEMPLATE = ROOT / "scripts/app_settings_service.dart.tpl"
 DEVICE_KEYS_TEMPLATE = ROOT / "scripts/device_keys_service.dart.tpl"
 CLIPBOARD_TEMPLATE = ROOT / "scripts/clipboard_service.dart.tpl"
+CODEC_PROBE_TEMPLATE = ROOT / "scripts/codec_probe_service.dart.tpl"
 FLUTTER = ROOT / "build/flutter"
 MAIN_ACTIVITY = (
     FLUTTER
@@ -61,6 +62,9 @@ def write_dart() -> None:
     (FLUTTER / "lib/clipboard_service.dart").write_text(
         CLIPBOARD_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
     )
+    (FLUTTER / "lib/codec_probe_service.dart").write_text(
+        CODEC_PROBE_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
 
 
 def register_extension() -> None:
@@ -87,6 +91,9 @@ def register_extension() -> None:
         "import 'clipboard_service.dart' as clipboard;": (
             "  clipboard.Extension(),"
         ),
+        "import 'codec_probe_service.dart' as codec_probe;": (
+            "  codec_probe.Extension(),"
+        ),
     }
     for import_line, extension_line in imports.items():
         if import_line not in text:
@@ -108,6 +115,7 @@ def patch_main_activity() -> None:
     text = MAIN_ACTIVITY.read_text(encoding="utf-8")
     imports = (
         "import android.Manifest\n"
+        "import android.media.MediaCodecList\n"
         "import android.content.Intent\n"
         "import android.content.pm.PackageManager\n"
         "import android.net.Uri\n"
@@ -242,6 +250,31 @@ def patch_main_activity() -> None:
         '                        android.content.ClipData.newPlainText("device_id", text)\n'
         "                    )\n"
         "                    result.success(null)\n"
+        "                }\n"
+        "                else -> result.notImplemented()\n"
+        "            }\n"
+        "        }\n"
+        "\n"
+        "        MethodChannel(\n"
+        "            flutterEngine.dartExecutor.binaryMessenger,\n"
+        '            "ru.mib.mobilegateway/codecs",\n'
+        "        ).setMethodCallHandler { call, result ->\n"
+        '            when (call.method) {\n'
+        '                "supported" -> {\n'
+        "                    try {\n"
+        "                        val types = MediaCodecList(MediaCodecList.REGULAR_CODECS)\n"
+        "                            .codecInfos\n"
+        "                            .filter { !it.isEncoder }\n"
+        "                            .flatMap { it.supportedTypes.asList() }\n"
+        "                        result.success(\n"
+        "                            mapOf(\n"
+        '                                "avc" to types.contains("video/avc"),\n'
+        '                                "hevc" to types.contains("video/hevc"),\n'
+        "                            )\n"
+        "                        )\n"
+        "                    } catch (error: Exception) {\n"
+        '                        result.error("CODEC_ERROR", error.message, null)\n'
+        "                    }\n"
         "                }\n"
         "                else -> result.notImplemented()\n"
         "            }\n"

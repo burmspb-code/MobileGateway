@@ -9,6 +9,7 @@ from src.core.app_log import LOGGER
 from src.core.app_settings import AppSettings
 from src.core.channel_store import ChannelStore
 from src.core.clipboard import Clipboard
+from src.core.codec_probe import CodecProbe
 from src.core.config import settings
 from src.core.device_keys import DeviceKeys
 from src.core.identity import IdentityClient
@@ -141,6 +142,8 @@ async def main(page: ft.Page):
     page.services.append(device_keys)
     clipboard = Clipboard()
     page.services.append(clipboard)
+    codec_probe = CodecProbe()
+    page.services.append(codec_probe)
     identity_client = IdentityClient(device_keys)
 
     channel_service = ChannelService(
@@ -160,6 +163,7 @@ async def main(page: ft.Page):
         app_settings=app_settings,
         identity_client=identity_client,
         clipboard=clipboard,
+        codec_probe=codec_probe,
     )
     page.add(shell)
     page.on_route_change = handle_route

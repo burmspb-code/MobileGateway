@@ -51,6 +51,30 @@ def test_patch_main_activity_repairs_stale_kotlin(monkeypatch, tmp_path):
     patched = activity.read_text(encoding="utf-8")
     assert '"ru.mib.mobilegateway/devicekeys"' in patched
     assert '"ru.mib.mobilegateway/clipboard"' in patched
+    assert '"ru.mib.mobilegateway/codecs"' in patched
+    assert "MediaCodecList" in patched
+    assert "codec_probe.Extension()" in build_apk.EXPECTED_EXTENSIONS
+
+
+def test_prepare_push_registers_codec_probe(monkeypatch, tmp_path):
+    """Подготовка сборки добавляет Dart-сервис кодеков и регистрирует расширение."""
+    flutter = tmp_path / "flutter"
+    (flutter / "lib").mkdir(parents=True)
+    generated = flutter / "lib" / "flet_generated.dart"
+    generated.write_text(
+        "import 'package:flet/flet.dart';\n"
+        "List<FletExtension> extensions = [\n"
+        "];\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(prepare_push, "FLUTTER", flutter)
+    monkeypatch.setattr(prepare_push, "GENERATED", generated)
+
+    prepare_push.write_dart()
+    prepare_push.register_extension()
+
+    assert (flutter / "lib" / "codec_probe_service.dart").is_file()
+    assert "codec_probe.Extension()" in generated.read_text(encoding="utf-8")
 
 
 def test_verify_requires_generated_file(monkeypatch, tmp_path):

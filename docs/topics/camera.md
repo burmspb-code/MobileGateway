@@ -11,19 +11,20 @@ created: 2026-11-28
 - Кнопка «Камера» расположена в карточке «Действия сервера»; по нажатию показывается заглушка, реальное действие — шаг 2.
 - Кнопка растянута на ширину карточки через `horizontal_alignment=ft.CrossAxisAlignment.STRETCH` у внутреннего `Column`.
 - Docstring для каждой новой функции/метода/property и класса — общее правило: `docs/INDEX.md`, глобальный `AGENTS.md`, `_agent-kit/AGENTS.md`.
-- 2026-12-29 для ошибки «Не удалось воспроизвести видео» на Android 9 выбран вариант 1: тонкая обёртка над текущим `flet_video` с программным декодированием (`hwdec=no`), проверкой кодеков устройства и фолбэком; серверное перекодирование и VLC не выбираем. Разработку пока не ведём — только фиксация решения. При реализации обязательно добавить логирование на всех этапах открытия live (включая `e.data` из `_video_error`).
+- 2026-12-29 для ошибки «Не удалось воспроизвести видео» на Android 9 выбран и реализован вариант 1: тонкая обёртка над текущим `flet_video` с программным декодированием (`hwdec=no`), проверкой кодеков устройства и фолбэком на экономный поток; серверное перекодирование и VLC не выбираем. Логирование добавлено на всех этапах открытия live, включая `e.data` из `_video_error`.
 
 ## Сделано
 - Шаг 1: на главный экран добавлена кнопка «Камера» в карточке «Действия сервера». По нажатию показывается текст-заглушка.
 - Ревью кода: расставлены docstring во всех функциях, методах и классах `main.py` и `src/`.
 - Ревью: удалено мёртвое предупреждение в `SettingsView.revert()` — текст попадал в скрытый экран настроек сразу после перехода на главную.
 - Закреплено общее правило docstring для новых функций: в `docs/INDEX.md` (этот проект), в глобальном `AGENTS.md` (все проекты) и в `_agent-kit/AGENTS.md` (новые проекты); решение записано в `docs/decisions.md`.
+- 2026-12-29 реализован вариант 1 универсального плеера: `CodecProbe` (нативный `MediaCodecList` через `MethodChannel`), `hwdec=no` в `fv.VideoConfiguration`, фолбэк с `main` на `sub` при ошибке плеера и сквозное логирование этапов live в `app.jsonl` (без токенов в URL); `ruff check .` — чисто, `pytest` — 220 тестов.
 
 ## Блокировка
 Нет.
 
 ## Следующий шаг
-Шаг 2: уточнить и реализовать действие кнопки (сейчас заглушка). Отдельно, по новой просьбе пользователя: приступить к варианту 1 универсального плеера — сначала логирование всех этапов live и проверка `e.data`, затем `hwdec=no` и capability probe; сборка APK — только по команде пользователя.
+Шаг 2: уточнить и реализовать действие кнопки (сейчас заглушка). По плееру: собрать APK только по команде пользователя, проверить на Android 9 по записям `camera_live_*` / `camera_video_*` в `app.jsonl` (особенно `camera_video_error.detail`), при необходимости скорректировать режим декодирования.
 
 ## Файлы
 - `src/ui/views/home_view.py`
@@ -32,6 +33,15 @@ created: 2026-11-28
 - `src/core/config.py`
 - `src/core/api_client.py`
 - `src/core/settings_store.py`
+- `src/core/app_log.py`
+- `src/core/codec_probe.py`
+- `src/ui/views/camera_view.py`
+- `scripts/prepare_push.py`
+- `scripts/build_apk.py`
+- `scripts/codec_probe_service.dart.tpl`
+- `tests/test_codec_probe.py`
+- `tests/test_camera_view.py`
+- `tests/test_build_apk.py`
 - `main.py`
 - `docs/INDEX.md`
 - `docs/decisions.md`
@@ -44,6 +54,7 @@ created: 2026-11-28
 ## Затронутые темы
 - [Реализация шага №2](closed/step_2.md) — 2026-11-28 затронуты общие файлы UI/core: кнопка «Камера» и docstring; проверить при возобновлении.
 - [Старт](closed/start.md) — 2026-11-28 уточнены правила проекта и решение в `docs/INDEX.md`, `docs/decisions.md`; проверить при возобновлении.
+- 2026-12-30 [camera_module](camera_module.md), [Синхронизация с контрактом API-server (декабрь 2026)](closed/api_contract_sync.md), [Рабочие окна модулей](closed/camera_workspace.md), [Разработка GUI](closed/gui.md), [Подключение к mib_server](closed/mib_server.md), [Фиксы подключения модулей](closed/module_connection_fixes.md), [refactoring of notifications](closed/refactoring_of_notifications.md), [Push-уведомления через RuStore](closed/rustore_push.md), [Сохранение видео камеры](closed/save_camera_video.md), [Рефакторинг по архитектуре сервера](closed/server_architecture_refactoring.md), [Старт](closed/start.md), [Реализация шага №2](closed/step_2.md), [health_module](health_module.md), [Пользовательский интерфейс](user_interface.md) — затронуты общие `main.py`, `src/ui/app_shell.py`, `docs/decisions.md`, `scripts/prepare_push.py` и др. при реализации варианта 1 универсального плеера; проверить при возобновлении.
 
 ## Связи
 - [Подключение к mib_server](closed/mib_server.md) — 2026-12-01 затронуты общие файлы UI/core (`home_view.py`, `settings_view.py`, `app_shell.py`, `config.py`, `settings_store.py`); проверить при возобновлении.

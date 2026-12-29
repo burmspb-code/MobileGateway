@@ -282,7 +282,7 @@ def test_live_unavailable_schedules_retry_without_player():
     """При 503 плеер не открывается, а повтор запланирован через 2 секунды."""
     view = _view({}, [], {})
     scheduled: list[int] = []
-    view._schedule_live_refresh = lambda delay: scheduled.append(delay)
+    view._schedule_live_refresh = lambda delay, quality="main": scheduled.append(delay)
     view.on_live = AsyncMock(
         side_effect=LiveStreamUnavailableError("Поток камеры недоступен.")
     )
@@ -479,3 +479,51 @@ def test_hide_result_clears_state_and_video():
     assert view.camera_indicator.bgcolor == ft.Colors.GREEN_500
     assert view.camera_indicator.tooltip == "Камера онлайн"
     assert view.clear_button.disabled
+
+
+def test_video_uses_software_decoding():
+    """Плеер настроен на программное декодирование и логирует загрузку."""
+    view = _view({}, [], {})
+    assert view.video.configuration.hardware_decoding_api == "no"
+
+    asyncio.run(view._show_live())
+    assert view._live_hwdec == "no"
+    assert view._live_url_safe == "http://x/live.m3u8"
+    view._video_load()
+    from src.core.app_log import LOGGER
+
+    assert "camera_video_load" in LOGGER.content()
+
+
+def test_video_error_logs_detail_and_falls_back_to_sub(monkeypatch):
+    """Ошибка плеера логируется с деталями и один раз пробует экономный поток."""
+    from src.core.app_log import LOGGER
+
+    view = _view({}, [], {}, live_url="http://x/live.m3u8?token=secret")
+    asyncio.run(view._show_live())
+    scheduled = []
+
+    def schedule(delay, quality="main"):
+        """Запоминает запланированный повтор без создания задачи."""
+        scheduled.append((delay, quality))
+
+    monkeypatch.setattr(view, "_schedule_live_refresh", schedule)
+
+    class _Error:
+        """Имитация события ошибки Flet с текстом от плеера."""
+
+        data = "Failed to decode HEVC"
+
+    view._video_error(_Error())
+
+    text = LOGGER.content()
+    assert "camera_video_error" in text
+    assert "Failed to decode HEVC" in text
+    assert "token=secret" not in text
+    assert scheduled == [(1, "sub")]
+    assert view.camera_indicator.bgcolor == ft.Colors.ORANGE_400
+    assert "экономный" in view.result_text.value
+
+    view._video_error(_Error())
+    assert scheduled == [(1, "sub")]
+    assert "Не удалось воспроизвести видео" in view.result_text.value

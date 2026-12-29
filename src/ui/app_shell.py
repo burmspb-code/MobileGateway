@@ -11,10 +11,11 @@ from src.core.api_client import (
     LoginResult,
     _format_health_check_result,
 )
-from src.core.app_log import LOGGER
+from src.core.app_log import LOGGER, safe_url
 from src.core.app_settings import AppSettings
 from src.core.channel_store import ChannelRecord
 from src.core.clipboard import Clipboard
+from src.core.codec_probe import CodecProbe
 from src.core.config import ConnectionSettings
 from src.core.identity import IdentityClient
 from src.core.installed_modules import InstalledModulesStore
@@ -54,6 +55,7 @@ class AppShell(ft.Column):
         app_settings: AppSettings | None = None,
         identity_client: IdentityClient | None = None,
         clipboard: Clipboard | None = None,
+        codec_probe: CodecProbe | None = None,
     ):
         """Создаёт вью, кнопки шапки и восстанавливает настройки подключения."""
         super().__init__()
@@ -88,6 +90,11 @@ class AppShell(ft.Column):
             self._page.services.append(self.app_settings)
         else:
             self.app_settings = app_settings
+        if codec_probe is None:
+            self.codec_probe = CodecProbe()
+            self._page.services.append(self.codec_probe)
+        else:
+            self.codec_probe = codec_probe
         self.installed_modules = InstalledModulesStore(page)
         self._module_payload: dict | None = None
         self._settings_modules_payload: dict | None = None
@@ -777,23 +784,50 @@ class AppShell(ft.Column):
         """Возвращает базовый адрес сервера без пути API для медиа."""
         return self.connection_settings.normalized().api_url.rstrip("/")
 
-    async def _camera_live_data(self) -> dict:
+    async def _camera_live_data(self, quality: str = "main") -> dict:
         """Получает hls-токен, бронирует поток и возвращает URL его плейлиста."""
+        if quality not in ("main", "sub"):
+            raise ValueError("Неизвестное качество live-потока.")
+        LOGGER.debug("camera_live_start", quality=quality)
+        support = await self.codec_probe.supported()
+        LOGGER.debug(
+            "camera_live_codec_probe",
+            quality=quality,
+            avc=support["avc"],
+            hevc=support["hevc"],
+            hwdec="no",
+        )
         token_data = await self.api_client.get_camera_live_token(
             self.connection_settings
         )
         token = token_data.get("token", "")
         if not token:
+            LOGGER.log("camera_live_token_missing", level="ERROR", quality=quality)
             raise ValueError("Сервер не вернул HLS-токен.")
-        token_url = token_data.get("url", "")
-        quality = "sub" if "/sub.m3u8" in token_url else "main"
+        LOGGER.debug(
+            "camera_live_token",
+            quality=quality,
+            url=safe_url(token_data.get("url", "")),
+            expires_in=token_data.get("expires_in"),
+        )
 
         info = await self.api_client.get_camera_live_info(
             self.connection_settings, token, quality=quality
         )
         playlist_url = info.get("playlist_url", "")
         if not playlist_url:
+            LOGGER.log("camera_live_playlist_missing", level="ERROR", quality=quality)
             raise ValueError("Сервер не вернул адрес live-плейлиста.")
+        LOGGER.debug(
+            "camera_live_info",
+            quality=quality,
+            codec=info.get("codec", ""),
+            bitrate_bps=info.get("bitrate_bps", 0),
+            width=info.get("width"),
+            height=info.get("height"),
+            expires_in=info.get("expires_in"),
+            url=safe_url(playlist_url),
+        )
 
         return {
             "url": self._media_url(playlist_url),
@@ -801,6 +835,7 @@ class AppShell(ft.Column):
             "quality": info.get("quality", quality),
             "playlist": "",
             "codec": info.get("codec", ""),
+            "hwdec": "no",
             "bitrate_bps": info.get("bitrate_bps", 0),
             "width": info.get("width"),
             "height": info.get("height"),

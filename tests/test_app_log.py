@@ -14,6 +14,7 @@ from src.core.app_log import (
     MAX_BYTES,
     HumanFormatter,
     SingleFileHandler,
+    safe_url,
 )
 from src.core.config import ConnectionSettings
 
@@ -69,6 +70,7 @@ def test_safe_url_drops_query():
     """Из URL убирается query-часть с токенами."""
     url = "https://example.test/api/mib/camera/events/1/clip.mp4?token=secret"
     assert _safe_url(url) == "https://example.test/api/mib/camera/events/1/clip.mp4"
+    assert safe_url(url) == _safe_url(url)
 
 
 def test_api_requests_are_logged():

@@ -52,3 +52,4 @@ created: 2026-12-18
 ## Связи
 - [Рефакторинг уведомлений](closed/refactoring_of_notifications.md) — 2026-12-18 изменён общий `src/ui/views/notifications_view.py`; проверить при возобновлении.
 - [RuStore Push](closed/rustore_push.md) — 2026-12-29 `scripts/make_screenshots.py` затронул состояние `src/ui/views/notifications_view.py` и `src/ui/views/home_view.py` при подготовке скриншотов; проверить при возобновлении.
+- 2026-12-30 [Камера](camera.md): реализован вариант 1 универсального плеера, затронуты общие `docs/decisions.md`, `src/ui/app_shell.py`; проверить при возобновлении.

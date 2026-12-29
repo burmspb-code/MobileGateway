@@ -17,6 +17,7 @@ EXPECTED_EXTENSIONS = (
     "rustore_push.Extension()",
     "device_keys.Extension()",
     "clipboard.Extension()",
+    "codec_probe.Extension()",
 )
 """Расширения, которые обязательно должны попасть в финальную сборку."""
 

@@ -46,6 +46,7 @@ created: 2026-12-10
 - 2026-12-13 правило формирования QR-кода и ссылки вынесено в отдельный файл `docs/topics/rustore_push_qr_link.md` (канонический JSON, подпись Ed25519, `d` для ссылки, чек-лист выдачи).
 - 2026-12-13 по просьбе пользователя переработана панель уведомлений: вместо прямой кнопки QR и всегда видимого поля ссылки одна кнопка «Подписаться» раскрывает «По QR-коду» и «По ссылке»; кнопки подписанных приложений раскрывают их историю и кнопку «Отписаться». При вводе ссылки рядом с «Подключиться» есть кнопка «Отмена», возвращающая к первоначальному виду. `ruff check .` — чисто, `pytest` — 151 тест; пересборку APK не запускали.
 - 2026-12-13 по просьбе пользователя удалена вся отладочная диагностика и получение push-токена в интерфейсе: из `Push` убраны `PushTokenEvent`, `PushStatusEvent`, `get_token()`, из `ChannelService` — статус-колбэк, из UI — журнал этапов, вывод расшифровки QR/ссылки, токен и кнопка «Копировать диагностику». Сервисы `src/core/clipboard.py` и `scripts/clipboard_service.dart.tpl` удалены. Dart-сервис больше не запрашивает токен и не шлёт heartbeat; подписка работает только через топики. `ruff check .` — чисто, `pytest` — 147 тестов; пересборку APK не запускали.
+- 2026-12-26 обновлён `scripts/make_screenshots.py` под актуальный UI: демо-каналы, подключённое состояние и четвёртый снимок `screenshots/04_main.png` (1080×1920); снимки для RuStore пересозданы.
 
 ## Блокировка
 Нет технической блокировки. Push стабильно доставляется как без подключения, так и с сохранённым подключением к API-server.
@@ -93,6 +94,7 @@ created: 2026-12-10
 - `screenshots/01_home.png`
 - `screenshots/02_messages.png`
 - `screenshots/03_modules.png`
+- `screenshots/04_main.png`
 - `docs/topics/rustore_push.md`
 - `docs/topics/rustore_push_contract.md`
 - `docs/topics/rustore_push_qr_link.md`
@@ -103,4 +105,5 @@ created: 2026-12-10
 ## Связи
 - 2026-12-15 [refactoring_of_notifications](./refactoring_of_notifications.md): `docs/topics/rustore_push_qr_link.md` и `docs/topics/rustore_push_contract.md` переписаны под универсальный конверт v:2 (provider, реестр, root-подпись); проверить при возобновлении.
 - 2026-12-15 [refactoring_of_notifications](./refactoring_of_notifications.md): код переведён на конверт v:2 — реестр провайдеров, `source`/`extra`, generic fallback, `providerId`, общий путь `/app/push/link/`; 201 тест; проверить при возобновлении.
+- 2026-12-29 [Пользовательский интерфейс](../user_interface.md): `scripts/make_screenshots.py` использует обновлённый `src/ui/views/notifications_view.py` и `src/ui/views/home_view.py` для демонстрации каналов и состояния подключения; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

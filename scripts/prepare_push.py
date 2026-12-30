@@ -178,6 +178,14 @@ def patch_main_activity() -> None:
         "                        )\n"
         "                    }\n"
         "                }\n"
+        '                "background" -> {\n'
+        "                    moveTaskToBack(true)\n"
+        "                    result.success(null)\n"
+        "                }\n"
+        '                "exit" -> {\n'
+        "                    finishAffinity()\n"
+        "                    result.success(null)\n"
+        "                }\n"
         "                else -> result.notImplemented()\n"
         "            }\n"
         "        }\n"

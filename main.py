@@ -165,6 +165,11 @@ async def main(page: ft.Page):
         clipboard=clipboard,
         codec_probe=codec_probe,
     )
+    # Перехватываем аппаратную кнопку «Назад» Android на корневом view:
+    # Flet вызовет on_confirm_pop вместо завершения приложения.
+    root_view = page.views[0]
+    root_view.can_pop = False
+    root_view.on_confirm_pop = shell.handle_system_back
     page.add(shell)
     page.on_route_change = handle_route
 

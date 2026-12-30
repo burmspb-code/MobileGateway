@@ -23,6 +23,20 @@ def clean_module_storage(monkeypatch, tmp_path):
     storage_paths.reset()
 
 
+class _RootView:
+    """Имитация корневого view Flet с подтверждением системного возврата."""
+
+    def __init__(self):
+        """Готовит список ответов на запрос возврата назад."""
+        self.can_pop = True
+        self.on_confirm_pop = None
+        self.confirmations: list[bool] = []
+
+    async def confirm_pop(self, should_pop: bool) -> None:
+        """Запоминает ответ на запрос системного возврата."""
+        self.confirmations.append(should_pop)
+
+
 class _Page:
     """Минимальная имитация страницы Flet."""
 
@@ -31,6 +45,7 @@ class _Page:
         self.appbar = None
         self.services = []
         self.dialog = None
+        self.views = [_RootView()]
 
     def show_dialog(self, dialog):
         """Запоминает открытый диалог."""
@@ -616,3 +631,109 @@ def test_media_url_keeps_absolute_address():
     assert shell._media_url("https://cdn.test/clip.mp4?token=x") == (
         "https://cdn.test/clip.mp4?token=x"
     )
+
+
+def test_system_back_from_module_returns_home():
+    """Аппаратная «Назад» из окна модуля возвращает на главный экран."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell.connect_module("camera")
+    shell.open_module("camera")
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell.current_view == "home"
+    assert shell._page.dialog is None
+    assert shell._page.views[0].confirmations == [False]
+
+
+def test_system_back_from_settings_returns_home():
+    """Аппаратная «Назад» из настроек возвращает на главный экран."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell.open_settings()
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell.current_view == "home"
+    assert shell._page.dialog is None
+    assert shell._page.views[0].confirmations == [False]
+
+
+def test_system_back_from_settings_with_unsaved_changes_asks_save():
+    """При несохранённых настройках «Назад» предлагает сохранить их."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell.open_settings()
+    shell.settings_view.api_url.value = "https://changed.test"
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell.current_view == "settings"
+    assert shell._page.dialog.title.value == "Несохранённые изменения"
+    assert shell._page.views[0].confirmations == [False]
+
+
+def test_system_back_on_home_shows_exit_dialog():
+    """На главном экране «Назад» открывает диалог «Выход / Работа в фоне»."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell.current_view == "home"
+    assert shell._page.dialog.title.value == "Выход из приложения"
+    labels = [
+        action.content.value if isinstance(action.content, ft.Text) else action.content
+        for action in shell._page.dialog.actions
+    ]
+    assert labels == ["Работа в фоне", "Выход"]
+    assert shell._page.views[0].confirmations == [False]
+
+
+def test_system_back_closes_open_dialog_first():
+    """Открытый диалог закрывается первым нажатием «Назад»."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell._confirm_exit()
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell._page.dialog is None
+    assert shell._exit_dialog is None
+    assert shell._page.views[0].confirmations == [False]
+
+
+def test_system_back_closes_external_dialog():
+    """Диалог, показанный вне каркаса, закрывается до выхода на главный экран."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell._page.show_dialog(ft.AlertDialog(title=ft.Text("Доступ к файлам")))
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell._page.dialog is None
+    assert shell._page.views[0].confirmations == [False]
+
+
+def test_exit_dialog_actions_call_native_service():
+    """Кнопки диалога вызывают сворачивание в фон или завершение приложения."""
+    calls: list[str] = []
+
+    class _AppSettings:
+        """Фиктивный сервис системных действий."""
+
+        async def background_app(self) -> None:
+            """Запоминает уход в фон."""
+            calls.append("background")
+
+        async def exit_app(self) -> None:
+            """Запоминает выход."""
+            calls.append("exit")
+
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell.app_settings = _AppSettings()
+
+    asyncio.run(shell.handle_system_back(None))
+    asyncio.run(shell._page.dialog.actions[0].on_click(None))
+    assert calls == ["background"]
+    assert shell._page.dialog is None
+
+    asyncio.run(shell.handle_system_back(None))
+    asyncio.run(shell._page.dialog.actions[1].on_click(None))
+    assert calls == ["background", "exit"]
+    assert shell._page.dialog is None

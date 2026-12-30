@@ -43,6 +43,24 @@ def test_permission_methods_use_method_channel(monkeypatch):
     assert calls == ["hasPermission", "requestPermission"]
 
 
+def test_background_and_exit_use_method_channel(monkeypatch):
+    """Сворачивание в фон и выход идут через нативный канал."""
+    calls = []
+
+    async def invoke(self, name, arguments=None, timeout=None):
+        """Возвращает фиктивный результат метода."""
+        calls.append(name)
+        return None
+
+    monkeypatch.setattr(AppSettings, "_invoke_method", invoke)
+    service = AppSettings()
+
+    asyncio.run(service.background_app())
+    asyncio.run(service.exit_app())
+
+    assert calls == ["background", "exit"]
+
+
 def test_prepare_storage_asks_before_choosing_directory(monkeypatch):
     """Диалог объяснения показывается до выбора папок."""
     from main import _prepare_storage

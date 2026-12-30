@@ -30,6 +30,10 @@ def test_patch_main_activity_adds_permission_methods(monkeypatch, tmp_path):
     first = activity.read_text(encoding="utf-8")
     assert '"hasPermission"' in first
     assert '"requestPermission"' in first
+    assert '"background"' in first
+    assert "moveTaskToBack(true)" in first
+    assert '"exit"' in first
+    assert "finishAffinity()" in first
     assert "onRequestPermissionsResult" in first
 
     prepare_push.patch_main_activity()

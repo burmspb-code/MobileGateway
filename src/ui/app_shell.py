@@ -71,6 +71,7 @@ class AppShell(ft.Column):
         self._qr_handled = False
         self._confirm_dialog: ft.AlertDialog | None = None
         self._confirm_action = None
+        self._exit_dialog: ft.AlertDialog | None = None
         self.file_picker = ft.FilePicker()
         self._page.services.append(self.file_picker)
         self.expand = True
@@ -221,17 +222,13 @@ class AppShell(ft.Column):
 
     def _show_dialog(self, dialog: ft.AlertDialog):
         """Показывает один диалог, предварительно закрыв предыдущий."""
-        if getattr(self, "_active_dialog", None) is not None:
-            try:
-                self._page.pop_dialog()
-            except Exception:
-                pass
+        self._hide_dialog()
         self._active_dialog = dialog
         self._page.show_dialog(dialog)
 
     def _hide_dialog(self):
         """Закрывает текущий диалог, если он открыт."""
-        if getattr(self, "_active_dialog", None) is not None:
+        if getattr(self, "_active_dialog", None) is not None or getattr(self._page, "dialog", None) is not None:
             try:
                 self._page.pop_dialog()
             except Exception:
@@ -452,6 +449,81 @@ class AppShell(ft.Column):
             self._confirm_leave_settings()
             return
         self._navigate_home()
+
+    async def handle_system_back(self, e) -> None:
+        """Обрабатывает аппаратную кнопку «Назад»: возврат домой или диалог выхода."""
+        if getattr(self, "_active_dialog", None) is not None or getattr(self._page, "dialog", None) is not None:
+            self._close_active_dialog()
+            await self._confirm_pop(False)
+            return
+        if self.current_view != self.current_primary:
+            self._go_back(e)
+            await self._confirm_pop(False)
+            return
+        self._confirm_exit()
+        await self._confirm_pop(False)
+
+    async def _confirm_pop(self, should_pop: bool) -> None:
+        """Отвечает Flet на запрос системного возврата назад."""
+        views = getattr(self._page, "views", None)
+        if views:
+            await views[0].confirm_pop(should_pop)
+
+    def _close_active_dialog(self) -> None:
+        """Закрывает открытый диалог и освобождает занятые им ресурсы."""
+        if self._qr_dialog is not None:
+            self._close_qr_scanner()
+        elif self._confirm_dialog is not None:
+            self._close_confirm_dialog()
+        elif self._exit_dialog is not None:
+            self._close_exit_dialog()
+        elif getattr(self, "_logs_dialog", None) is not None:
+            self._close_logs_dialog()
+        elif getattr(self, "_storage_dialog", None) is not None:
+            self._close_storage_dialog()
+        else:
+            self._hide_dialog()
+
+    def _confirm_exit(self):
+        """Показывает диалог выбора между выходом и работой в фоне."""
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Выход из приложения"),
+            content=ft.Text("Завершить приложение или оставить его работать в фоне?"),
+            actions=[
+                ft.TextButton("Работа в фоне", on_click=self._background_app),
+                ft.FilledButton("Выход", on_click=self._exit_app),
+            ],
+            actions_alignment=ft.MainAxisAlignment.END,
+            on_dismiss=lambda e: self._clear_exit_dialog(dialog),
+        )
+        self._exit_dialog = dialog
+        self._show_dialog(dialog)
+
+    def _clear_exit_dialog(self, dialog=None) -> None:
+        """Сбрасывает ссылку на закрытый системой диалог выхода."""
+        if dialog is not None and self._exit_dialog is not dialog:
+            return
+        self._exit_dialog = None
+        if dialog is None or getattr(self, "_active_dialog", None) is dialog:
+            self._active_dialog = None
+
+    def _close_exit_dialog(self) -> None:
+        """Закрывает диалог выхода без выполнения действий."""
+        self._hide_dialog()
+        self._clear_exit_dialog()
+
+    async def _background_app(self, e=None) -> None:
+        """Сворачивает приложение в фон через нативный сервис Android."""
+        self._close_exit_dialog()
+        if self.app_settings is not None:
+            await self.app_settings.background_app()
+
+    async def _exit_app(self, e=None) -> None:
+        """Завершает приложение через нативный сервис Android."""
+        self._close_exit_dialog()
+        if self.app_settings is not None:
+            await self.app_settings.exit_app()
 
     def _navigate_home(self):
         """Возвращает к основному экрану."""

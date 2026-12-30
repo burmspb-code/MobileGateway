@@ -35,6 +35,10 @@ class AppSettingsService extends FletService {
         return await _channel.invokeMethod('hasPermission');
       case 'requestPermission':
         return await _channel.invokeMethod('requestPermission');
+      case 'background':
+        return await _channel.invokeMethod('background');
+      case 'exit':
+        return await _channel.invokeMethod('exit');
       default:
         throw 'Unknown AppSettings method: $name';
     }

@@ -18,6 +18,7 @@ created: 2026-12-18
 - Кружок статуса удалён; ошибки показываются кратко «Ошибка подключения», подробности — в логах; новое уведомление не раскрывает список, а подложка стрелки жёлтая до закрытия списка и белая после него.
 - История растянута по ширине кнопки приложения и прилегает к ней без зазора.
 - APK собирать только по команде пользователя.
+- 2026-12-30 аппаратная кнопка «Назад» на Android: из настроек или окна модуля возврат на главный экран (с проверкой несохранённых настроек), на главном экране — диалог «Выход / Работа в фоне»; первым нажатием закрывается открытый диалог.
 
 ## Сделано
 - 2026-12-18: обновлены `src/ui/styles.py`, `src/ui/views/home_view.py`, `src/ui/views/notifications_view.py` и тесты.
@@ -27,6 +28,7 @@ created: 2026-12-18
 - Убраны кружок статуса и лишний отступ, ошибки стали краткими, автооткрытие истории отключено, подложка стрелки отражает непрочитанные сообщения и сбрасывается при закрытии списка; история выровнена по ширине кнопки.
 - `ruff check .` — чисто; `pytest` — 215 тестов.
 - 2026-12-18 собран APK `build/apk/mobilegateway.apk` (83,5 МБ), все проверки `check_push_build.py` пройдены; пользователь подтвердил результат на телефоне.
+- 2026-12-30 реализована обработка системной кнопки «Назад» через `can_pop = False` и `on_confirm_pop` корневого view; добавлены нативные методы `background_app` (`moveTaskToBack`) и `exit_app` (`finishAffinity`) в `AppSettings` и Kotlin-патч; `ruff check .` — чисто, `pytest` — 229 тестов, AST-аудит docstring пройден. Собран APK `build/apk/mobilegateway.apk` (84,2 МБ), `check_push_build.py` — все проверки пройдены; пользователь подтвердил тестирование на устройстве, ошибок не выявлено.
 
 ## Блокировка
 Нет.
@@ -39,8 +41,15 @@ created: 2026-12-18
 - `src/ui/app_shell.py`
 - `src/ui/views/home_view.py`
 - `src/ui/views/notifications_view.py`
+- `src/core/app_settings.py`
+- `main.py`
+- `scripts/prepare_push.py`
+- `scripts/app_settings_service.dart.tpl`
 - `tests/test_push_ui.py`
 - `tests/test_channel_ui_flow.py`
+- `tests/test_app_shell.py`
+- `tests/test_app_settings.py`
+- `tests/test_build_apk.py`
 - `docs/decisions.md`
 - `docs/topics/user_interface.md`
 - `docs/topics/INDEX.md`
@@ -53,3 +62,4 @@ created: 2026-12-18
 - [Рефакторинг уведомлений](closed/refactoring_of_notifications.md) — 2026-12-18 изменён общий `src/ui/views/notifications_view.py`; проверить при возобновлении.
 - [RuStore Push](closed/rustore_push.md) — 2026-12-29 `scripts/make_screenshots.py` затронул состояние `src/ui/views/notifications_view.py` и `src/ui/views/home_view.py` при подготовке скриншотов; проверить при возобновлении.
 - 2026-12-30 [Камера](camera.md): реализован вариант 1 универсального плеера, затронуты общие `docs/decisions.md`, `src/ui/app_shell.py`; проверить при возобновлении.
+- 2026-12-30 [Камера](camera.md), [Сохранение видео камеры](closed/save_camera_video.md), [Push-уведомления через RuStore](closed/rustore_push.md), [refactoring of notifications](closed/refactoring_of_notifications.md), [Фиксы подключения модулей](closed/module_connection_fixes.md), [Синхронизация с контрактом API-server (декабрь 2026)](closed/api_contract_sync.md), [Рефакторинг по архитектуре сервера](closed/server_architecture_refactoring.md), [Рабочие окна модулей](closed/camera_workspace.md), [Подключение к mib_server](closed/mib_server.md), [Разработка GUI](closed/gui.md), [Старт](closed/start.md), [Реализация шага №2](closed/step_2.md) — затронуты общие `main.py`, `src/ui/app_shell.py`, `src/core/app_settings.py`, `scripts/prepare_push.py`, `docs/decisions.md` при обработке аппаратной кнопки «Назад»; проверить при возобновлении.

@@ -1,6 +1,6 @@
 # Handoff
 
-Активная тема: **Камера** (`docs/topics/camera.md`).
+Активная тема: **Пользовательский интерфейс** (`docs/topics/user_interface.md`).
 
 Слабая модель до /o/one-model: tokenharbor/deepseek-v4.1-flash:free
 

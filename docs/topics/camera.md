@@ -68,4 +68,5 @@ created: 2026-11-28
 - 2026-12-15 [refactoring_of_notifications](closed/refactoring_of_notifications.md): в `docs/decisions.md` зафиксировано решение об универсальном конверте v:2; проверить при возобновлении.
 - [refactoring_of_notifications](closed/refactoring_of_notifications.md) — 2026-12-18 затронут общий `docs/handoff.md` при синхронизации агентских файлов; проверить при возобновлении.
 - [mib_server](closed/mib_server.md) — 2026-12-18 затронут общий `docs/handoff.md` при выборе темы; проверить при возобновлении.
+- 2026-12-30 [Пользовательский интерфейс](user_interface.md): затронуты общие `main.py`, `src/ui/app_shell.py`, `scripts/prepare_push.py`, `docs/decisions.md` при обработке аппаратной кнопки «Назад»; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

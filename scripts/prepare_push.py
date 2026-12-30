@@ -17,6 +17,7 @@ DEVICE_KEYS_TEMPLATE = ROOT / "scripts/device_keys_service.dart.tpl"
 CLIPBOARD_TEMPLATE = ROOT / "scripts/clipboard_service.dart.tpl"
 CODEC_PROBE_TEMPLATE = ROOT / "scripts/codec_probe_service.dart.tpl"
 FLUTTER = ROOT / "build/flutter"
+FLET_VIDEO_DART = ROOT / "build/flutter-packages/flet_video/lib/src/video.dart"
 MAIN_ACTIVITY = (
     FLUTTER
     / "android/app/src/main/kotlin/ru/mib/mobilegateway/MainActivity.kt"
@@ -394,6 +395,42 @@ def patch_plugin_gradle() -> None:
         return
 
 
+def patch_flet_video_orientation() -> None:
+    """Оставляет полноэкранный режим плеера в вертикальной ориентации."""
+    if not FLET_VIDEO_DART.is_file():
+        return
+    text = FLET_VIDEO_DART.read_text(encoding="utf-8")
+    old = (
+        "    widget.control.triggerEvent(\"enter_fullscreen\");\n"
+        "    await defaultEnterNativeFullscreen();"
+    )
+    new = (
+        "    widget.control.triggerEvent(\"enter_fullscreen\");\n"
+        "    await SystemChrome.setEnabledSystemUIMode(\n"
+        "      SystemUiMode.immersiveSticky,\n"
+        "      overlays: [],\n"
+        "    );\n"
+        "    await SystemChrome.setPreferredOrientations(\n"
+        "      [DeviceOrientation.portraitUp],\n"
+        "    );"
+    )
+    if "DeviceOrientation.portraitUp" in text:
+        return
+    if old not in text:
+        raise SystemExit(
+            "Не найден вызов defaultEnterNativeFullscreen() в flet_video — "
+            "проверьте версию пакета перед сборкой APK"
+        )
+    if "import 'package:flutter/services.dart';" not in text:
+        text = text.replace(
+            "import 'package:flet/flet.dart';",
+            "import 'package:flet/flet.dart';\nimport 'package:flutter/services.dart';",
+            1,
+        )
+    text = text.replace(old, new, 1)
+    FLET_VIDEO_DART.write_text(text, encoding="utf-8")
+
+
 def main() -> None:
     """Выполняет подготовку после генерации шаблона Flet."""
     project_id = read_project_id()
@@ -406,9 +443,10 @@ def main() -> None:
     patch_gradle()
     patch_gradle_properties()
     patch_plugin_gradle()
+    patch_flet_video_orientation()
     print(
-        f"RuStore Push, QR-сканер, настройки разрешений и ключи устройства: "
-        f"сервисы, расширения и project_id={project_id} подготовлены"
+        f"RuStore Push, QR-сканер, настройки разрешений, ключи устройства и "
+        f"портретный fullscreen плеера: сервисы, расширения и project_id={project_id} подготовлены"
     )
 
 

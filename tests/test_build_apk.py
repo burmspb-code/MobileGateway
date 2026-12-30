@@ -77,6 +77,35 @@ def test_prepare_push_registers_codec_probe(monkeypatch, tmp_path):
     assert "codec_probe.Extension()" in generated.read_text(encoding="utf-8")
 
 
+def test_patch_flet_video_orientation_keeps_portrait_fullscreen(monkeypatch, tmp_path):
+    """Патч заменяет принудительный ландшафт полноэкранного режима на портрет."""
+    source = tmp_path / "video.dart"
+    original = (
+        "import 'package:flet/flet.dart';\n"
+        "import 'package:media_kit_video/media_kit_video.dart';\n"
+        "  Future<void> _handleEnterFullscreen() async {\n"
+        '    widget.control.triggerEvent("enter_fullscreen");\n'
+        "    await defaultEnterNativeFullscreen();\n"
+        "  }\n"
+        "  Future<void> _handleExitFullscreen() async {\n"
+        '    widget.control.triggerEvent("exit_fullscreen");\n'
+        "    await defaultExitNativeFullscreen();\n"
+        "  }\n"
+    )
+    source.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(prepare_push, "FLET_VIDEO_DART", source)
+
+    prepare_push.patch_flet_video_orientation()
+    patched = source.read_text(encoding="utf-8")
+    assert "import 'package:flutter/services.dart';" in patched
+    assert "DeviceOrientation.portraitUp" in patched
+    assert "defaultEnterNativeFullscreen()" not in patched
+    assert "defaultExitNativeFullscreen()" in patched
+
+    prepare_push.patch_flet_video_orientation()
+    assert source.read_text(encoding="utf-8") == patched
+
+
 def test_verify_requires_generated_file(monkeypatch, tmp_path):
     """Без сгенерированного проекта сборка не считается готовой."""
     monkeypatch.setattr(build_apk, "GENERATED", tmp_path / "flet_generated.dart")

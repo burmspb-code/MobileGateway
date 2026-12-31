@@ -23,6 +23,20 @@ def clean_module_storage(monkeypatch, tmp_path):
     storage_paths.reset()
 
 
+class _RootView:
+    """Имитация корневого view Flet с подтверждением системного возврата."""
+
+    def __init__(self):
+        """Готовит список ответов на запрос возврата назад."""
+        self.can_pop = True
+        self.on_confirm_pop = None
+        self.confirmations: list[bool] = []
+
+    async def confirm_pop(self, should_pop: bool) -> None:
+        """Запоминает ответ на запрос системного возврата."""
+        self.confirmations.append(should_pop)
+
+
 class _Page:
     """Минимальная имитация страницы Flet."""
 
@@ -31,6 +45,7 @@ class _Page:
         self.appbar = None
         self.services = []
         self.dialog = None
+        self.views = [_RootView()]
 
     def show_dialog(self, dialog):
         """Запоминает открытый диалог."""
@@ -388,7 +403,7 @@ def test_start_without_connection_does_not_poll_modules():
         api_client=MagicMock(),
     )
 
-    assert page.tasks == []
+    assert not any("refresh" in getattr(task, "__name__", "") for task in page.tasks)
     assert not shell.home_view.loading_text.visible
     assert shell.home_view.refresh_button.disabled
     assert (
@@ -592,6 +607,7 @@ def test_live_url_does_not_duplicate_api_suffix():
         "quality": "main",
         "playlist": "",
         "codec": "hvc1.1.6.L153.B0",
+        "hwdec": "no",
         "bitrate_bps": 192000,
         "width": 1280,
         "height": 720,
@@ -615,3 +631,200 @@ def test_media_url_keeps_absolute_address():
     assert shell._media_url("https://cdn.test/clip.mp4?token=x") == (
         "https://cdn.test/clip.mp4?token=x"
     )
+
+
+def test_system_back_from_module_returns_home():
+    """Аппаратная «Назад» из окна модуля возвращает на главный экран."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell.connect_module("camera")
+    shell.open_module("camera")
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell.current_view == "home"
+    assert shell._page.dialog is None
+    assert shell._page.views[0].confirmations == [False]
+
+
+def test_system_back_from_camera_stops_live():
+    """Возврат из окна камеры на главный экран останавливает live-поток."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell.connect_module("camera")
+    shell.open_module("camera")
+    shell.camera_view._live_active = True
+    shell.camera_view.video.playlist = ["live"]
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell.current_view == "home"
+    assert not shell.camera_view._live_active
+    assert shell.camera_view.video.playlist == []
+    assert not shell.camera_view.video_container.visible
+
+
+def test_system_back_from_settings_returns_home():
+    """Аппаратная «Назад» из настроек возвращает на главный экран."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell.open_settings()
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell.current_view == "home"
+    assert shell._page.dialog is None
+    assert shell._page.views[0].confirmations == [False]
+
+
+def test_system_back_from_settings_with_unsaved_changes_asks_save():
+    """При несохранённых настройках «Назад» предлагает сохранить их."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell.open_settings()
+    shell.settings_view.api_url.value = "https://changed.test"
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell.current_view == "settings"
+    assert shell._page.dialog.title.value == "Несохранённые изменения"
+    assert shell._page.views[0].confirmations == [False]
+
+
+def test_system_back_on_home_minimizes_app():
+    """На главном экране «Назад» сворачивает приложение без диалога выхода."""
+    calls: list[str] = []
+
+    class _AppSettings:
+        """Фиктивный сервис системных действий."""
+
+        async def background_app(self) -> None:
+            """Запоминает уход в фон."""
+            calls.append("background")
+
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell.app_settings = _AppSettings()
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell.current_view == "home"
+    assert shell._page.dialog is None
+    assert calls == ["background"]
+    assert shell._page.views[0].confirmations == [False]
+
+
+def test_system_back_closes_open_dialog_first():
+    """Открытый диалог закрывается первым нажатием «Назад»."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell._show_dialog(ft.AlertDialog(title=ft.Text("Служебные логи")))
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell._page.dialog is None
+    assert shell._page.views[0].confirmations == [False]
+
+
+def test_system_back_closes_external_dialog():
+    """Диалог, показанный вне каркаса, закрывается до выхода на главный экран."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell._page.show_dialog(ft.AlertDialog(title=ft.Text("Доступ к файлам")))
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell._page.dialog is None
+    assert shell._page.views[0].confirmations == [False]
+
+
+def _run_task_page_tasks(page):
+    """Выполняет корутины, собранные фиктивной страницей задач."""
+    for task in page.tasks:
+        if isinstance(task, tuple):
+            handler, *args = task
+            asyncio.run(handler(*args))
+        else:
+            asyncio.run(task())
+    page.tasks.clear()
+
+
+class _ServiceAppSettings:
+    """Фиктивный сервис для проверки foreground-режима уведомлений."""
+
+    def __init__(self, granted: bool = True):
+        """Готовит список нативных вызовов и состояние разрешения."""
+        self.calls: list[str] = []
+        self.granted = granted
+
+    async def has_notification_permission(self) -> bool:
+        """Возвращает состояние разрешения на уведомления."""
+        self.calls.append("hasNotificationPermission")
+        return self.granted
+
+    async def request_notification_permission_once(self) -> bool:
+        """Запоминает однократный запрос разрешения."""
+        self.calls.append("requestNotificationPermissionOnce")
+        return self.granted
+
+    async def open_notification_settings(self) -> None:
+        """Запоминает переход в системные настройки уведомлений."""
+        self.calls.append("openNotificationSettings")
+
+    async def start_foreground(self) -> None:
+        """Запоминает запуск foreground-сервиса."""
+        self.calls.append("startForeground")
+
+    async def stop_foreground(self) -> None:
+        """Запоминает остановку foreground-сервиса."""
+        self.calls.append("stopForeground")
+
+    async def notification_diagnostics(self) -> dict:
+        """Возвращает фиктивную диагностику каналов."""
+        return {"sdk": 4, "mg": 4, "dnd": 1, "enabled": self.granted}
+
+
+def test_foreground_service_starts_on_launch_without_settings_card(monkeypatch, tmp_path):
+    """При разрешённых уведомлениях FGS стартует при запуске, карточки настроек нет."""
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path))
+    page = _TaskPage()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    service = _ServiceAppSettings()
+    shell.app_settings = service
+    page.tasks.clear()
+
+    assert not hasattr(shell.settings_view, "background_notifications_checkbox")
+    assert not hasattr(shell.settings_view, "sound_checkbox")
+    assert shell._notification_banner.visible is False
+
+    asyncio.run(shell._sync_foreground_service())
+    assert "hasNotificationPermission" in service.calls
+    assert "startForeground" in service.calls
+    assert "requestNotificationPermissionOnce" not in service.calls
+
+
+def test_notification_permission_denied_shows_banner_and_stops_service(monkeypatch, tmp_path):
+    """При отказе в разрешении показывается плашка, FGS не запускается."""
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path))
+    page = _TaskPage()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    service = _ServiceAppSettings(granted=False)
+    shell.app_settings = service
+
+    asyncio.run(shell._sync_foreground_service())
+    assert shell._notification_banner.visible is True
+    assert "stopForeground" in service.calls
+    assert "startForeground" not in service.calls
+    assert "requestNotificationPermissionOnce" not in service.calls
+
+
+def test_notification_banner_opens_system_settings(monkeypatch, tmp_path):
+    """Кнопка плашки открывает системные настройки уведомлений приложения."""
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path))
+    page = _TaskPage()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    service = _ServiceAppSettings(granted=False)
+    shell.app_settings = service
+
+    asyncio.run(shell._open_notification_settings())
+    assert service.calls == ["openNotificationSettings"]
+
+
+def test_incoming_push_does_not_open_overlay():
+    """Входящий push не поднимает встроенное окно — показ обеспечивает система."""
+    shell = _shell(ConnectionSettings())
+    shell.show_push_message({"title": "Тревога", "body": "Событие"})
+    assert shell._page.dialog is None

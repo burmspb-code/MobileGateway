@@ -6,6 +6,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from src.core import storage_paths
 
@@ -20,6 +21,14 @@ DEBUG_LOGGING = True
 
 LOGGER_NAME = "mobilegateway"
 """Имя логгера стандартной библиотеки."""
+
+def safe_url(url: str) -> str:
+    """Убирает query-часть URL, где могут быть media/hls-токены."""
+    parsed = urlsplit(url)
+    if not parsed.scheme:
+        return parsed.path
+    return f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+
 
 _REDACTED_KEYS = frozenset(
     {

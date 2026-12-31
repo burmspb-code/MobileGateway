@@ -131,9 +131,9 @@ def test_qr_detection_connects_channel(tmp_path):
     assert page.dialogs == []
     assert service.store.channels()[0].sender == "Daily Journal"
     view = shell.home_view.notifications_view
-    assert view.channel_dot.bgcolor.value == "green500"
     assert len(view.channels_list.controls) == 1
-    assert PROVIDER_ID in view.channels_list.controls[0].content
+    assert len(view.channels_list.controls[0].content.controls) == 2
+    assert PROVIDER_ID in view.channels_list.controls[0].tooltip
 
 
 def test_no_debug_diagnostics_after_connect(tmp_path):
@@ -197,7 +197,8 @@ def test_empty_link_shows_error(tmp_path):
     view.link_mode_button.on_click(None)
     view.link_button.on_click(None)
     assert service.store.channels() == []
-    assert "Вставьте ссылку подключения" in view.error_text.value
+    assert view.error_text.value == "Ошибка подключения"
+    assert view.error_text.visible
 
 
 def test_invalid_link_shows_error(tmp_path):
@@ -205,7 +206,7 @@ def test_invalid_link_shows_error(tmp_path):
     _, shell, service = make_shell(tmp_path)
     asyncio.run(shell.handle_channel_link("https://example.com/other"))
     assert service.store.channels() == []
-    assert "Некорректная ссылка подключения" in shell.home_view.notifications_view.error_text.value
+    assert shell.home_view.notifications_view.error_text.value == "Ошибка подключения"
 
 
 def test_invalid_qr_shows_error(tmp_path):
@@ -213,4 +214,4 @@ def test_invalid_qr_shows_error(tmp_path):
     _, shell, service = make_shell(tmp_path)
     asyncio.run(shell._on_qr_detected(QrDetectedEvent(name="detected", control=None, raw="not json")))
     assert service.store.channels() == []
-    assert "Ошибка" in shell.home_view.notifications_view.error_text.value
+    assert shell.home_view.notifications_view.error_text.value == "Ошибка подключения"

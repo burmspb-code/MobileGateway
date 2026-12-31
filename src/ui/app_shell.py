@@ -11,10 +11,11 @@ from src.core.api_client import (
     LoginResult,
     _format_health_check_result,
 )
-from src.core.app_log import LOGGER
+from src.core.app_log import LOGGER, safe_url
 from src.core.app_settings import AppSettings
 from src.core.channel_store import ChannelRecord
 from src.core.clipboard import Clipboard
+from src.core.codec_probe import CodecProbe
 from src.core.config import ConnectionSettings
 from src.core.identity import IdentityClient
 from src.core.installed_modules import InstalledModulesStore
@@ -54,6 +55,7 @@ class AppShell(ft.Column):
         app_settings: AppSettings | None = None,
         identity_client: IdentityClient | None = None,
         clipboard: Clipboard | None = None,
+        codec_probe: CodecProbe | None = None,
     ):
         """Создаёт вью, кнопки шапки и восстанавливает настройки подключения."""
         super().__init__()
@@ -69,6 +71,9 @@ class AppShell(ft.Column):
         self._qr_handled = False
         self._confirm_dialog: ft.AlertDialog | None = None
         self._confirm_action = None
+        self._app_visible = True
+        self._notification_permission_granted = True
+        self._notification_banner: ft.Container | None = None
         self.file_picker = ft.FilePicker()
         self._page.services.append(self.file_picker)
         self.expand = True
@@ -88,6 +93,11 @@ class AppShell(ft.Column):
             self._page.services.append(self.app_settings)
         else:
             self.app_settings = app_settings
+        if codec_probe is None:
+            self.codec_probe = CodecProbe()
+            self._page.services.append(self.codec_probe)
+        else:
+            self.codec_probe = codec_probe
         self.installed_modules = InstalledModulesStore(page)
         self._module_payload: dict | None = None
         self._settings_modules_payload: dict | None = None
@@ -176,6 +186,31 @@ class AppShell(ft.Column):
             content=self.home_view,
         )
         self.controls = [self.content_host]
+        self._notification_banner = ft.Container(
+            visible=False,
+            padding=12,
+            bgcolor=ft.Colors.ERROR_CONTAINER,
+            border_radius=8,
+            content=ft.Row(
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Text(
+                        "Уведомления отключены в настройках Android: "
+                        "баннеры и пуши не показываются.",
+                        size=12,
+                        expand=True,
+                    ),
+                    ft.TextButton(
+                        "Включить",
+                        on_click=lambda e: self._page.run_task(
+                            self._open_notification_settings
+                        ),
+                    ),
+                ],
+            ),
+        )
+        self.controls.insert(0, self._notification_banner)
 
         self._validating_session = False
         self._refreshing_capabilities = False
@@ -188,9 +223,70 @@ class AppShell(ft.Column):
         has_connection = self._has_connection()
         self.settings_view.update_connection_state(has_connection)
         
+        if self.app_settings is not None:
+            self._page.run_task(self._sync_foreground_service)
+
+    async def _log_notification_diagnostics(self) -> None:
+        """Пишет в лог важность каналов и состояние DND на текущий момент."""
+        if self.app_settings is None:
+            return
+        try:
+            diagnostics = await self.app_settings.notification_diagnostics()
+            if diagnostics:
+                LOGGER.debug(
+                    "notification_channel_diagnostics",
+                    **{str(key): value for key, value in diagnostics.items()},
+                )
+        except Exception as error:
+            LOGGER.debug("notification_diagnostics_failed", error=str(error))
+
         if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
             # Загрузку модулей планирует update_connection_status() — не дублируем её здесь.
             self._page.run_task(self._validate_session)
+
+    async def _sync_foreground_service(self) -> None:
+        """Держит FGS включённым при разрешённых уведомлениях и показывает плашку при отказе."""
+        if self.app_settings is None:
+            return
+        try:
+            granted = await self.app_settings.has_notification_permission()
+            granted = granted is not False
+            if granted != self._notification_permission_granted:
+                self._notification_permission_granted = granted
+                LOGGER.debug("notification_permission_state", granted=granted)
+            if self._notification_banner is not None:
+                self._notification_banner.visible = not granted
+                try:
+                    await self._notification_banner.update_async()
+                except Exception:
+                    pass
+            if granted:
+                await self.app_settings.start_foreground()
+                LOGGER.log("background_notifications_service_started")
+            else:
+                await self.app_settings.stop_foreground()
+                LOGGER.log("background_notifications_permission_denied")
+            await self._log_notification_diagnostics()
+        except Exception as error:
+            LOGGER.log(
+                "background_notifications_start_failed",
+                level="ERROR",
+                error=str(error),
+            )
+
+    async def _open_notification_settings(self, e=None) -> None:
+        """Открывает системные настройки уведомлений приложения."""
+        if self.app_settings is None:
+            return
+        try:
+            await self.app_settings.open_notification_settings()
+            LOGGER.log("notification_settings_opened")
+        except Exception as error:
+            LOGGER.log(
+                "notification_settings_open_failed",
+                level="ERROR",
+                error=str(error),
+            )
 
     def _has_connection(self) -> bool:
         """Возвращает True, если есть адрес, токен и настроенный API-клиент."""
@@ -214,17 +310,13 @@ class AppShell(ft.Column):
 
     def _show_dialog(self, dialog: ft.AlertDialog):
         """Показывает один диалог, предварительно закрыв предыдущий."""
-        if getattr(self, "_active_dialog", None) is not None:
-            try:
-                self._page.pop_dialog()
-            except Exception:
-                pass
+        self._hide_dialog()
         self._active_dialog = dialog
         self._page.show_dialog(dialog)
 
     def _hide_dialog(self):
         """Закрывает текущий диалог, если он открыт."""
-        if getattr(self, "_active_dialog", None) is not None:
+        if getattr(self, "_active_dialog", None) is not None or getattr(self._page, "dialog", None) is not None:
             try:
                 self._page.pop_dialog()
             except Exception:
@@ -446,6 +538,42 @@ class AppShell(ft.Column):
             return
         self._navigate_home()
 
+    async def handle_system_back(self, e) -> None:
+        """Обрабатывает аппаратную кнопку «Назад»: возврат домой или сворачивание в фон."""
+        if getattr(self, "_active_dialog", None) is not None or getattr(self._page, "dialog", None) is not None:
+            self._close_active_dialog()
+            await self._confirm_pop(False)
+            return
+        if self.current_view != self.current_primary:
+            self._go_back(e)
+        else:
+            await self._background_app()
+        await self._confirm_pop(False)
+
+    async def _confirm_pop(self, should_pop: bool) -> None:
+        """Отвечает Flet на запрос системного возврата назад."""
+        views = getattr(self._page, "views", None)
+        if views:
+            await views[0].confirm_pop(should_pop)
+
+    def _close_active_dialog(self) -> None:
+        """Закрывает открытый диалог и освобождает занятые им ресурсы."""
+        if self._qr_dialog is not None:
+            self._close_qr_scanner()
+        elif self._confirm_dialog is not None:
+            self._close_confirm_dialog()
+        elif getattr(self, "_logs_dialog", None) is not None:
+            self._close_logs_dialog()
+        elif getattr(self, "_storage_dialog", None) is not None:
+            self._close_storage_dialog()
+        else:
+            self._hide_dialog()
+
+    async def _background_app(self, e=None) -> None:
+        """Сворачивает приложение в фон через нативный сервис Android."""
+        if self.app_settings is not None:
+            await self.app_settings.background_app()
+
     def _navigate_home(self):
         """Возвращает к основному экрану."""
         self.current_view = self.current_primary
@@ -626,6 +754,8 @@ class AppShell(ft.Column):
 
     def _render(self):
         """Перерисовывает шапку и содержимое под текущий экран."""
+        if self.current_view != "module:camera":
+            self.camera_view.stop_live()
         if self.current_view == "settings":
             self.back_button.visible = True
             self.settings_button.visible = False
@@ -777,23 +907,50 @@ class AppShell(ft.Column):
         """Возвращает базовый адрес сервера без пути API для медиа."""
         return self.connection_settings.normalized().api_url.rstrip("/")
 
-    async def _camera_live_data(self) -> dict:
+    async def _camera_live_data(self, quality: str = "main") -> dict:
         """Получает hls-токен, бронирует поток и возвращает URL его плейлиста."""
+        if quality not in ("main", "sub"):
+            raise ValueError("Неизвестное качество live-потока.")
+        LOGGER.debug("camera_live_start", quality=quality)
+        support = await self.codec_probe.supported()
+        LOGGER.debug(
+            "camera_live_codec_probe",
+            quality=quality,
+            avc=support["avc"],
+            hevc=support["hevc"],
+            hwdec="no",
+        )
         token_data = await self.api_client.get_camera_live_token(
             self.connection_settings
         )
         token = token_data.get("token", "")
         if not token:
+            LOGGER.log("camera_live_token_missing", level="ERROR", quality=quality)
             raise ValueError("Сервер не вернул HLS-токен.")
-        token_url = token_data.get("url", "")
-        quality = "sub" if "/sub.m3u8" in token_url else "main"
+        LOGGER.debug(
+            "camera_live_token",
+            quality=quality,
+            url=safe_url(token_data.get("url", "")),
+            expires_in=token_data.get("expires_in"),
+        )
 
         info = await self.api_client.get_camera_live_info(
             self.connection_settings, token, quality=quality
         )
         playlist_url = info.get("playlist_url", "")
         if not playlist_url:
+            LOGGER.log("camera_live_playlist_missing", level="ERROR", quality=quality)
             raise ValueError("Сервер не вернул адрес live-плейлиста.")
+        LOGGER.debug(
+            "camera_live_info",
+            quality=quality,
+            codec=info.get("codec", ""),
+            bitrate_bps=info.get("bitrate_bps", 0),
+            width=info.get("width"),
+            height=info.get("height"),
+            expires_in=info.get("expires_in"),
+            url=safe_url(playlist_url),
+        )
 
         return {
             "url": self._media_url(playlist_url),
@@ -801,6 +958,7 @@ class AppShell(ft.Column):
             "quality": info.get("quality", quality),
             "playlist": "",
             "codec": info.get("codec", ""),
+            "hwdec": "no",
             "bitrate_bps": info.get("bitrate_bps", 0),
             "width": info.get("width"),
             "height": info.get("height"),
@@ -903,12 +1061,19 @@ class AppShell(ft.Column):
         """Показывает сообщение пользователю на главном экране."""
         self.home_view.set_action_result(message, error=error)
 
+    def handle_lifecycle_state(self, state: str) -> None:
+        """Отслеживает видимость приложения и синхронизирует состояние уведомлений."""
+        self._app_visible = state in ("show", "resume", "restart", "inactive")
+        if self._app_visible and self.app_settings is not None:
+            self._page.run_task(self._sync_foreground_service)
+
     def show_push_message(self, payload: dict):
         """Показывает входящее уведомление в карточке уведомлений."""
         self.home_view.notifications_view.add_message(payload)
 
     def show_push_error(self, message: str):
-        """Показывает ошибку push-сервиса в карточке уведомлений."""
+        """Пишет подробность в лог, а в карточке показывает краткую ошибку."""
+        LOGGER.log("push_ui_error", level="ERROR", detail=message)
         self.home_view.notifications_view.set_error(message)
 
     def set_push_channels(self, channels: list[ChannelRecord]):

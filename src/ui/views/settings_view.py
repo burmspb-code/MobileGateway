@@ -252,7 +252,11 @@ class SettingsView(ft.Column):
             ),
         )
 
-        self.controls = [form_card, self.modules_card, service_card]
+        self.controls = [
+            form_card,
+            self.modules_card,
+            service_card,
+        ]
         self._update_login_hint()
         self._update_token_status()
         self.save_button.disabled = not self.has_unsaved_changes()

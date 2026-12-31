@@ -1,9 +1,11 @@
 # Реестр тем
 
 ## Активные темы
-- [refactoring_of_notifications](./refactoring_of_notifications.md) - refactoring of notifications 🔄
+- [user_interface](./user_interface.md) — Пользовательский интерфейс
 
 ## Завершённые темы
+- [mib_server](./closed/mib_server.md) - Подключение к mib_server ✅
+- [refactoring_of_notifications](./closed/refactoring_of_notifications.md) - refactoring of notifications ✅
 - [server_architecture_refactoring](./closed/server_architecture_refactoring.md) - Рефакторинг по архитектуре сервера ✅
 - [save_camera_video](./closed/save_camera_video.md) - Сохранение видео камеры ✅
 - [camera_workspace](./closed/camera_workspace.md) - Рабочие окна модулей ✅

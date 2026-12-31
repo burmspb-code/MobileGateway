@@ -8,7 +8,16 @@ import flet as ft
 import flet_video as fv
 
 from src.core.api_client import LiveStreamUnavailableError, LiveTokenExpiredError
+from src.core.app_log import LOGGER, safe_url
 from src.core.media_info import parse_mp4_info
+
+
+def _event_error_detail(e) -> str:
+    """Извлекает текст ошибки из события Flet для служебного лога."""
+    if e is None:
+        return ""
+    data = getattr(e, "data", None)
+    return str(data)[:300] if data is not None else ""
 
 
 class CameraView(ft.Column):
@@ -47,6 +56,11 @@ class CameraView(ft.Column):
         self._live_active = False
         self._live_refresh_task = None
         self._live_retrying = False
+        self._live_fallback_used = False
+        self._live_url_safe = ""
+        self._live_quality = "main"
+        self._live_codec = ""
+        self._live_hwdec = "no"
         self._clip_info: dict = {}
         self.expand = True
         self.scroll = ft.ScrollMode.AUTO
@@ -89,6 +103,8 @@ class CameraView(ft.Column):
             playlist=[],
             autoplay=True,
             expand=True,
+            configuration=fv.VideoConfiguration(hardware_decoding_api="no"),
+            on_load=self._video_load,
             on_error=self._video_error,
         )
         self.video_container = ft.Container(
@@ -211,9 +227,46 @@ class CameraView(ft.Column):
 
         return handler
 
+    def _video_load(self, e=None):
+        """Логирует успешную инициализацию плеера и параметры потока."""
+        LOGGER.debug(
+            "camera_video_load",
+            url=self._live_url_safe,
+            quality=self._live_quality,
+            codec=self._live_codec,
+            hwdec=self._live_hwdec,
+        )
+
     def _video_error(self, e=None):
-        """Сообщает, что сервер или плеер не смог открыть видео."""
+        """Логирует ошибку плеера и пробует экономный поток один раз."""
+        LOGGER.log(
+            "camera_video_error",
+            level="ERROR",
+            detail=_event_error_detail(e),
+            url=self._live_url_safe,
+            quality=self._live_quality,
+            codec=self._live_codec,
+            hwdec=self._live_hwdec,
+            live_active=self._live_active,
+        )
         self._set_camera_unavailable()
+        if (
+            self._live_active
+            and self._live_quality == "main"
+            and not self._live_fallback_used
+        ):
+            self._live_fallback_used = True
+            LOGGER.log("camera_video_fallback", from_quality="main", to_quality="sub")
+            try:
+                self._schedule_live_refresh(1, quality="sub")
+            except RuntimeError:
+                LOGGER.debug("camera_video_fallback_no_loop")
+            else:
+                self._set_result(
+                    "Основной поток не воспроизвёлся — пробуем экономный.",
+                    error=True,
+                )
+                return
         self._set_result(
             "Не удалось воспроизвести видео: проверьте поток на сервере.",
             error=True,
@@ -234,6 +287,7 @@ class CameraView(ft.Column):
         self.events_list.controls = []
         self._cancel_live_refresh()
         self._live_active = False
+        self._live_fallback_used = False
         self.video.playlist = []
         self._set_video_visible(False)
         self._set_stream_info("")
@@ -290,6 +344,16 @@ class CameraView(ft.Column):
             current = None
         if task is not current:
             task.cancel()
+
+    def stop_live(self) -> None:
+        """Останавливает live-поток и отменяет обновление его токена."""
+        self._cancel_live_refresh()
+        self._live_active = False
+        self._live_fallback_used = False
+        self.video.playlist = []
+        self._set_video_visible(False)
+        self._set_stream_info("")
+        self._safe_update()
 
     def _set_camera_online(self, online: bool | None):
         """Подсвечивает индикатор камеры по результату проверки статуса."""
@@ -548,74 +612,106 @@ class CameraView(ft.Column):
             parts.append(codec)
         return " · ".join(parts)
 
-    def _schedule_live_refresh(self, expires_in: int):
+    def _schedule_live_refresh(self, expires_in: int, quality: str = "main"):
         """Планирует обновление HLS-токена до окончания срока действия."""
         if self.parent is None:
             return
         self._cancel_live_refresh()
         delay = max(int(expires_in) - 30, 5)
-        self._live_refresh_task = asyncio.create_task(self._refresh_live(delay))
+        self._live_refresh_task = asyncio.create_task(
+            self._refresh_live(delay, quality=quality)
+        )
 
-    async def _refresh_live(self, delay: float):
+    async def _refresh_live(self, delay: float, quality: str = "main"):
         """Обновляет токен или повторяет открытие потока после ошибки."""
         await asyncio.sleep(delay)
         if not self._live_active and not self._live_retrying:
             return
         self._live_retrying = False
-        await self._show_live()
+        await self._show_live(quality=quality)
 
-    async def _show_live(self):
+    async def _show_live(self, quality: str = "main"):
         """Проверяет камеру, получает HLS-токен и открывает поток."""
+        LOGGER.debug("camera_live_open", quality=quality)
+        if quality == "main":
+            self._live_fallback_used = False
         try:
             status = await self.on_status()
-        except Exception:
+        except Exception as error:
             status = None
             self._set_camera_unavailable()
+            LOGGER.debug("camera_live_status_failed", error=f"{type(error).__name__}: {error}")
         if status is not None:
             online = status.get("camera_online")
             self._set_camera_online(online)
             if online is False:
+                LOGGER.debug("camera_live_offline", quality=quality)
                 self._cancel_live_refresh()
                 self._live_active = False
                 self._set_result("Камера оффлайн — поток недоступен.", error=True)
                 return
         try:
-            data = await self.on_live()
+            data = await self.on_live(quality=quality)
         except LiveStreamUnavailableError as error:
+            LOGGER.debug("camera_live_unavailable", quality=quality, detail=str(error))
             self._set_camera_unavailable()
             self._set_result(f"{error} Повторим через 2 секунды.", error=True)
             self._live_retrying = True
-            self._schedule_live_refresh(2)
+            self._schedule_live_refresh(2, quality=quality)
             return
         except LiveTokenExpiredError as error:
+            LOGGER.debug("camera_live_token_expired", quality=quality, detail=str(error))
             self._set_camera_unavailable()
             self._set_result(f"{error} Запросим новый токен.", error=True)
             self._live_retrying = True
-            self._schedule_live_refresh(1)
+            self._schedule_live_refresh(1, quality=quality)
             return
         except Exception as error:
+            LOGGER.log(
+                "camera_live_open_failed",
+                level="ERROR",
+                quality=quality,
+                error=f"{type(error).__name__}: {error}",
+            )
             self._set_camera_unavailable()
             self._set_result(f"Ошибка открытия видео: {error}", error=True)
             return
         if isinstance(data, dict):
             url = data.get("url", "")
             expires_in = int(data.get("expires_in", 300))
-            quality = data.get("quality", "main")
+            quality = data.get("quality", quality)
+            codec = str(data.get("codec", ""))
+            hwdec = str(data.get("hwdec", "no"))
             info = data
         else:
             url = data
             expires_in = 300
-            quality = "main"
+            codec = ""
+            hwdec = "no"
             info = ""
         if not url:
+            LOGGER.log("camera_live_url_missing", level="ERROR", quality=quality)
             self._set_result("Сервер не вернул адрес live-потока.", error=True)
             return
+        self._live_url_safe = safe_url(url)
+        self._live_quality = quality
+        self._live_codec = codec
+        self._live_hwdec = hwdec
+        LOGGER.debug(
+            "camera_live_player_set",
+            url=self._live_url_safe,
+            quality=quality,
+            codec=codec,
+            hwdec=hwdec,
+            expires_in=expires_in,
+        )
         self.video.playlist = [fv.VideoMedia(resource=url)]
         self._set_video_visible(True)
         self._live_active = True
-        self._schedule_live_refresh(expires_in)
+        self._schedule_live_refresh(expires_in, quality=quality)
         self._set_stream_info(self._format_stream_message(status, quality, info))
         self._set_result("Видео открыто.")
+        LOGGER.debug("camera_live_opened", quality=quality, url=self._live_url_safe)
 
     async def _open_snapshot(self, event: dict):
         """Открывает снимок выбранного события."""

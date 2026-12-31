@@ -64,14 +64,15 @@ created: 2026-12-07
 - [Камера](../camera.md) — общий `src/ui/views/home_view.py`: изменена панель документации модуля; проверить при возобновлении.
 - [Реализация модуля Camera](../camera_module.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
 - [Реализация модуля Health](../health_module.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
-- [Подключение к mib_server](../mib_server.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
+- [Подключение к mib_server](./mib_server.md) — общий `src/ui/views/home_view.py`: панель документации; проверить при возобновлении.
 - [Фиксы подключения модулей](module_connection_fixes.md) — общие `src/ui/views/home_view.py`, `tests/test_module_panels.py`; проверить при возобновлении.
 - [Реализация шага №2](step_2.md) — общий `src/ui/views/home_view.py`; проверить при возобновлении.
 - [Старт](start.md) — 2026-12-09 в `AGENTS.md` и `КОМАНДЫ.md` обновлён ID слабой модели; проверить при возобновлении.
 - [Старт](start.md) — 2026-12-10 `docs/workflow.md` и команды `.opencode/commands/o/*.md` синхронизированы с `_agent-kit`; проверить при возобновлении.
 
 ## Связи
-- 2026-12-15 [refactoring_of_notifications](../refactoring_of_notifications.md): в `docs/decisions.md` зафиксировано решение об универсальном конверте v:2; проверить при возобновлении.
+- 2026-12-15 [refactoring_of_notifications](./refactoring_of_notifications.md): в `docs/decisions.md` зафиксировано решение об универсальном конверте v:2; проверить при возобновлении.
+- 2026-12-30 [Камера](../camera.md): реализован вариант 1 универсального плеера, затронуты общие `docs/decisions.md`, `src/ui/app_shell.py`, `src/ui/views/camera_view.py`, `tests/test_app_shell.py`, `tests/test_camera_view.py`; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_
 
 ## Итог

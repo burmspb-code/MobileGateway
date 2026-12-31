@@ -98,6 +98,9 @@ MobileGateway/
 - `AGENTS.md` - правила для агентов
 - `docs/topics/INDEX.md` - реестр тем разработки
 - `docs/trusted-device-instruction.md` - требование привязки push-канала к доверенному device_id пользователя
+- `docs/push-link-requirements-daily-journal.md` - требование к deep link подключения push-канала для Daily Journal
+- `docs/rustore-notification-channel-requirements.md` - требование к `notification.channel_id` и полям push через RuStore
+- `docs/notification-permission-policy.md` - политика однократного запроса `POST_NOTIFICATIONS` и включения всех параметров канала уведомлений
 
 ### Тестирование
 

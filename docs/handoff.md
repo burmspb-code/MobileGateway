@@ -1,9 +1,9 @@
 # Handoff
 
-Активная тема — refactoring_of_notifications (`docs/topics/refactoring_of_notifications.md`). Тема «Рефакторинг по архитектуре сервера» закрыта (`docs/topics/closed/server_architecture_refactoring.md`).
+Активная тема: **Пользовательский интерфейс** (`docs/topics/user_interface.md`).
+
+Слабая модель до /o/one-model: tokenharbor/deepseek-v4.1-flash:free
 
 При старте сессии ассистент читает этот файл и, если тема указана, продолжает с неё без повторного выбора.
-
-Чтобы выбрать тему: «Начинаем работу» или «Меняем тему».
 
 Реестр: [docs/topics/INDEX.md](topics/INDEX.md)

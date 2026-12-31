@@ -35,6 +35,24 @@ class AppSettingsService extends FletService {
         return await _channel.invokeMethod('hasPermission');
       case 'requestPermission':
         return await _channel.invokeMethod('requestPermission');
+      case 'background':
+        return await _channel.invokeMethod('background');
+      case 'startForeground':
+        return await _channel.invokeMethod('startForeground');
+      case 'stopForeground':
+        return await _channel.invokeMethod('stopForeground');
+      case 'hasNotificationPermission':
+        return await _channel.invokeMethod('hasNotificationPermission');
+      case 'requestNotificationPermission':
+        return await _channel.invokeMethod('requestNotificationPermission');
+      case 'requestNotificationPermissionOnce':
+        return await _channel.invokeMethod('requestNotificationPermissionOnce');
+      case 'openNotificationSettings':
+        return await _channel.invokeMethod('openNotificationSettings');
+      case 'setNotificationOptions':
+        return await _channel.invokeMethod('setNotificationOptions', args);
+      case 'getNotificationDiagnostics':
+        return await _channel.invokeMethod('getNotificationDiagnostics');
       default:
         throw 'Unknown AppSettings method: $name';
     }

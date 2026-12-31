@@ -57,5 +57,6 @@ created: 2026-12-06
 ## Связи
 - [Синхронизация с контрактом API-server](api_contract_sync.md) — 2026-12-07 затронуты `api_client.py`, `app_shell.py`, `camera_view.py`, тесты; проверить при возобновлении.
 - 2026-12-09 [Синхронизация с контрактом API-server](api_contract_sync.md): кнопка «Документация» перенесена в заголовок панели модуля (иконка книги `#DC143C`), обновлены тесты панелей; проверить при возобновлении.
-- 2026-12-15 [refactoring_of_notifications](../refactoring_of_notifications.md): в `docs/decisions.md` зафиксировано решение об универсальном конверте v:2; проверить при возобновлении.
+- 2026-12-15 [refactoring_of_notifications](./refactoring_of_notifications.md): в `docs/decisions.md` зафиксировано решение об универсальном конверте v:2; проверить при возобновлении.
+- 2026-12-30 [Камера](../camera.md): реализован вариант 1 универсального плеера, затронуты общие `docs/decisions.md`, `src/ui/app_shell.py`, `src/ui/views/camera_view.py`, `tests/test_app_shell.py`, `tests/test_camera_view.py`; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

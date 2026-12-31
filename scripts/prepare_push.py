@@ -15,7 +15,9 @@ QR_TEMPLATE = ROOT / "scripts/qr_scanner_service.dart.tpl"
 APP_SETTINGS_TEMPLATE = ROOT / "scripts/app_settings_service.dart.tpl"
 DEVICE_KEYS_TEMPLATE = ROOT / "scripts/device_keys_service.dart.tpl"
 CLIPBOARD_TEMPLATE = ROOT / "scripts/clipboard_service.dart.tpl"
+CODEC_PROBE_TEMPLATE = ROOT / "scripts/codec_probe_service.dart.tpl"
 FLUTTER = ROOT / "build/flutter"
+FLET_VIDEO_DART = ROOT / "build/flutter-packages/flet_video/lib/src/video.dart"
 MAIN_ACTIVITY = (
     FLUTTER
     / "android/app/src/main/kotlin/ru/mib/mobilegateway/MainActivity.kt"
@@ -61,6 +63,9 @@ def write_dart() -> None:
     (FLUTTER / "lib/clipboard_service.dart").write_text(
         CLIPBOARD_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
     )
+    (FLUTTER / "lib/codec_probe_service.dart").write_text(
+        CODEC_PROBE_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
 
 
 def register_extension() -> None:
@@ -87,6 +92,9 @@ def register_extension() -> None:
         "import 'clipboard_service.dart' as clipboard;": (
             "  clipboard.Extension(),"
         ),
+        "import 'codec_probe_service.dart' as codec_probe;": (
+            "  codec_probe.Extension(),"
+        ),
     }
     for import_line, extension_line in imports.items():
         if import_line not in text:
@@ -108,11 +116,22 @@ def patch_main_activity() -> None:
     text = MAIN_ACTIVITY.read_text(encoding="utf-8")
     imports = (
         "import android.Manifest\n"
+        "import android.app.Notification\n"
+        "import android.app.NotificationChannel\n"
+        "import android.app.NotificationManager\n"
+        "import android.app.PendingIntent\n"
+        "import android.app.Service\n"
+        "import android.content.Context\n"
         "import android.content.Intent\n"
         "import android.content.pm.PackageManager\n"
+        "import android.media.MediaCodecList\n"
         "import android.net.Uri\n"
+        "import android.os.Build\n"
+        "import android.os.IBinder\n"
         "import android.provider.Settings\n"
         "import androidx.core.app.ActivityCompat\n"
+        "import androidx.core.app.NotificationCompat\n"
+        "import androidx.core.app.NotificationManagerCompat\n"
         "import androidx.core.content.ContextCompat\n"
         "import io.flutter.embedding.engine.FlutterEngine\n"
         "import io.flutter.plugin.common.MethodChannel\n"
@@ -131,7 +150,54 @@ def patch_main_activity() -> None:
     body = (
         "class MainActivity : FlutterFragmentActivity() {\n"
         "    private var pendingPermissionResult: MethodChannel.Result? = null\n"
+        "    private var pendingNotificationResult: MethodChannel.Result? = null\n"
         "\n"
+        "    override fun onCreate(savedInstanceState: android.os.Bundle?) {\n"
+        "        super.onCreate(savedInstanceState)\n"
+        "        ensureHighImportanceChannels()\n"
+        "    }\n"
+        "\n"
+        "    private fun notificationPrefs(): android.content.SharedPreferences =\n"
+        '        getSharedPreferences("mg_notification_options", Context.MODE_PRIVATE)\n'
+        "\n"
+        "    private fun createNotificationChannel(manager: NotificationManager, channelId: String) {\n"
+        "        val channel = NotificationChannel(\n"
+        '            channelId, "Уведомления", NotificationManager.IMPORTANCE_HIGH\n'
+        "        ).apply {\n"
+        '            description = "Оповещения приложения"\n'
+        "            setShowBadge(true)\n"
+        "            lockscreenVisibility = Notification.VISIBILITY_PUBLIC\n"
+        "            enableVibration(true)\n"
+        "            setVibrationPattern(longArrayOf(0, 250, 150, 250))\n"
+        "            enableLights(true)\n"
+        "            setLightColor(android.graphics.Color.WHITE)\n"
+        "            setSound(\n"
+        "                Settings.System.DEFAULT_NOTIFICATION_URI,\n"
+        "                Notification.AUDIO_ATTRIBUTES_DEFAULT,\n"
+        "            )\n"
+        "        }\n"
+        "        manager.createNotificationChannel(channel)\n"
+        "    }\n"
+        "\n"
+        "    private fun ensureHighImportanceChannels(forceReset: Boolean = false) {\n"
+        "        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return\n"
+        "        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager\n"
+        '        for (id in listOf("mg_notifications", "ru.mail.vkpns.default_notification_channel")) {\n'
+        "            val existing = manager.getNotificationChannel(id)\n"
+        "            if (existing == null || forceReset ||\n"
+        "                existing.importance != NotificationManager.IMPORTANCE_HIGH\n"
+        "            ) {\n"
+        "                if (existing != null) manager.deleteNotificationChannel(id)\n"
+        "                createNotificationChannel(manager, id)\n"
+        "            }\n"
+        "        }\n"
+        "    }\n"
+        "\n"
+        "    private fun setNotificationOptions(sound: Boolean, vibration: Boolean) {\n"
+        "        ensureHighImportanceChannels(true)\n"
+        "    }\n"
+        "\n"
+        "    private fun notificationDiagnostics(): Map<String, Any?> {\n"        "        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager\n"        "        val prefs = notificationPrefs()\n"        "        val api = Build.VERSION.SDK_INT\n"        '        val sdkChannel = if (api >= Build.VERSION_CODES.O) {\n'        '            manager.getNotificationChannel("ru.mail.vkpns.default_notification_channel")\n'        "        } else null\n"        '        val mgChannel = if (api >= Build.VERSION_CODES.O) {\n'        '            manager.getNotificationChannel("mg_notifications")\n'        "        } else null\n"        "        val meta = try {\n"        "            packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA).metaData\n"        "        } catch (e: Exception) { null }\n"        "        return mapOf(\n"        '            "sdk" to (sdkChannel?.importance ?: -1),\n'        '            "mg" to (mgChannel?.importance ?: -1),\n'        '            "dnd" to (if (api >= Build.VERSION_CODES.N) manager.currentInterruptionFilter else -1),\n'        '            "enabled" to NotificationManagerCompat.from(this).areNotificationsEnabled(),\n'        '            "asked" to prefs.getBoolean("permissionAsked", false),\n'        '            "mg_badge" to mgChannel?.canShowBadge(),\n'        '            "mg_lights" to mgChannel?.shouldShowLights(),\n'        '            "mg_vibration" to mgChannel?.shouldVibrate(),\n'        '            "mg_sound" to mgChannel?.sound?.toString(),\n'        '            "mg_lockscreen" to mgChannel?.lockscreenVisibility,\n'        '            "metaChannel" to meta?.getString("ru.rustore.sdk.pushclient.default_notification_channel_id"),\n'        "        )\n"        "    }\n"        "\n"
         "    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n"
         "        super.configureFlutterEngine(flutterEngine)\n"
         "        MethodChannel(\n"
@@ -168,6 +234,93 @@ def patch_main_activity() -> None:
         "                            1001,\n"
         "                        )\n"
         "                    }\n"
+        "                }\n"
+        '                "background" -> {\n'
+        "                    moveTaskToBack(true)\n"
+        "                    result.success(null)\n"
+        "                }\n"
+        '                "startForeground" -> {\n'
+        "                    ContextCompat.startForegroundService(\n"
+        "                        this@MainActivity,\n"
+        "                        Intent(this@MainActivity, MgForegroundService::class.java),\n"
+        "                    )\n"
+        "                    result.success(null)\n"
+        "                }\n"
+        '                "stopForeground" -> {\n'
+        "                    stopService(Intent(this@MainActivity, MgForegroundService::class.java))\n"
+        "                    result.success(null)\n"
+        "                }\n"
+        '                "hasNotificationPermission" -> {\n'
+        "                    val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {\n"
+        "                        ContextCompat.checkSelfPermission(\n"
+        "                            this@MainActivity,\n"
+        "                            Manifest.permission.POST_NOTIFICATIONS,\n"
+        "                        ) == PackageManager.PERMISSION_GRANTED\n"
+        "                    } else {\n"
+        "                        true\n"
+        "                    }\n"
+        "                    result.success(granted)\n"
+        "                }\n"
+        '                "requestNotificationPermission" -> {\n'
+        "                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&\n"
+        "                        ContextCompat.checkSelfPermission(\n"
+        "                            this@MainActivity,\n"
+        "                            Manifest.permission.POST_NOTIFICATIONS,\n"
+        "                        ) != PackageManager.PERMISSION_GRANTED\n"
+        "                    ) {\n"
+        "                        pendingNotificationResult = result\n"
+        "                        ActivityCompat.requestPermissions(\n"
+        "                            this@MainActivity,\n"
+        "                            arrayOf(Manifest.permission.POST_NOTIFICATIONS),\n"
+        "                            1002,\n"
+        "                        )\n"
+        "                    } else {\n"
+        "                        result.success(true)\n"
+        "                    }\n"
+        "                }\n"
+        '                "requestNotificationPermissionOnce" -> {\n'
+        "                    val prefs = notificationPrefs()\n"
+        "                    if (ContextCompat.checkSelfPermission(\n"
+        "                            this@MainActivity,\n"
+        "                            Manifest.permission.POST_NOTIFICATIONS,\n"
+        "                        ) == PackageManager.PERMISSION_GRANTED\n"
+        "                    ) {\n"
+        "                        ensureHighImportanceChannels()\n"
+        "                        result.success(true)\n"
+        "                    } else if (prefs.getBoolean(\"permissionAsked\", false)) {\n"
+        "                        result.success(false)\n"
+        "                    } else {\n"
+        '                        prefs.edit().putBoolean("permissionAsked", true).apply()\n'
+        "                        pendingNotificationResult = result\n"
+        "                        ActivityCompat.requestPermissions(\n"
+        "                            this@MainActivity,\n"
+        "                            arrayOf(Manifest.permission.POST_NOTIFICATIONS),\n"
+        "                            1002,\n"
+        "                        )\n"
+        "                    }\n"
+        "                }\n"
+        '                "openNotificationSettings" -> {\n'
+        '                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)\n'
+        '                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)\n'
+        "                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n"
+        "                    try {\n"
+        "                        startActivity(intent)\n"
+        "                    } catch (e: Exception) {\n"
+        '                        val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)\n'
+        '                            .setData(Uri.parse("package:$packageName"))\n'
+        "                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n"
+        "                        startActivity(details)\n"
+        "                    }\n"
+        "                    result.success(null)\n"
+        "                }\n"
+        '                "setNotificationOptions" -> {\n'
+        "                    val sound = call.argument<Boolean>(\"sound\") ?: true\n"
+        "                    val vibration = call.argument<Boolean>(\"vibration\") ?: true\n"
+        "                    setNotificationOptions(sound, vibration)\n"
+        "                    result.success(null)\n"
+        "                }\n"
+        '                "getNotificationDiagnostics" -> {\n'
+        "                    result.success(notificationDiagnostics())\n"
         "                }\n"
         "                else -> result.notImplemented()\n"
         "            }\n"
@@ -246,6 +399,31 @@ def patch_main_activity() -> None:
         "                else -> result.notImplemented()\n"
         "            }\n"
         "        }\n"
+        "\n"
+        "        MethodChannel(\n"
+        "            flutterEngine.dartExecutor.binaryMessenger,\n"
+        '            "ru.mib.mobilegateway/codecs",\n'
+        "        ).setMethodCallHandler { call, result ->\n"
+        '            when (call.method) {\n'
+        '                "supported" -> {\n'
+        "                    try {\n"
+        "                        val types = MediaCodecList(MediaCodecList.REGULAR_CODECS)\n"
+        "                            .codecInfos\n"
+        "                            .filter { !it.isEncoder }\n"
+        "                            .flatMap { it.supportedTypes.asList() }\n"
+        "                        result.success(\n"
+        "                            mapOf(\n"
+        '                                "avc" to types.contains("video/avc"),\n'
+        '                                "hevc" to types.contains("video/hevc"),\n'
+        "                            )\n"
+        "                        )\n"
+        "                    } catch (error: Exception) {\n"
+        '                        result.error("CODEC_ERROR", error.message, null)\n'
+        "                    }\n"
+        "                }\n"
+        "                else -> result.notImplemented()\n"
+        "            }\n"
+        "        }\n"
         "    }\n"
         "\n"
         "    override fun onRequestPermissionsResult(\n"
@@ -259,6 +437,76 @@ def patch_main_activity() -> None:
         "                grantResults[0] == PackageManager.PERMISSION_GRANTED\n"
         "            pendingPermissionResult?.success(granted)\n"
         "            pendingPermissionResult = null\n"
+        "        } else if (requestCode == 1002) {\n"
+        "            val granted = grantResults.isNotEmpty() &&\n"
+        "                grantResults[0] == PackageManager.PERMISSION_GRANTED\n"
+        "            if (granted) ensureHighImportanceChannels(true)\n"
+        "            pendingNotificationResult?.success(granted)\n"
+        "            pendingNotificationResult = null\n"
+        "        }\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "class MgForegroundService : Service() {\n"
+        "    companion object {\n"
+        '        private const val CHANNEL_ID = "mg_background"\n'
+        "        private const val NOTIFICATION_ID = 1\n"
+        "    }\n"
+        "\n"
+        "    override fun onBind(intent: Intent?): IBinder? = null\n"
+        "\n"
+        "    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {\n"
+        "        startForeground(NOTIFICATION_ID, buildNotification())\n"
+        "        return START_STICKY\n"
+        "    }\n"
+        "\n"
+        "    private fun buildNotification(): Notification {\n"
+        "        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {\n"
+        "            val channel = NotificationChannel(\n"
+        '                CHANNEL_ID, "Работа в фоне", NotificationManager.IMPORTANCE_MIN\n'
+        "            ).apply {\n"
+        '                description = "Приложение остаётся запущенным для получения уведомлений"\n'
+        "                setSound(null, null)\n"
+        "                enableVibration(false)\n"
+        "                lockscreenVisibility = Notification.VISIBILITY_SECRET\n"
+        "            }\n"
+        "            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)\n"
+        "                .createNotificationChannel(channel)\n"
+        "        }\n"
+        "        val intent = Intent(this, MainActivity::class.java).apply {\n"
+        "            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP\n"
+        "        }\n"
+        "        val immutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {\n"
+        "            PendingIntent.FLAG_IMMUTABLE\n"
+        "        } else {\n"
+        "            0\n"
+        "        }\n"
+        "        val pendingIntent = PendingIntent.getActivity(\n"
+        "            this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or immutable,\n"
+        "        )\n"
+        "        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {\n"
+        "            Notification.Builder(this, CHANNEL_ID)\n"
+        "                .setSmallIcon(android.R.drawable.ic_dialog_info)\n"
+        '                .setContentTitle("Mobile Gateway")\n'
+        '                .setContentText("Приложение работает в фоне для уведомлений")\n'
+        "                .setContentIntent(pendingIntent)\n"
+        "                .setOngoing(true)\n"
+        "                .setPriority(Notification.PRIORITY_MIN)\n"
+        "                .setCategory(Notification.CATEGORY_SERVICE)\n"
+        "                .setVibrate(null)\n"
+        "                .setSound(null, null)\n"
+        "                .build()\n"
+        "        } else {\n"
+        "            NotificationCompat.Builder(this, CHANNEL_ID)\n"
+        "                .setSmallIcon(android.R.drawable.ic_dialog_info)\n"
+        '                .setContentTitle("Mobile Gateway")\n'
+        '                .setContentText("Приложение работает в фоне для уведомлений")\n'
+        "                .setContentIntent(pendingIntent)\n"
+        "                .setOngoing(true)\n"
+        "                .setPriority(NotificationCompat.PRIORITY_MIN)\n"
+        "                .setSound(null)\n"
+        "                .setVibrate(null)\n"
+        "                .build()\n"
         "        }\n"
         "    }\n"
         "}\n"
@@ -276,20 +524,50 @@ def patch_manifest(project_id: str) -> None:
     if not MANIFEST.is_file():
         return
     text = MANIFEST.read_text(encoding="utf-8")
-    text = re.sub(
-        r'\s*<meta-data\s+android:name="'
+    pattern = (
+        r'(<meta-data\s+android:name="'
         + re.escape(META_NAME)
-        + r'"[^>]*/>',
-        "",
-        text,
+        + r'"\s+android:value=")[^"]*("[^\n]*?/>)'
     )
-    meta = (
-        f'\n        <meta-data android:name="{META_NAME}" '
-        f'android:value="{project_id}" />'
-    )
-    text, count = re.subn(r"(<application\b[^>]*>)", r"\1" + meta, text, count=1)
+    text, count = re.subn(pattern, lambda m: m.group(1) + project_id + m.group(2), text, count=1)
     if count == 0:
-        raise SystemExit("Не найден тег <application> в AndroidManifest.xml")
+        meta = (
+            f'\n        <meta-data android:name="{META_NAME}" '
+            f'android:value="{project_id}" />'
+        )
+        text, count = re.subn(r"(<application\b[^>]*>)", r"\1" + meta, text, count=1)
+        if count == 0:
+            raise SystemExit("Не найден тег <application> в AndroidManifest.xml")
+    sdk_channel_meta_name = "ru.rustore.sdk.pushclient.default_notification_channel_id"
+    if sdk_channel_meta_name not in text:
+        meta = (
+            f'\n        <meta-data android:name="{sdk_channel_meta_name}"'
+            ' android:value="mg_notifications" />'
+        )
+        text, count = re.subn(r"(<application\b[^>]*>)", r"\1" + meta, text, count=1)
+        if count == 0:
+            raise SystemExit("Не найден тег <application> в AndroidManifest.xml")
+    for permission in (
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+    ):
+        if f'android:name="{permission}"' not in text:
+            text, count = re.subn(
+                r"(<manifest\b[^>]*>)",
+                r'\1\n    <uses-permission android:name="' + permission + '" />',
+                text,
+                count=1,
+            )
+            if count == 0:
+                raise SystemExit("Не найден тег <manifest> в AndroidManifest.xml")
+    service = (
+        '\n        <service android:name=".MgForegroundService"'
+        ' android:foregroundServiceType="dataSync" android:exported="false" />'
+    )
+    if 'android:name=".MgForegroundService"' not in text:
+        text, count = re.subn(r"(<application\b[^>]*>)", r"\1" + service, text, count=1)
+        if count == 0:
+            raise SystemExit("Не найден тег <application> в AndroidManifest.xml")
     MANIFEST.write_text(text, encoding="utf-8")
 
 
@@ -361,6 +639,42 @@ def patch_plugin_gradle() -> None:
         return
 
 
+def patch_flet_video_orientation() -> None:
+    """Оставляет полноэкранный режим плеера в вертикальной ориентации."""
+    if not FLET_VIDEO_DART.is_file():
+        return
+    text = FLET_VIDEO_DART.read_text(encoding="utf-8")
+    old = (
+        "    widget.control.triggerEvent(\"enter_fullscreen\");\n"
+        "    await defaultEnterNativeFullscreen();"
+    )
+    new = (
+        "    widget.control.triggerEvent(\"enter_fullscreen\");\n"
+        "    await SystemChrome.setEnabledSystemUIMode(\n"
+        "      SystemUiMode.immersiveSticky,\n"
+        "      overlays: [],\n"
+        "    );\n"
+        "    await SystemChrome.setPreferredOrientations(\n"
+        "      [DeviceOrientation.portraitUp],\n"
+        "    );"
+    )
+    if "DeviceOrientation.portraitUp" in text:
+        return
+    if old not in text:
+        raise SystemExit(
+            "Не найден вызов defaultEnterNativeFullscreen() в flet_video — "
+            "проверьте версию пакета перед сборкой APK"
+        )
+    if "import 'package:flutter/services.dart';" not in text:
+        text = text.replace(
+            "import 'package:flet/flet.dart';",
+            "import 'package:flet/flet.dart';\nimport 'package:flutter/services.dart';",
+            1,
+        )
+    text = text.replace(old, new, 1)
+    FLET_VIDEO_DART.write_text(text, encoding="utf-8")
+
+
 def main() -> None:
     """Выполняет подготовку после генерации шаблона Flet."""
     project_id = read_project_id()
@@ -373,9 +687,11 @@ def main() -> None:
     patch_gradle()
     patch_gradle_properties()
     patch_plugin_gradle()
+    patch_flet_video_orientation()
     print(
-        f"RuStore Push, QR-сканер, настройки разрешений и ключи устройства: "
-        f"сервисы, расширения и project_id={project_id} подготовлены"
+        f"RuStore Push, QR-сканер, настройки разрешений, foreground-сервис уведомлений, "
+        f"ключи устройства и портретный fullscreen плеера: сервисы, расширения и "
+        f"project_id={project_id} подготовлены"
     )
 
 

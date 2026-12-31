@@ -1,5 +1,6 @@
 """Тесты проверки однокомандной сборки APK."""
 
+import re
 import tomllib
 from pathlib import Path
 
@@ -32,8 +33,27 @@ def test_patch_main_activity_adds_permission_methods(monkeypatch, tmp_path):
     assert '"requestPermission"' in first
     assert '"background"' in first
     assert "moveTaskToBack(true)" in first
-    assert '"exit"' in first
-    assert "finishAffinity()" in first
+    assert '"startForeground"' in first
+    assert '"stopForeground"' in first
+    assert '"requestNotificationPermission"' in first
+    assert '"requestNotificationPermissionOnce"' in first
+    assert '"openNotificationSettings"' in first
+    assert '"permissionAsked"' in first
+    assert "setShowBadge(true)" in first
+    assert "enableLights(true)" in first
+    assert "setLightColor(android.graphics.Color.WHITE)" in first
+    assert "setVibrationPattern(longArrayOf(0, 250, 150, 250))" in first
+    assert "lockscreenVisibility = Notification.VISIBILITY_PUBLIC" in first
+    assert "Settings.ACTION_APP_NOTIFICATION_SETTINGS" in first
+    assert '"setNotificationOptions"' in first
+    assert '"getNotificationDiagnostics"' in first
+    assert '"mg_vibration"' in first
+    assert '"asked"' in first
+    assert "NotificationManagerCompat.from(this).areNotificationsEnabled()" in first
+    assert "class MgForegroundService : Service()" in first
+    assert "NotificationManager.IMPORTANCE_HIGH" in first
+    assert "Notification.VISIBILITY_PUBLIC" in first
+    assert "NotificationManager.IMPORTANCE_MIN" in first
     assert "onRequestPermissionsResult" in first
 
     prepare_push.patch_main_activity()
@@ -134,3 +154,72 @@ def test_verify_accepts_registered_extensions(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(build_apk, "GENERATED", generated)
     build_apk.verify()
+
+
+def test_patch_manifest_adds_foreground_service(monkeypatch, tmp_path):
+    """Манифест получает разрешения и сервис фоновых уведомлений идемпотентно."""
+    manifest = tmp_path / "AndroidManifest.xml"
+    manifest.write_text(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <application android:label="MobileGateway">\n'
+        "    </application>\n"
+        "</manifest>\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(prepare_push, "MANIFEST", manifest)
+
+    prepare_push.patch_manifest("project-1")
+    first = manifest.read_text(encoding="utf-8")
+    assert 'android:name="android.permission.FOREGROUND_SERVICE"' in first
+    assert 'android:name=".MgForegroundService"' in first
+    assert 'android:foregroundServiceType="dataSync"' in first
+    assert 'android:name="ru.rustore.sdk.pushclient.project_id"' in first
+    assert (
+        'android:name="ru.rustore.sdk.pushclient.default_notification_channel_id"'
+        ' android:value="mg_notifications"'
+    ) in first
+
+    prepare_push.patch_manifest("project-1")
+    assert manifest.read_text(encoding="utf-8") == first
+
+
+def test_dart_templates_forward_background_notifications():
+    """Dart-сервисы пробрасывают FGS, разрешение и настройки каналов без костылей."""
+    settings = (Path(__file__).resolve().parent.parent / "scripts/app_settings_service.dart.tpl").read_text(
+        encoding="utf-8"
+    )
+    push = (Path(__file__).resolve().parent.parent / "scripts/rustore_push_service.dart.tpl").read_text(
+        encoding="utf-8"
+    )
+    for method in (
+        "startForeground",
+        "stopForeground",
+        "hasNotificationPermission",
+        "requestNotificationPermission",
+        "requestNotificationPermissionOnce",
+        "openNotificationSettings",
+        "setNotificationOptions",
+        "getNotificationDiagnostics",
+    ):
+        assert f"case '{method}':" in settings
+    assert "_showDataNotification" not in push
+    assert "'showNotification'" not in push
+    assert "opened: true" in push
+    assert "message.notification?.title" in push
+    assert "MgPushDart" not in push
+
+
+def test_app_settings_methods_match_dart_and_kotlin():
+    """Каждый метод Python AppSettings есть в Dart-сервисе и Kotlin-патче."""
+    root = Path(__file__).resolve().parent.parent
+    python = (root / "src/core/app_settings.py").read_text(encoding="utf-8")
+    dart = (root / "scripts/app_settings_service.dart.tpl").read_text(encoding="utf-8")
+    kotlin = (root / "scripts/prepare_push.py").read_text(encoding="utf-8")
+    methods = re.findall(r'_invoke_method\(\s*"([^"]+)"', python)
+    assert methods
+    for method in methods:
+        assert f"case '{method}':" in dart, method
+    native_methods = re.findall(r"_channel\.invokeMethod\('([^']+)'", dart)
+    assert native_methods
+    for method in native_methods:
+        assert f'"{method}"' in kotlin, method

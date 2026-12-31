@@ -21,6 +21,7 @@ created: 2026-11-28
 - 2026-12-29 реализован вариант 1 универсального плеера: `CodecProbe` (нативный `MediaCodecList` через `MethodChannel`), `hwdec=no` в `fv.VideoConfiguration`, фолбэк с `main` на `sub` при ошибке плеера и сквозное логирование этапов live в `app.jsonl` (без токенов в URL); `ruff check .` — чисто, `pytest` — 220 тестов.
 - 2026-12-30 добавлен патч `patch_flet_video_orientation()` в `scripts/prepare_push.py`: полноэкранный режим плеера остаётся в портретной ориентации вместо принудительного ландшафта `media_kit_video`; `ruff check .` — чисто, `pytest` — 221 тест.
 - 2026-12-30 собран APK `build/apk/mobilegateway.apk` (84,2 МБ), `check_push_build.py` — все проверки пройдены; пользователь подтвердил тестирование на устройстве (плеер и портретный полный экран).
+- 2026-12-30 добавлен `CameraView.stop_live()`, вызываемый из `AppShell._render()` при уходе с экрана камеры: live-поток, плейер и задача обновления HLS-токена останавливаются, чтобы не расходовать батарею в фоне; `pytest` — 231 тест.
 
 ## Блокировка
 Нет.
@@ -69,4 +70,6 @@ created: 2026-11-28
 - [refactoring_of_notifications](closed/refactoring_of_notifications.md) — 2026-12-18 затронут общий `docs/handoff.md` при синхронизации агентских файлов; проверить при возобновлении.
 - [mib_server](closed/mib_server.md) — 2026-12-18 затронут общий `docs/handoff.md` при выборе темы; проверить при возобновлении.
 - 2026-12-30 [Пользовательский интерфейс](user_interface.md): затронуты общие `main.py`, `src/ui/app_shell.py`, `scripts/prepare_push.py`, `docs/decisions.md` при обработке аппаратной кнопки «Назад»; проверить при возобновлении.
+- 2026-12-30 [Пользовательский интерфейс](user_interface.md): `AppShell._render()` останавливает live-поток при уходе с экрана камеры (`src/ui/views/camera_view.py`, `docs/decisions.md`); проверить при возобновлении.
+- 2026-12-30 [Пользовательский интерфейс](user_interface.md): затронуты общие `src/ui/app_shell.py`, `main.py`, `scripts/prepare_push.py`, `docs/decisions.md` при реализации фоновых уведомлений и FGS; проверить при возобновлении.
 - _заполняется, когда другая тема затронула файлы этой темы_

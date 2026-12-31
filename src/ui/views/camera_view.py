@@ -345,6 +345,16 @@ class CameraView(ft.Column):
         if task is not current:
             task.cancel()
 
+    def stop_live(self) -> None:
+        """Останавливает live-поток и отменяет обновление его токена."""
+        self._cancel_live_refresh()
+        self._live_active = False
+        self._live_fallback_used = False
+        self.video.playlist = []
+        self._set_video_visible(False)
+        self._set_stream_info("")
+        self._safe_update()
+
     def _set_camera_online(self, online: bool | None):
         """Подсвечивает индикатор камеры по результату проверки статуса."""
         if online is None:

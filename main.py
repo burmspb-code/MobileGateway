@@ -59,12 +59,43 @@ async def _prepare_storage(page: ft.Page, app_settings: AppSettings) -> None:
     LOGGER.debug("storage_permission_requested", granted=granted)
 
 
+async def _prepare_notifications(page: ft.Page, app_settings: AppSettings) -> None:
+    """Запрашивает разрешение на уведомления один раз при первом запуске."""
+    granted = await app_settings.has_notification_permission()
+    if granted is None or granted:
+        return
+    diagnostics = await app_settings.notification_diagnostics()
+    if diagnostics and diagnostics.get("asked"):
+        LOGGER.debug("notification_permission_already_asked")
+        return
+
+    confirmed = asyncio.Event()
+    dialog = ft.AlertDialog(
+        title=ft.Text("Уведомления"),
+        content=ft.Text(
+            "Разрешите уведомления, чтобы получать напоминания и всплывающие "
+            "баннеры Daily Journal. Управление звуком, вибрацией и важностью "
+            "уведомлений доступно в системных настройках приложения."
+        ),
+        actions=[
+            ft.TextButton("Продолжить", on_click=lambda e: confirmed.set()),
+        ],
+    )
+    page.show_dialog(dialog)
+    await confirmed.wait()
+    page.pop_dialog()
+
+    result = await app_settings.request_notification_permission_once()
+    LOGGER.debug("notification_permission_requested", granted=result)
+
+
 async def main(page: ft.Page):
     """Точка входа: настраивает страницу и собирает каркас приложения."""
     app_settings = AppSettings()
     page.services.append(app_settings)
     page.update()
     await _prepare_storage(page, app_settings)
+    await _prepare_notifications(page, app_settings)
 
     ensure_base_dirs()
     LOGGER.debug(
@@ -104,6 +135,7 @@ async def main(page: ft.Page):
             "title": e.title,
             "body": e.body,
             "data": e.data or {},
+            "opened": e.opened,
         }
         if e.data and e.data.get("topic") and CHANNEL_SERVICE is not None:
             page.run_task(CHANNEL_SERVICE.handle_message, payload)
@@ -172,6 +204,7 @@ async def main(page: ft.Page):
     root_view.on_confirm_pop = shell.handle_system_back
     page.add(shell)
     page.on_route_change = handle_route
+    page.on_app_lifecycle_state_change = lambda e: shell.handle_lifecycle_state(e.state)
 
     async def register_device() -> None:
         """Регистрирует устройство при первом запуске, не блокируя UI."""

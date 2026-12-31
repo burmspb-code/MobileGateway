@@ -100,7 +100,16 @@ Content-Type: application/json
 ```json
 {
   "message": {
-    "notification": {"title": "Напоминание — Daily Journal", "body": "..."},
+    "notification": {
+      "title": "Напоминание — Daily Journal",
+      "body": "..."
+    },
+    "android": {
+      "ttl": "3600s",
+      "notification": {
+        "channel_id": "mg_notifications"
+      }
+    },
     "data": {
       "topic": "dj_a3f9c1...",
       "sender": "Daily Journal",
@@ -110,11 +119,12 @@ Content-Type: application/json
       "event_id": "evt_42",
       "deadline": "2026-12-12 14:30",
       "is_late": "0"
-    },
-    "android": {"ttl": "1h"}
+    }
   }
 }
 ```
+
+**`message.android.notification.channel_id` обязан быть `mg_notifications`** (подробная инструкция для серверной команды — `docs/rustore-notification-channel-requirements.md`). Поле `channel_id` в базовом `message.notification` **не поддерживается** RuStore API и игнорируется. `ttl` задаётся в формате duration (`"3600s"`), а не `"1h"`. Канал `mg_notifications` приложение создаёт при однократном согласии на `POST_NOTIFICATIONS` с `IMPORTANCE_HIGH`, `setShowBadge(true)`, `VISIBILITY_PUBLIC`, звуком, вибрацией и световой индикацией (`docs/notification-permission-policy.md`), поэтому системный heads-up показывается даже когда приложение в фоне и SDK отображает уведомление самостоятельно; `onMessageReceived` при этом вызывается в любом случае. Канал по умолчанию SDK (`ru.mail.vkpns.default_notification_channel`, `IMPORTANCE_DEFAULT`) не даёт heads-up; клиент также поднимает его важность и задаёт `default_notification_channel_id=mg_notifications` в манифесте как страховку.
 
 Все `data` — строки. Канал определяется **только** по `data["topic"]` (поле `from` Flutter-плагин не пробрасывает). Сообщения с неизвестным `topic` игнорируются. Обязательные поля: `topic`, `type`, `task_id`; `sender` в `data` не обязателен — имя для UI берётся из записи канала. Для напоминаний — `deadline`, `is_late`. Дедупликация: `(topic, task_id, deadline)` — `deadline` должен быть стабилен для одного события. TTL — 1 час. Deep link не используется: тап открывает главный экран.
 
@@ -133,7 +143,7 @@ Data-only, без `notification`:
       "topic": "dj_a3f9c1...",
       "provider": "daily_journal"
     },
-    "android": {"ttl": "1h"}
+    "android": {"ttl": "3600s"}
   }
 }
 ```

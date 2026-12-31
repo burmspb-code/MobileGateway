@@ -403,7 +403,7 @@ def test_start_without_connection_does_not_poll_modules():
         api_client=MagicMock(),
     )
 
-    assert page.tasks == []
+    assert not any("refresh" in getattr(task, "__name__", "") for task in page.tasks)
     assert not shell.home_view.loading_text.visible
     assert shell.home_view.refresh_button.disabled
     assert (
@@ -646,6 +646,22 @@ def test_system_back_from_module_returns_home():
     assert shell._page.views[0].confirmations == [False]
 
 
+def test_system_back_from_camera_stops_live():
+    """Возврат из окна камеры на главный экран останавливает live-поток."""
+    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell.connect_module("camera")
+    shell.open_module("camera")
+    shell.camera_view._live_active = True
+    shell.camera_view.video.playlist = ["live"]
+
+    asyncio.run(shell.handle_system_back(None))
+
+    assert shell.current_view == "home"
+    assert not shell.camera_view._live_active
+    assert shell.camera_view.video.playlist == []
+    assert not shell.camera_view.video_container.visible
+
+
 def test_system_back_from_settings_returns_home():
     """Аппаратная «Назад» из настроек возвращает на главный экран."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
@@ -671,31 +687,36 @@ def test_system_back_from_settings_with_unsaved_changes_asks_save():
     assert shell._page.views[0].confirmations == [False]
 
 
-def test_system_back_on_home_shows_exit_dialog():
-    """На главном экране «Назад» открывает диалог «Выход / Работа в фоне»."""
+def test_system_back_on_home_minimizes_app():
+    """На главном экране «Назад» сворачивает приложение без диалога выхода."""
+    calls: list[str] = []
+
+    class _AppSettings:
+        """Фиктивный сервис системных действий."""
+
+        async def background_app(self) -> None:
+            """Запоминает уход в фон."""
+            calls.append("background")
+
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
+    shell.app_settings = _AppSettings()
 
     asyncio.run(shell.handle_system_back(None))
 
     assert shell.current_view == "home"
-    assert shell._page.dialog.title.value == "Выход из приложения"
-    labels = [
-        action.content.value if isinstance(action.content, ft.Text) else action.content
-        for action in shell._page.dialog.actions
-    ]
-    assert labels == ["Работа в фоне", "Выход"]
+    assert shell._page.dialog is None
+    assert calls == ["background"]
     assert shell._page.views[0].confirmations == [False]
 
 
 def test_system_back_closes_open_dialog_first():
     """Открытый диалог закрывается первым нажатием «Назад»."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
-    shell._confirm_exit()
+    shell._show_dialog(ft.AlertDialog(title=ft.Text("Служебные логи")))
 
     asyncio.run(shell.handle_system_back(None))
 
     assert shell._page.dialog is None
-    assert shell._exit_dialog is None
     assert shell._page.views[0].confirmations == [False]
 
 
@@ -710,30 +731,100 @@ def test_system_back_closes_external_dialog():
     assert shell._page.views[0].confirmations == [False]
 
 
-def test_exit_dialog_actions_call_native_service():
-    """Кнопки диалога вызывают сворачивание в фон или завершение приложения."""
-    calls: list[str] = []
+def _run_task_page_tasks(page):
+    """Выполняет корутины, собранные фиктивной страницей задач."""
+    for task in page.tasks:
+        if isinstance(task, tuple):
+            handler, *args = task
+            asyncio.run(handler(*args))
+        else:
+            asyncio.run(task())
+    page.tasks.clear()
 
-    class _AppSettings:
-        """Фиктивный сервис системных действий."""
 
-        async def background_app(self) -> None:
-            """Запоминает уход в фон."""
-            calls.append("background")
+class _ServiceAppSettings:
+    """Фиктивный сервис для проверки foreground-режима уведомлений."""
 
-        async def exit_app(self) -> None:
-            """Запоминает выход."""
-            calls.append("exit")
+    def __init__(self, granted: bool = True):
+        """Готовит список нативных вызовов и состояние разрешения."""
+        self.calls: list[str] = []
+        self.granted = granted
 
-    shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
-    shell.app_settings = _AppSettings()
+    async def has_notification_permission(self) -> bool:
+        """Возвращает состояние разрешения на уведомления."""
+        self.calls.append("hasNotificationPermission")
+        return self.granted
 
-    asyncio.run(shell.handle_system_back(None))
-    asyncio.run(shell._page.dialog.actions[0].on_click(None))
-    assert calls == ["background"]
-    assert shell._page.dialog is None
+    async def request_notification_permission_once(self) -> bool:
+        """Запоминает однократный запрос разрешения."""
+        self.calls.append("requestNotificationPermissionOnce")
+        return self.granted
 
-    asyncio.run(shell.handle_system_back(None))
-    asyncio.run(shell._page.dialog.actions[1].on_click(None))
-    assert calls == ["background", "exit"]
+    async def open_notification_settings(self) -> None:
+        """Запоминает переход в системные настройки уведомлений."""
+        self.calls.append("openNotificationSettings")
+
+    async def start_foreground(self) -> None:
+        """Запоминает запуск foreground-сервиса."""
+        self.calls.append("startForeground")
+
+    async def stop_foreground(self) -> None:
+        """Запоминает остановку foreground-сервиса."""
+        self.calls.append("stopForeground")
+
+    async def notification_diagnostics(self) -> dict:
+        """Возвращает фиктивную диагностику каналов."""
+        return {"sdk": 4, "mg": 4, "dnd": 1, "enabled": self.granted}
+
+
+def test_foreground_service_starts_on_launch_without_settings_card(monkeypatch, tmp_path):
+    """При разрешённых уведомлениях FGS стартует при запуске, карточки настроек нет."""
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path))
+    page = _TaskPage()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    service = _ServiceAppSettings()
+    shell.app_settings = service
+    page.tasks.clear()
+
+    assert not hasattr(shell.settings_view, "background_notifications_checkbox")
+    assert not hasattr(shell.settings_view, "sound_checkbox")
+    assert shell._notification_banner.visible is False
+
+    asyncio.run(shell._sync_foreground_service())
+    assert "hasNotificationPermission" in service.calls
+    assert "startForeground" in service.calls
+    assert "requestNotificationPermissionOnce" not in service.calls
+
+
+def test_notification_permission_denied_shows_banner_and_stops_service(monkeypatch, tmp_path):
+    """При отказе в разрешении показывается плашка, FGS не запускается."""
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path))
+    page = _TaskPage()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    service = _ServiceAppSettings(granted=False)
+    shell.app_settings = service
+
+    asyncio.run(shell._sync_foreground_service())
+    assert shell._notification_banner.visible is True
+    assert "stopForeground" in service.calls
+    assert "startForeground" not in service.calls
+    assert "requestNotificationPermissionOnce" not in service.calls
+
+
+def test_notification_banner_opens_system_settings(monkeypatch, tmp_path):
+    """Кнопка плашки открывает системные настройки уведомлений приложения."""
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path))
+    page = _TaskPage()
+    shell = AppShell(page, settings_store=_Store(ConnectionSettings()))
+    service = _ServiceAppSettings(granted=False)
+    shell.app_settings = service
+
+    asyncio.run(shell._open_notification_settings())
+    assert service.calls == ["openNotificationSettings"]
+
+
+def test_incoming_push_does_not_open_overlay():
+    """Входящий push не поднимает встроенное окно — показ обеспечивает система."""
+    shell = _shell(ConnectionSettings())
+    shell.show_push_message({"title": "Тревога", "body": "Событие"})
     assert shell._page.dialog is None

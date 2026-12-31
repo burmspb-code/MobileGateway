@@ -223,6 +223,28 @@ def test_live_refresh_reopens_stream():
     assert view.video_container.visible
 
 
+def test_stop_live_cancels_refresh_and_clears_player():
+    """Остановка live отменяет обновление токена, плеер и параметры потока."""
+    view = _view({}, [], {})
+    view._parent = lambda: ft.Column()
+
+    async def scenario():
+        """Открывает поток и останавливает его до истечения токена."""
+        await view._show_live()
+        task = view._live_refresh_task
+        assert task is not None
+        view.stop_live()
+        await asyncio.sleep(0)
+        assert task.cancelled()
+
+    asyncio.run(scenario())
+
+    assert not view._live_active
+    assert view.video.playlist == []
+    assert not view.video_container.visible
+    assert view.stream_info_above.value == ""
+
+
 def test_live_message_shows_stream_parameters():
     """Над видео выводятся поток, FPS, RTSP, разрешение, битрейт и кодек."""
     view = _view(

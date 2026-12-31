@@ -71,7 +71,9 @@ class AppShell(ft.Column):
         self._qr_handled = False
         self._confirm_dialog: ft.AlertDialog | None = None
         self._confirm_action = None
-        self._exit_dialog: ft.AlertDialog | None = None
+        self._app_visible = True
+        self._notification_permission_granted = True
+        self._notification_banner: ft.Container | None = None
         self.file_picker = ft.FilePicker()
         self._page.services.append(self.file_picker)
         self.expand = True
@@ -184,6 +186,31 @@ class AppShell(ft.Column):
             content=self.home_view,
         )
         self.controls = [self.content_host]
+        self._notification_banner = ft.Container(
+            visible=False,
+            padding=12,
+            bgcolor=ft.Colors.ERROR_CONTAINER,
+            border_radius=8,
+            content=ft.Row(
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Text(
+                        "Уведомления отключены в настройках Android: "
+                        "баннеры и пуши не показываются.",
+                        size=12,
+                        expand=True,
+                    ),
+                    ft.TextButton(
+                        "Включить",
+                        on_click=lambda e: self._page.run_task(
+                            self._open_notification_settings
+                        ),
+                    ),
+                ],
+            ),
+        )
+        self.controls.insert(0, self._notification_banner)
 
         self._validating_session = False
         self._refreshing_capabilities = False
@@ -196,9 +223,70 @@ class AppShell(ft.Column):
         has_connection = self._has_connection()
         self.settings_view.update_connection_state(has_connection)
         
+        if self.app_settings is not None:
+            self._page.run_task(self._sync_foreground_service)
+
+    async def _log_notification_diagnostics(self) -> None:
+        """Пишет в лог важность каналов и состояние DND на текущий момент."""
+        if self.app_settings is None:
+            return
+        try:
+            diagnostics = await self.app_settings.notification_diagnostics()
+            if diagnostics:
+                LOGGER.debug(
+                    "notification_channel_diagnostics",
+                    **{str(key): value for key, value in diagnostics.items()},
+                )
+        except Exception as error:
+            LOGGER.debug("notification_diagnostics_failed", error=str(error))
+
         if self.api_client and self.connection_settings.api_url and self.connection_settings.api_token:
             # Загрузку модулей планирует update_connection_status() — не дублируем её здесь.
             self._page.run_task(self._validate_session)
+
+    async def _sync_foreground_service(self) -> None:
+        """Держит FGS включённым при разрешённых уведомлениях и показывает плашку при отказе."""
+        if self.app_settings is None:
+            return
+        try:
+            granted = await self.app_settings.has_notification_permission()
+            granted = granted is not False
+            if granted != self._notification_permission_granted:
+                self._notification_permission_granted = granted
+                LOGGER.debug("notification_permission_state", granted=granted)
+            if self._notification_banner is not None:
+                self._notification_banner.visible = not granted
+                try:
+                    await self._notification_banner.update_async()
+                except Exception:
+                    pass
+            if granted:
+                await self.app_settings.start_foreground()
+                LOGGER.log("background_notifications_service_started")
+            else:
+                await self.app_settings.stop_foreground()
+                LOGGER.log("background_notifications_permission_denied")
+            await self._log_notification_diagnostics()
+        except Exception as error:
+            LOGGER.log(
+                "background_notifications_start_failed",
+                level="ERROR",
+                error=str(error),
+            )
+
+    async def _open_notification_settings(self, e=None) -> None:
+        """Открывает системные настройки уведомлений приложения."""
+        if self.app_settings is None:
+            return
+        try:
+            await self.app_settings.open_notification_settings()
+            LOGGER.log("notification_settings_opened")
+        except Exception as error:
+            LOGGER.log(
+                "notification_settings_open_failed",
+                level="ERROR",
+                error=str(error),
+            )
 
     def _has_connection(self) -> bool:
         """Возвращает True, если есть адрес, токен и настроенный API-клиент."""
@@ -451,16 +539,15 @@ class AppShell(ft.Column):
         self._navigate_home()
 
     async def handle_system_back(self, e) -> None:
-        """Обрабатывает аппаратную кнопку «Назад»: возврат домой или диалог выхода."""
+        """Обрабатывает аппаратную кнопку «Назад»: возврат домой или сворачивание в фон."""
         if getattr(self, "_active_dialog", None) is not None or getattr(self._page, "dialog", None) is not None:
             self._close_active_dialog()
             await self._confirm_pop(False)
             return
         if self.current_view != self.current_primary:
             self._go_back(e)
-            await self._confirm_pop(False)
-            return
-        self._confirm_exit()
+        else:
+            await self._background_app()
         await self._confirm_pop(False)
 
     async def _confirm_pop(self, should_pop: bool) -> None:
@@ -475,8 +562,6 @@ class AppShell(ft.Column):
             self._close_qr_scanner()
         elif self._confirm_dialog is not None:
             self._close_confirm_dialog()
-        elif self._exit_dialog is not None:
-            self._close_exit_dialog()
         elif getattr(self, "_logs_dialog", None) is not None:
             self._close_logs_dialog()
         elif getattr(self, "_storage_dialog", None) is not None:
@@ -484,46 +569,10 @@ class AppShell(ft.Column):
         else:
             self._hide_dialog()
 
-    def _confirm_exit(self):
-        """Показывает диалог выбора между выходом и работой в фоне."""
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=ft.Text("Выход из приложения"),
-            content=ft.Text("Завершить приложение или оставить его работать в фоне?"),
-            actions=[
-                ft.TextButton("Работа в фоне", on_click=self._background_app),
-                ft.FilledButton("Выход", on_click=self._exit_app),
-            ],
-            actions_alignment=ft.MainAxisAlignment.END,
-            on_dismiss=lambda e: self._clear_exit_dialog(dialog),
-        )
-        self._exit_dialog = dialog
-        self._show_dialog(dialog)
-
-    def _clear_exit_dialog(self, dialog=None) -> None:
-        """Сбрасывает ссылку на закрытый системой диалог выхода."""
-        if dialog is not None and self._exit_dialog is not dialog:
-            return
-        self._exit_dialog = None
-        if dialog is None or getattr(self, "_active_dialog", None) is dialog:
-            self._active_dialog = None
-
-    def _close_exit_dialog(self) -> None:
-        """Закрывает диалог выхода без выполнения действий."""
-        self._hide_dialog()
-        self._clear_exit_dialog()
-
     async def _background_app(self, e=None) -> None:
         """Сворачивает приложение в фон через нативный сервис Android."""
-        self._close_exit_dialog()
         if self.app_settings is not None:
             await self.app_settings.background_app()
-
-    async def _exit_app(self, e=None) -> None:
-        """Завершает приложение через нативный сервис Android."""
-        self._close_exit_dialog()
-        if self.app_settings is not None:
-            await self.app_settings.exit_app()
 
     def _navigate_home(self):
         """Возвращает к основному экрану."""
@@ -705,6 +754,8 @@ class AppShell(ft.Column):
 
     def _render(self):
         """Перерисовывает шапку и содержимое под текущий экран."""
+        if self.current_view != "module:camera":
+            self.camera_view.stop_live()
         if self.current_view == "settings":
             self.back_button.visible = True
             self.settings_button.visible = False
@@ -1009,6 +1060,12 @@ class AppShell(ft.Column):
     def _show_message(self, message: str, error: bool = False):
         """Показывает сообщение пользователю на главном экране."""
         self.home_view.set_action_result(message, error=error)
+
+    def handle_lifecycle_state(self, state: str) -> None:
+        """Отслеживает видимость приложения и синхронизирует состояние уведомлений."""
+        self._app_visible = state in ("show", "resume", "restart", "inactive")
+        if self._app_visible and self.app_settings is not None:
+            self._page.run_task(self._sync_foreground_service)
 
     def show_push_message(self, payload: dict):
         """Показывает входящее уведомление в карточке уведомлений."""

@@ -45,6 +45,23 @@ def test_message_event_keeps_push_data():
         },
     )
     assert message.data == {"topic": "dj_1", "sender": "Daily Journal"}
+    assert message.opened is False
+
+
+def test_message_event_keeps_opened_flag():
+    """Flet переносит флаг открытия уведомления пользователем."""
+    message = from_dict(
+        PushMessageEvent,
+        {
+            "name": "message",
+            "control": None,
+            "title": "Тревога",
+            "body": "Событие",
+            "data": {"topic": "dj_1"},
+            "opened": True,
+        },
+    )
+    assert message.opened is True
 
 
 def test_view_has_no_debug_diagnostics():

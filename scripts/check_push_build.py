@@ -95,6 +95,24 @@ def main() -> None:
             "applicationId в Gradle совпадает с RuStore",
         )
 
+    activity = FLUTTER / "android/app/src/main/kotlin/ru/mib/mobilegateway/MainActivity.kt"
+    if activity.is_file():
+        source = activity.read_text(encoding="utf-8")
+        check('"requestNotificationPermissionOnce"' in source, "однократный запрос разрешения есть")
+        check('"openNotificationSettings"' in source, "переход в настройки уведомлений есть")
+        check('"permissionAsked"' in source, "флаг однократного запроса сохранён")
+        for flag in (
+            "NotificationManager.IMPORTANCE_HIGH",
+            "setShowBadge(true)",
+            "lockscreenVisibility = Notification.VISIBILITY_PUBLIC",
+            "setSound(",
+            "enableVibration(true)",
+            "setVibrationPattern(",
+            "enableLights(true)",
+            "setLightColor(",
+        ):
+            check(flag in source, f"канал уведомлений включает {flag}")
+
     check(APK.is_file(), "APK собран")
     if APK.is_file():
         print(f"      APK: {APK.stat().st_size / 1024 / 1024:.1f} МБ")

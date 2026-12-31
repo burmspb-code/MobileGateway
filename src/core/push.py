@@ -14,6 +14,8 @@ class PushMessageEvent(ft.Event):
     body: str | None = None
     data: dict | None = None
     """Строковые поля data из RuStore: topic, sender, task_id и другие."""
+    opened: bool = False
+    """True, если сообщение открыто пользователем нажатием на уведомление."""
 
 
 @dataclass(kw_only=True)

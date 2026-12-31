@@ -27,7 +27,7 @@ class PushService extends FletService {
       },
       onMessageOpenedApp: (message) {
         if (message != null) {
-          control.triggerEvent('message', _messageToMap(message));
+          control.triggerEvent('message', _messageToMap(message, opened: true));
         }
       },
       onError: (error) {
@@ -38,7 +38,7 @@ class PushService extends FletService {
   }
 
   /// Преобразует сообщение плагина в данные события Python.
-  Map<String, Object?> _messageToMap(dynamic message) {
+  Map<String, Object?> _messageToMap(dynamic message, {bool opened = false}) {
     final data = <String, String>{};
     (message.data as Map?)?.forEach((key, value) {
       data['$key'] = '$value';
@@ -48,6 +48,7 @@ class PushService extends FletService {
       'title': message.notification?.title,
       'body': message.notification?.body,
       'data': data,
+      'opened': opened,
     };
   }
 
@@ -63,7 +64,7 @@ class PushService extends FletService {
       }
       final initial = await RustorePushClient.getInitialMessage();
       if (initial != null) {
-        control.triggerEvent('message', _messageToMap(initial));
+        control.triggerEvent('message', _messageToMap(initial, opened: true));
       }
     } catch (e) {
       control.triggerEvent('error', {'message': '$e'});

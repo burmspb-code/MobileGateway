@@ -45,7 +45,6 @@ created: 2026-12-18
 - `src/ui/views/home_view.py`
 - `src/ui/views/notifications_view.py`
 - `src/core/app_settings.py`
-- `src/core/background_settings.py`
 - `src/core/push.py`
 - `src/ui/views/camera_view.py`
 - `main.py`

@@ -184,6 +184,25 @@ def test_restore_subscribes_all_active_channels(tmp_path):
     assert push.subscribed == ["dj_1", "api_1"]
 
 
+def test_restored_subscription_receives_and_deduplicates_messages(tmp_path):
+    """После переустановки восстановленный канал продолжает принимать push в тот же топик."""
+    push, store = FakePush(), ChannelStore(tmp_path / "push.json")
+    service = make_service(push, store)
+    asyncio.run(service.connect(ENVELOPE))
+    assert asyncio.run(service.handle_message(make_message(task_id="1"))) is not None
+
+    push2 = FakePush()
+    store2 = ChannelStore(tmp_path / "push.json")
+    service2 = make_service(push2, store2)
+    asyncio.run(service2.restore_subscriptions())
+    assert push2.subscribed == ["dj_1"]
+    assert len(store2.history("dj_1")) == 1
+
+    assert asyncio.run(service2.handle_message(make_message(task_id="1"))) is None
+    assert asyncio.run(service2.handle_message(make_message(task_id="2"))) is not None
+    assert len(store2.history("dj_1")) == 2
+
+
 def test_multiple_independent_providers_are_kept_separate(tmp_path):
     """Несколько провайдеров сосуществуют и не перезаписывают друг друга."""
     push, store = FakePush(), ChannelStore(tmp_path / "push.json")

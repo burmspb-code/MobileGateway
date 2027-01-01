@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
+from src.core.app_log import LOGGER
 from src.core.channel_store import ChannelRecord, ChannelStore
 from src.core.identity import IdentityError, IdentityRequestError
 from src.core.push import Push
@@ -181,6 +182,11 @@ class ChannelService:
         if old_topic and old_topic != topic:
             await self._unsubscribe(old_topic)
         await self._subscribe(topic)
+        LOGGER.debug(
+            "push_channel_connected",
+            provider_id=envelope.provider,
+            history_count=len(self.store.history(topic)),
+        )
         self._notify_channels()
         return self.store.get_by_topic(topic) or ChannelRecord(
             sender, topic, provider_id=envelope.provider
@@ -197,10 +203,22 @@ class ChannelService:
     async def restore_subscriptions(self) -> None:
         """Переподписывает все активные каналы при каждом запуске приложения."""
         for channel in self.store.active_channels():
+            if self.store.get_by_topic(channel.topic) is None:
+                continue
             try:
                 await self._subscribe(channel.topic)
-            except Exception:
+            except Exception as error:
+                LOGGER.debug(
+                    "push_channel_restore_failed",
+                    provider_id=channel.provider_id,
+                    error=str(error),
+                )
                 continue
+            LOGGER.debug(
+                "push_channel_restored",
+                provider_id=channel.provider_id,
+                history_count=len(self.store.history(channel.topic)),
+            )
 
     async def disconnect(self, topic: str) -> bool:
         """Отписывается, удаляет канал и его историю по явному действию пользователя."""

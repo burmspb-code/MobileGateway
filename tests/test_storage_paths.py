@@ -1,10 +1,12 @@
 """Тесты регистрации папок модулей."""
 
+import shutil
 from pathlib import Path
 
 import pytest
 
 from src.core import storage_paths
+from src.core.channel_store import ChannelRecord, ChannelStore
 
 
 @pytest.fixture(autouse=True)
@@ -89,6 +91,67 @@ def test_reinstall_cleans_old_folder(tmp_path: Path):
     assert not (old_folder / "camera").exists()
     assert old_folder.is_dir()
     assert "old-install" not in marker.read_text(encoding="utf-8")
+
+
+def test_reinstall_keeps_push_db(tmp_path: Path):
+    """После переустановки история уведомлений в .push_db сохраняется."""
+    old_folder = tmp_path / "MobileGateway"
+    db = old_folder / ".push_db" / "push_history.sqlite"
+    db.parent.mkdir(parents=True)
+    db.write_bytes(b"sqlite-history")
+    (old_folder / "camera").mkdir(parents=True)
+    (old_folder / "camera" / "old.mp4").write_text("data", encoding="utf-8")
+    marker = tmp_path / ".mobilegateway_installed"
+    marker.write_text('{"id": "old-install"}', encoding="utf-8")
+
+    storage_paths.ensure_base_dirs()
+
+    assert db.read_bytes() == b"sqlite-history"
+    assert not (old_folder / "camera").exists()
+    assert "old-install" not in marker.read_text(encoding="utf-8")
+
+
+def test_reinstall_restores_subscription_and_history(tmp_path: Path):
+    """После удаления и переустановки подписка и история восстанавливаются из .push_db."""
+    storage_paths.ensure_base_dirs()
+    store = ChannelStore()
+    store.upsert(
+        ChannelRecord(
+            sender="Daily Journal", provider_id="daily_journal", topic="dj_old"
+        )
+    )
+    store.add_message(
+        "dj_old",
+        {
+            "topic": "dj_old",
+            "task_id": "42",
+            "type": "reminder",
+            "title": "Напоминание",
+        },
+    )
+    db = tmp_path / "MobileGateway" / ".push_db" / "push_history.sqlite"
+    assert db.is_file()
+
+    # Удаление приложения стирает приватные данные (новый device_id), но не .push_db
+    shutil.rmtree(tmp_path / "private")
+    storage_paths.reset()
+    storage_paths.ensure_base_dirs()
+
+    restored = ChannelStore()
+    assert len(restored.active_channels()) == 1
+    assert restored.active_channels()[0].topic == "dj_old"
+    assert len(restored.history("dj_old")) == 1
+
+    # При повторном подключении того же провайдера история переезжает на новый топик
+    restored.upsert(
+        ChannelRecord(
+            sender="Daily Journal", provider_id="daily_journal", topic="dj_new"
+        )
+    )
+    history = restored.history("dj_new")
+    assert len(history) == 1
+    assert history[0]["task_id"] == "42"
+    assert history[0]["provider_id"] == "daily_journal"
 
 
 def test_normal_launch_keeps_folder(tmp_path: Path):

@@ -1,5 +1,7 @@
 """Тесты сервиса push-уведомлений RuStore и карточки уведомлений."""
 
+import asyncio
+
 import flet as ft
 from flet.controls.control_event import get_event_field_type
 from flet.utils import from_dict
@@ -10,8 +12,16 @@ from src.ui.styles import (
     CHANNEL_ARROW_BG_HAS_MESSAGES,
     CHANNEL_ARROW_BG_IDLE,
     CHANNEL_ARROW_ICON,
+    CHEVRON_COLLAPSED,
+    CHEVRON_EXPANDED,
+    MODULE_DOCS_BG,
+    MODULE_PANEL_BG,
 )
-from src.ui.views.notifications_view import NotificationsView
+from src.ui.views.notifications_view import (
+    FLASH_CYCLES,
+    FLASH_STEP_SECONDS,
+    NotificationsView,
+)
 
 
 def test_event_annotations_are_resolvable():
@@ -136,8 +146,13 @@ def test_arrow_background_marks_unread_and_read_messages():
         "dj_1", "Daily Journal", [{"title": "Новое", "body": "текст"}]
     )
     arrow = view.channels_list.controls[0].content.controls[0]
-    assert arrow.bgcolor == CHANNEL_ARROW_BG_HAS_MESSAGES
+    assert arrow.bgcolor == CHANNEL_ARROW_BG_IDLE  # индикатор гаснет при открытии
     assert view.history_panel.visible
+
+    # Новое уведомление при открытом списке некрасит стрелку в жёлтый
+    view.add_channel_message({"topic": "dj_1", "title": "Ещё", "body": "текст"})
+    arrow = view.channels_list.controls[0].content.controls[0]
+    assert arrow.bgcolor == CHANNEL_ARROW_BG_IDLE
 
     view.channels_list.controls[0].on_click(None)
     arrow = view.channels_list.controls[0].content.controls[0]
@@ -166,7 +181,7 @@ def test_two_apps_have_independent_arrow_states():
     ]
     arrows = [button.content.controls[0] for button in view.channels_list.controls]
     assert arrows[0].bgcolor == CHANNEL_ARROW_BG_IDLE
-    assert arrows[1].bgcolor == CHANNEL_ARROW_BG_HAS_MESSAGES
+    assert arrows[1].bgcolor == CHANNEL_ARROW_BG_IDLE
 
     view.channels_list.controls[-1].on_click(None)
     arrows = [button.content.controls[0] for button in view.channels_list.controls]
@@ -195,18 +210,28 @@ def test_selected_channel_and_history_form_single_surface():
 
     panel_radius = view.history_panel.border_radius
     assert (panel_radius.top_left, panel_radius.top_right) == (0, 0)
-    assert (panel_radius.bottom_left, panel_radius.bottom_right) == (8, 8)
+    assert (panel_radius.bottom_left, panel_radius.bottom_right) == (0, 0)
+    unsub_radius = view.unsubscribe_container.border_radius
+    assert (unsub_radius.top_left, unsub_radius.top_right) == (0, 0)
+    assert (unsub_radius.bottom_left, unsub_radius.bottom_right) == (8, 8)
+    assert view.unsubscribe_container.bgcolor == MODULE_PANEL_BG
     assert view.channel_history.spacing == 0
     assert view.channel_history.horizontal_alignment == ft.CrossAxisAlignment.STRETCH
     assert view.channels_list.horizontal_alignment == ft.CrossAxisAlignment.STRETCH
     assert view.history_panel.margin.top == -4
+    assert buttons[-1].content.controls[0].content.icon == CHEVRON_EXPANDED
 
     buttons[-1].on_click(None)
     assert all(
         button.style.shape.radius == 8 for button in view.channels_list.controls
     )
+    assert all(
+        button.content.controls[0].content.icon == CHEVRON_COLLAPSED
+        for button in view.channels_list.controls
+    )
     assert view.history_panel.border_radius == 8
     assert view.history_panel.margin == 0
+    assert not view.unsubscribe_container.visible
 
 
 def test_no_empty_history_placeholder():
@@ -261,7 +286,7 @@ def test_channel_button_has_no_status_dot():
     assert len(view.channels_list.controls) == 1
     parts = view.channels_list.controls[0].content.controls
     assert len(parts) == 2
-    assert parts[0].content.icon == ft.Icons.EXPAND_MORE
+    assert parts[0].content.icon == CHEVRON_COLLAPSED
     assert parts[0].content.color == CHANNEL_ARROW_ICON
     assert parts[1].value == "Daily Journal"
 
@@ -337,8 +362,94 @@ def test_messages_are_prepended_and_limited():
     view.add_message({"title": "Тест", "body": "Привет"})
     assert len(view.messages_list.controls) == 1
     row = view.messages_list.controls[0]
-    assert "Тест" in row.content.controls[0].value
+    assert "Тест" in row.content.content.content.controls[0].controls[0].value
 
     for index in range(12):
         view.add_message({"data": {"number": index}})
     assert len(view.messages_list.controls) == 10
+
+
+def test_interactive_rows_tap_swipe_and_selection():
+    """Тап открывает сообщение, свайп и выбор удаляют его через колбэки."""
+    opened: list[dict] = []
+    deleted: list[list[str]] = []
+    cleared: list[str] = []
+    view = NotificationsView(
+        on_open_message=opened.append,
+        on_delete_messages=deleted.append,
+        on_clear_topic=cleared.append,
+    )
+    view.set_channels([{"sender": "Daily Journal", "topic": "dj_1", "status": "active"}])
+    view.show_channel_history(
+        "dj_1",
+        "Daily Journal",
+        [
+            {"id": "m1", "topic": "dj_1", "title": "Первое", "body": "Текст 1"},
+            {"id": "m2", "topic": "dj_1", "title": "Второе", "body": "Текст 2"},
+        ],
+    )
+    first = view.messages_list.controls[1]
+    assert first.dismiss_direction == ft.DismissDirection.END_TO_START
+
+    first.content.on_tap(None)
+    assert opened[0]["id"] == "m1"
+
+    first.content.on_long_press(None)
+    assert view._selection_mode is True
+    assert view.selection_bar.visible is True
+    assert view.selection_bar.horizontal_alignment == ft.CrossAxisAlignment.CENTER
+    assert view.delete_selected_button.expand is True
+    assert view.delete_all_button.expand is True
+    assert view.delete_selected_button.style.shape.radius == 10
+    assert isinstance(view.cancel_selection_button, ft.FilledButton)
+    assert view.cancel_selection_button.expand is None
+    assert view.selection_counter.value == "Выбрано: 1"
+    first = view.messages_list.controls[1]
+    assert first.dismiss_direction == ft.DismissDirection.NONE
+
+    second = view.messages_list.controls[2]
+    second.content.on_tap(None)
+    assert view.selection_counter.value == "Выбрано: 2"
+
+    view._on_delete_selected()
+    assert len(deleted) == 1
+    assert set(deleted[0]) == {"m1", "m2"}
+    assert view._selection_mode is False
+    assert len(view.messages_list.controls) == 1  # только заголовок
+
+    view.show_channel_history(
+        "dj_1", "Daily Journal", [{"id": "m3", "topic": "dj_1", "title": "Третье"}]
+    )
+    row = view.messages_list.controls[1]
+    row.on_dismiss(None)
+    assert deleted[-1] == ["m3"]
+    assert len(view.messages_list.controls) == 1
+
+    view._on_delete_all()
+    assert cleared == ["dj_1"]
+
+
+def test_new_row_flashes_three_times(monkeypatch):
+    """Новое уведомление при открытой истории трижды мигает фоном плашки."""
+    flashes: list = []
+    view = NotificationsView()
+    view.set_channels([{"sender": "Daily Journal", "topic": "dj_1", "status": "active"}])
+    view.show_channel_history("dj_1", "Daily Journal", [])
+    view.add_channel_message({"topic": "dj_1", "id": "m1", "title": "Новое", "body": "Текст"})
+
+    card = view.messages_list.controls[1].content.content
+    monkeypatch.setattr(card, "update", lambda: flashes.append(card.bgcolor))
+
+    async def _no_sleep(_seconds):
+        """Не задерживает тест между вспышками."""
+
+    monkeypatch.setattr(asyncio, "sleep", _no_sleep)
+    loop = asyncio.new_event_loop()
+    try:
+        loop.run_until_complete(view._flash_row("m1"))
+    finally:
+        loop.close()
+
+    assert FLASH_CYCLES * FLASH_STEP_SECONDS * 2 == 3.0
+    assert len(flashes) == 6
+    assert flashes == [CHANNEL_ARROW_BG_HAS_MESSAGES, MODULE_DOCS_BG] * 3

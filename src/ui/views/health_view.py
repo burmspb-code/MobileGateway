@@ -41,11 +41,6 @@ class HealthView(ft.Column):
 
         self.controls = [
             ft.Text("Здоровье сервера", size=20, weight=ft.FontWeight.W_600),
-            ft.Text(
-                "Проверки сервера и отчёт безопасности.",
-                size=13,
-                color=ft.Colors.ON_SURFACE_VARIANT,
-            ),
             ft.Row(
                 wrap=True,
                 controls=[

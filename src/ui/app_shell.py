@@ -1,6 +1,7 @@
 """Каркас приложения: основная навигация и служебный экран настроек."""
 
 import asyncio
+import json
 
 import flet as ft
 
@@ -30,6 +31,7 @@ from src.core.push_channel import (
 from src.core.push_channels import ChannelConfirmError, ChannelService
 from src.core.qr_scanner import QrDetectedEvent, QrScanner
 from src.core.settings_store import SettingsStore
+from src.ui.styles import APP_BG
 from src.ui.views.camera_view import CameraView
 from src.ui.views.health_view import HealthView
 from src.ui.views.home_view import HomeView
@@ -71,6 +73,8 @@ class AppShell(ft.Column):
         self._qr_handled = False
         self._confirm_dialog: ft.AlertDialog | None = None
         self._confirm_action = None
+        self._message_read_view: ft.Control | None = None
+        self._message_view_return: ft.Control | None = None
         self._app_visible = True
         self._notification_permission_granted = True
         self._notification_banner: ft.Container | None = None
@@ -128,6 +132,9 @@ class AppShell(ft.Column):
             on_push_connect_link=self._connect_from_link,
             on_push_select_channel=self._select_push_channel,
             on_push_disconnect=self._disconnect_push_channel,
+            on_push_open_message=self._open_fullscreen_message,
+            on_push_delete_messages=self._delete_messages,
+            on_push_clear_topic=self._clear_topic_history,
         )
         self.home_view.set_installed_modules(self.installed_modules.installed())
         self.home_view.set_supported_modules(MODULE_KINDS.keys())
@@ -165,24 +172,31 @@ class AppShell(ft.Column):
             on_click=self._go_back,
             visible=False,
         )
-        self.settings_button = ft.IconButton(
-            icon=ft.Icons.SETTINGS,
-            tooltip="Настройки",
-            on_click=lambda e: self.open_settings(),
-        )
-
         self.title = ft.Text(self.app_title)
         self._page.appbar = ft.AppBar(
             leading=self.back_button,
-            title=self.title,
+            title=ft.Row(
+                spacing=8,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Image(
+                        src="icon.png",
+                        width=28,
+                        height=28,
+                        border_radius=6,
+                        fit=ft.BoxFit.COVER,
+                    ),
+                    self.title,
+                ],
+            ),
             center_title=False,
             bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
-            actions=[self.settings_button],
         )
 
         self.content_host = ft.Container(
             expand=True,
             padding=16,
+            bgcolor=APP_BG,
             content=self.home_view,
         )
         self.controls = [self.content_host]
@@ -382,16 +396,18 @@ class AppShell(ft.Column):
         if self.identity_client is not None:
             self.settings_view.set_device_id(self.identity_client.device_id)
 
-    async def _copy_device_id(self, device_id: str) -> None:
-        """Копирует ID устройства в системный буфер через нативный сервис."""
+    async def _copy_device_id(self, device_id: str) -> bool:
+        """Копирует ID устройства в системный буфер; возвращает True при успехе."""
         if self.clipboard is None:
             self._identity_status("Сервис буфера обмена не настроен")
-            return
+            return False
         try:
             await self.clipboard.copy(device_id)
         except Exception as error:
             LOGGER.log("clipboard_copy_failed", level="ERROR", error=str(error))
             self._identity_status("Не удалось скопировать ID устройства")
+            return False
+        return True
 
     async def request_storage(self):
         """Открывает настройки разрешений приложения через нативный сервис."""
@@ -540,6 +556,13 @@ class AppShell(ft.Column):
 
     async def handle_system_back(self, e) -> None:
         """Обрабатывает аппаратную кнопку «Назад»: возврат домой или сворачивание в фон."""
+        if self.home_view.notifications_view.cancel_selection():
+            await self._confirm_pop(False)
+            return
+        if self._message_read_view is not None:
+            self._close_fullscreen_message()
+            await self._confirm_pop(False)
+            return
         if getattr(self, "_active_dialog", None) is not None or getattr(self._page, "dialog", None) is not None:
             self._close_active_dialog()
             await self._confirm_pop(False)
@@ -758,22 +781,18 @@ class AppShell(ft.Column):
             self.camera_view.stop_live()
         if self.current_view == "settings":
             self.back_button.visible = True
-            self.settings_button.visible = False
             self.title.value = "Настройки"
             self.content_host.content = self.settings_view
         elif self.current_view == "module:camera":
             self.back_button.visible = True
-            self.settings_button.visible = False
             self.title.value = "Камера"
             self.content_host.content = self.camera_view
         elif self.current_view == "module:health":
             self.back_button.visible = True
-            self.settings_button.visible = False
             self.title.value = "Здоровье сервера"
             self.content_host.content = self.health_view
         else:
             self.back_button.visible = False
-            self.settings_button.visible = True
             self.title.value = self.app_title
             self.content_host.content = self.home_view
 
@@ -1082,6 +1101,56 @@ class AppShell(ft.Column):
             [channel.to_dict() for channel in channels]
         )
 
+    def _open_fullscreen_message(self, message: dict):
+        """Открывает уведомление на весь экран для прочтения."""
+        self._message_view_return = self.content_host.content
+        title = str(message.get("title") or message.get("sender") or "Уведомление")
+        body = str(
+            message.get("body")
+            or json.dumps(
+                {k: v for k, v in message.items() if k not in ("title", "body", "id")},
+                ensure_ascii=False,
+            )
+        )
+        self._message_read_view = ft.Container(
+            expand=True,
+            bgcolor=ft.Colors.SURFACE,
+            padding=20,
+            content=ft.Column(
+                expand=True,
+                spacing=16,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                controls=[
+                    ft.Text(title, size=20, weight=ft.FontWeight.W_600),
+                    ft.Text(body, size=15, selectable=True, expand=True),
+                    ft.FilledButton(
+                        "ОК", on_click=lambda e: self._close_fullscreen_message()
+                    ),
+                ],
+            ),
+        )
+        self.content_host.content = self._message_read_view
+        self._page.update()
+
+    def _close_fullscreen_message(self) -> None:
+        """Закрывает полноэкранное уведомление и возвращает прежний экран."""
+        if self._message_read_view is None:
+            return
+        self.content_host.content = self._message_view_return or self.home_view
+        self._message_read_view = None
+        self._message_view_return = None
+        self._page.update()
+
+    def _delete_messages(self, message_ids: list[str]) -> None:
+        """Удаляет выбранные уведомления из хранилища."""
+        if self.channel_service is not None:
+            self.channel_service.store.delete_messages(message_ids)
+
+    def _clear_topic_history(self, topic: str) -> None:
+        """Удаляет всю историю уведомлений выбранного приложения."""
+        if self.channel_service is not None:
+            self.channel_service.store.clear_topic(topic)
+
     def show_channel_message(self, message: dict):
         """Показывает сообщение канала, подставляя имя из сохранённой записи."""
         data = dict(message or {})
@@ -1091,6 +1160,10 @@ class AppShell(ft.Column):
             )
             if channel is not None:
                 data["sender"] = channel.sender
+        if not data.get("id") and self.channel_service is not None:
+            data["id"] = self.channel_service.store.message_id(
+                str(data.get("topic", "")), data
+            )
         self.home_view.notifications_view.add_channel_message(data)
 
     def show_channel_history(self, topic: str, sender: str, messages: list):

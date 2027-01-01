@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 from datetime import datetime
 
@@ -12,6 +14,8 @@ from src.ui.styles import (
     CHANNEL_ARROW_BG_HAS_MESSAGES,
     CHANNEL_ARROW_BG_IDLE,
     CHANNEL_ARROW_ICON,
+    CHEVRON_COLLAPSED,
+    CHEVRON_EXPANDED,
     MODULE_DOCS_BG,
     MODULE_PANEL_BG,
     MODULE_PANEL_TEXT,
@@ -20,6 +24,12 @@ from src.ui.styles import (
 
 MAX_MESSAGES = 10
 """Сколько последних уведомлений хранится на экране."""
+
+FLASH_CYCLES = 3
+"""Сколько вспышек делает фон нового уведомления."""
+
+FLASH_STEP_SECONDS = 0.5
+"""Длительность одной смены фона: три цикла по две смены дают 3 секунды."""
 
 
 class NotificationsView(ft.Column):
@@ -31,6 +41,10 @@ class NotificationsView(ft.Column):
         on_connect_link=None,
         on_select_channel=None,
         on_disconnect=None,
+        on_open_message=None,
+        on_delete_messages=None,
+        on_clear_topic=None,
+        on_unread_change=None,
     ):
         """Собирает кнопку «Подписаться», скрытые способы и пустую историю."""
         super().__init__()
@@ -38,20 +52,71 @@ class NotificationsView(ft.Column):
         self.on_connect_link = on_connect_link
         self.on_select_channel = on_select_channel
         self.on_disconnect = on_disconnect
+        self.on_open_message = on_open_message
+        self.on_delete_messages = on_delete_messages
+        self.on_clear_topic = on_clear_topic
+        self.on_unread_change = on_unread_change
         self.channels: list[dict] = []
         self._selected_topic = ""
         self._topics_with_messages: set[str] = set()
         self._read_topics: set[str] = set()
+        self._current_messages: list[dict] = []
+        self._selected_sender = ""
+        self._selection_mode = False
+        self._selected_ids: set[str] = set()
+        self._row_ids: list[str] = []
 
         self.error_text = ft.Text(
             "", size=12, color=ft.Colors.ERROR, visible=False
         )
         self.messages_list = ft.Column(spacing=8)
+        self.selection_counter = ft.Text("", size=12, color=MODULE_PANEL_TEXT)
+        selection_button_style = ft.ButtonStyle(
+            shape=CARD_BUTTON_STYLE.shape,
+            padding=ft.Padding.symmetric(vertical=14, horizontal=4),
+            text_style=ft.TextStyle(size=12),
+        )
+        self.delete_selected_button = ft.FilledButton(
+            "Удалить выбранные",
+            on_click=self._on_delete_selected,
+            style=selection_button_style,
+            expand=True,
+        )
+        self.delete_all_button = ft.FilledButton(
+            "Удалить все",
+            on_click=self._on_delete_all,
+            style=selection_button_style,
+            expand=True,
+        )
+        self.cancel_selection_button = ft.FilledButton(
+            "Отмена",
+            on_click=self._on_cancel_selection,
+            style=selection_button_style,
+        )
+        self.selection_bar = ft.Column(
+            spacing=6,
+            visible=False,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                ft.Row(
+                    spacing=6,
+                    controls=[
+                        self.delete_selected_button,
+                        self.delete_all_button,
+                    ],
+                ),
+                self.cancel_selection_button,
+                self.selection_counter,
+            ],
+        )
         self.history_panel = ft.Container(
             padding=8,
             border_radius=8,
             visible=False,
-            content=self.messages_list,
+            content=ft.Column(
+                spacing=8,
+                controls=[self.selection_bar, self.messages_list],
+            ),
         )
 
         self.subscribe_button = ft.FilledButton(
@@ -110,10 +175,26 @@ class NotificationsView(ft.Column):
             spacing=4,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         )
+        self.unsubscribe_button = ft.FilledButton(
+            "Отписаться",
+            icon=ft.Icons.LINK_OFF,
+            visible=False,
+            on_click=self._on_disconnect,
+            style=CARD_BUTTON_STYLE,
+        )
+        self.unsubscribe_container = ft.Container(
+            visible=False,
+            bgcolor=MODULE_PANEL_BG,
+            content=self.unsubscribe_button,
+        )
         self.channel_history = ft.Column(
             spacing=0,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-            controls=[self.channels_list, self.history_panel],
+            controls=[
+                self.channels_list,
+                self.history_panel,
+                self.unsubscribe_container,
+            ],
         )
         self.subscribe_panel = ft.Column(
             spacing=4,
@@ -126,39 +207,7 @@ class NotificationsView(ft.Column):
                 self.channel_history,
             ],
         )
-        self.unsubscribe_button = ft.OutlinedButton(
-            "Отписаться",
-            icon=ft.Icons.LINK_OFF,
-            visible=False,
-            on_click=self._on_disconnect,
-        )
-
-        self.controls = [
-            ft.Card(
-                elevation=0,
-                bgcolor=ft.Colors.SURFACE,
-                shape=ft.RoundedRectangleBorder(
-                    radius=16,
-                    side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
-                ),
-                content=ft.Container(
-                    padding=16,
-                    content=ft.Column(
-                        spacing=8,
-                        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-                        controls=[
-                            ft.Text(
-                                "Уведомления",
-                                size=18,
-                                weight=ft.FontWeight.W_600,
-                            ),
-                            self.subscribe_panel,
-                            self.unsubscribe_button,
-                        ],
-                    ),
-                ),
-            )
-        ]
+        self.controls = [self.subscribe_panel]
         self.set_channels([])
 
     def set_channels(self, channels: list[dict] | None) -> None:
@@ -169,7 +218,7 @@ class NotificationsView(ft.Column):
         self._read_topics.intersection_update(active_topics)
         if self._selected_topic and self._selected_topic not in active_topics:
             self._selected_topic = ""
-            self.unsubscribe_button.visible = False
+            self._set_unsubscribe_visible(False)
             self._reset_history()
         if self.channels:
             ordered = sorted(
@@ -187,7 +236,25 @@ class NotificationsView(ft.Column):
                     color=ft.Colors.ON_SURFACE_VARIANT,
                 )
             ]
+        self._notify_unread()
         self._safe_update()
+
+    def has_unread_messages(self) -> bool:
+        """Сообщает, есть ли непрочитанные уведомления от подписанных приложений."""
+        return any(
+            topic in self._topics_with_messages and topic not in self._read_topics
+            for topic in self._topics_with_messages
+        )
+
+    def _notify_unread(self) -> None:
+        """Передаёт состояние непрочитанных уведомлений каркасу."""
+        if self.on_unread_change is not None:
+            self.on_unread_change(self.has_unread_messages())
+
+    def _set_unsubscribe_visible(self, visible: bool) -> None:
+        """Показывает или скрывает кнопку отписки вместе с её подложкой."""
+        self.unsubscribe_button.visible = visible
+        self.unsubscribe_container.visible = visible
 
     def _build_channel_button(self, channel: dict) -> ft.TextButton:
         """Строит кнопку приложения со стрелкой и признаком новых сообщений."""
@@ -203,6 +270,8 @@ class NotificationsView(ft.Column):
         arrow_bg = (
             CHANNEL_ARROW_BG_HAS_MESSAGES if has_unread else CHANNEL_ARROW_BG_IDLE
         )
+        joined = self._selected_topic == topic and self.history_panel.visible
+        arrow_action = "Свернуть список уведомлений" if joined else "Раскрыть список уведомлений"
         arrow = ft.Container(
             width=22,
             height=22,
@@ -210,18 +279,17 @@ class NotificationsView(ft.Column):
             bgcolor=arrow_bg,
             alignment=ft.Alignment.CENTER,
             content=ft.Icon(
-                ft.Icons.EXPAND_MORE,
+                CHEVRON_EXPANDED if joined else CHEVRON_COLLAPSED,
                 size=16,
                 color=CHANNEL_ARROW_ICON,
             ),
-            tooltip=f"{arrow_hint}. Раскрыть список уведомлений",
+            tooltip=f"{arrow_hint}. {arrow_action}",
         )
         tooltip = (
             f"{arrow_hint}. Источник: {provider}. Показать уведомления: {sender}"
             if provider
             else f"{arrow_hint}. Показать уведомления: {sender}"
         )
-        joined = self._selected_topic == topic and self.history_panel.visible
         radius = (
             ft.BorderRadius(top_left=8, top_right=8, bottom_left=0, bottom_right=0)
             if joined
@@ -253,25 +321,26 @@ class NotificationsView(ft.Column):
         )
 
     def show_channel_history(self, topic: str, sender: str, messages: list) -> None:
-        """Раскрывает историю выбранного приложения и кнопку «Отписаться»."""
+        """Раскрывает историю выбранного приложения и гасит индикатор новых."""
         self._selected_topic = topic
-        self.unsubscribe_button.visible = True
+        self._selected_sender = sender
+        self._read_topics.add(topic)
+        self._current_messages = [dict(item) for item in messages]
+        self._selection_mode = False
+        self._selected_ids.clear()
+        self._set_unsubscribe_visible(True)
         self.history_panel.bgcolor = MODULE_PANEL_BG
         self.history_panel.visible = True
         self.history_panel.margin = ft.Margin(top=-4)
         self.history_panel.border_radius = ft.BorderRadius(
+            top_left=0, top_right=0, bottom_left=0, bottom_right=0
+        )
+        self.unsubscribe_container.border_radius = ft.BorderRadius(
             top_left=0, top_right=0, bottom_left=8, bottom_right=8
         )
-        header = ft.Text(
-            f"Уведомления: {sender}",
-            size=13,
-            weight=ft.FontWeight.W_600,
-            color=MODULE_PANEL_TEXT,
-        )
-        rows = [self._build_message_row(dict(item)) for item in messages[:MAX_MESSAGES]]
-        self.messages_list.controls = [header, *rows]
-        if rows:
+        if self._current_messages:
             self._topics_with_messages.add(topic)
+        self._rebuild_rows()
         self.set_channels(self.channels)
         self._safe_update()
 
@@ -281,22 +350,17 @@ class NotificationsView(ft.Column):
         topic = str(data.get("topic") or "")
         if topic:
             self._topics_with_messages.add(topic)
-            self._read_topics.discard(topic)
+            history_open = topic == self._selected_topic and self.history_panel.visible
+            if not history_open:
+                self._read_topics.discard(topic)
             self.set_channels(self.channels)
-        title = data.get("title") or (
-            f"{data.get('type', 'Уведомление')} — {data.get('sender', '')}"
-        )
-        if data.get("topic") != self._selected_topic:
-            title = f"{data.get('sender', '')}: {title}"
-        body = data.get("body") or json.dumps(
-            {
-                key: value
-                for key, value in data.items()
-                if key not in ("title", "body")
-            },
-            ensure_ascii=False,
-        )
-        self._prepend_row(self._build_message_row(title, body))
+        if topic and topic == self._selected_topic:
+            self._current_messages.insert(0, data)
+            self._current_messages = self._current_messages[:MAX_MESSAGES]
+            self._rebuild_rows()
+            if history_open:
+                message_id, _, _ = self._message_identity(data, "")
+                self._start_flash(message_id)
 
     def add_message(self, payload: dict | None) -> None:
         """Добавляет сообщение в начало списка и оставляет последние MAX_MESSAGES."""
@@ -316,47 +380,250 @@ class NotificationsView(ft.Column):
         self.error_text.value = ""
         self.error_text.visible = False
 
-    def _build_message_row(self, message: dict | str, body: str = "") -> ft.Container:
-        """Строит карточку одного сообщения с временем получения."""
+    @staticmethod
+    def _message_identity(message: dict | str, body: str) -> tuple[str, str, str]:
+        """Возвращает стабильный ID, заголовок и текст плашки уведомления."""
         if isinstance(message, str):
             title, text = message, body
+            message_id = hashlib.sha1(f"{title}|{text}".encode()).hexdigest()
         else:
             title = message.get("title") or (
                 f"{message.get('type', 'Уведомление')} — {message.get('sender', '')}"
             )
-            text = message.get("body") or json.dumps(message, ensure_ascii=False)
-        return ft.Container(
+            text = message.get("body") or json.dumps(
+                {k: v for k, v in message.items() if k not in ("title", "body", "id")},
+                ensure_ascii=False,
+            )
+            raw = "|".join(
+                (
+                    str(message.get("topic", "")),
+                    str(message.get("task_id", "")),
+                    str(message.get("deadline", "")),
+                )
+            )
+            message_id = str(message.get("id") or hashlib.sha1(raw.encode()).hexdigest())
+        return message_id, str(title), str(text)
+
+    @staticmethod
+    def _message_stamp(message: dict | str) -> str:
+        """Возвращает время получения сообщения в LocalTime."""
+        if isinstance(message, dict) and message.get("received_at"):
+            try:
+                return (
+                    datetime.fromisoformat(str(message["received_at"]))
+                    .astimezone()
+                    .strftime("%H:%M:%S")
+                )
+            except ValueError:
+                pass
+        return f"{datetime.now():%H:%M:%S}"
+
+    def _rebuild_rows(self) -> None:
+        """Перестраивает плашки истории с учётом режима выбора."""
+        controls: list[ft.Control] = []
+        if self._selected_topic:
+            controls.append(
+                ft.Text(
+                    f"Уведомления: {self._selected_sender}",
+                    size=13,
+                    weight=ft.FontWeight.W_600,
+                    color=MODULE_PANEL_TEXT,
+                )
+            )
+        visible_messages = self._current_messages[:MAX_MESSAGES]
+        self._row_ids = [self._message_identity(item, "")[0] for item in visible_messages]
+        controls.extend(self._build_message_row(item) for item in visible_messages)
+        self.messages_list.controls = controls
+        self.selection_bar.visible = self._selection_mode
+        self.selection_counter.value = (
+            f"Выбрано: {len(self._selected_ids)}" if self._selection_mode else ""
+        )
+        self.delete_selected_button.disabled = not self._selected_ids
+        self._safe_update()
+
+    def _start_flash(self, message_id: str) -> None:
+        """Запускает анимацию вспышки в текущем event loop, если он есть."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        loop.create_task(self._flash_row(message_id))
+
+    async def _flash_row(self, message_id: str) -> None:
+        """Подсвечивает новое уведомление тремя вспышками фона."""
+        if message_id not in self._row_ids:
+            return
+        index = 1 + self._row_ids.index(message_id)  # строка 0 — заголовок
+        for _ in range(FLASH_CYCLES):
+            for color in (CHANNEL_ARROW_BG_HAS_MESSAGES, MODULE_DOCS_BG):
+                try:
+                    row = self.messages_list.controls[index]
+                    card = row.content.content
+                    card.bgcolor = color
+                    card.update()
+                except Exception:
+                    return
+                await asyncio.sleep(FLASH_STEP_SECONDS)
+
+    def _build_message_row(self, message: dict | str, body: str = "") -> ft.Dismissible:
+        """Строит интерактивную плашку: тап, свайп влево и долгое нажатие."""
+        message_id, title, text = self._message_identity(message, body)
+        selected = message_id in self._selected_ids
+        row_content = ft.Column(
+            spacing=4,
+            expand=True,
+            controls=[
+                ft.Text(
+                    f"{self._message_stamp(message)}  {title}",
+                    size=13,
+                    weight=ft.FontWeight.W_600,
+                    color=MODULE_PANEL_TEXT,
+                ),
+                ft.Text(
+                    text,
+                    size=12,
+                    color=MODULE_PANEL_TEXT_MUTED,
+                ),
+            ],
+        )
+        controls: list[ft.Control] = []
+        if self._selection_mode:
+            controls.append(
+                ft.Icon(
+                    ft.Icons.CHECK_BOX if selected else ft.Icons.CHECK_BOX_OUTLINE_BLANK,
+                    size=18,
+                    color=MODULE_PANEL_TEXT,
+                )
+            )
+        controls.append(row_content)
+        card = ft.Container(
             padding=10,
-            bgcolor=MODULE_DOCS_BG,
+            expand=True,
+            ink=True,
+            bgcolor=ft.Colors.TEAL_100 if selected else MODULE_DOCS_BG,
             border_radius=8,
-            content=ft.Column(
-                spacing=4,
-                controls=[
-                    ft.Text(
-                        f"{datetime.now():%H:%M:%S}  {title}",
-                        size=13,
-                        weight=ft.FontWeight.W_600,
-                        color=MODULE_PANEL_TEXT,
-                    ),
-                    ft.Text(
-                        text,
-                        size=12,
-                        selectable=True,
-                        color=MODULE_PANEL_TEXT_MUTED,
-                    ),
-                ],
+            content=ft.Row(
+                expand=True,
+                spacing=8,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+                controls=controls,
             ),
         )
+        gesture = ft.GestureDetector(
+            content=card,
+            expand=True,
+            on_tap=lambda e, mid=message_id: self._on_row_tap(mid),
+            on_long_press=lambda e, mid=message_id: self._on_row_long_press(mid),
+        )
+        return ft.Dismissible(
+            content=gesture,
+            expand=True,
+            background=ft.Container(
+                bgcolor=ft.Colors.RED_900,
+                alignment=ft.Alignment.CENTER_RIGHT,
+                padding=ft.Padding(left=0, top=0, right=16, bottom=0),
+                content=ft.Icon(ft.Icons.DELETE, color=ft.Colors.WHITE),
+            ),
+            dismiss_direction=(
+                ft.DismissDirection.NONE
+                if self._selection_mode
+                else ft.DismissDirection.END_TO_START
+            ),
+            on_dismiss=lambda e, mid=message_id: self._on_row_dismiss(mid),
+        )
+
+    def _on_row_tap(self, message_id: str) -> None:
+        """Открывает сообщение на весь экран или переключает выделение."""
+        if self._selection_mode:
+            if message_id in self._selected_ids:
+                self._selected_ids.discard(message_id)
+            else:
+                self._selected_ids.add(message_id)
+            self._rebuild_rows()
+            return
+        item = next(
+            (
+                item
+                for item in self._current_messages
+                if self._message_identity(item, "")[0] == message_id
+            ),
+            None,
+        )
+        if item is not None and self.on_open_message is not None:
+            self.on_open_message(item)
+
+    def _on_row_long_press(self, message_id: str) -> None:
+        """Включает режим выбора нескольких уведомлений."""
+        self._selection_mode = True
+        self._selected_ids.add(message_id)
+        self._rebuild_rows()
+
+    def _on_row_dismiss(self, message_id: str) -> None:
+        """Удаляет уведомление при свайпе влево."""
+        if self._selection_mode:
+            return
+        self._current_messages = [
+            item
+            for item in self._current_messages
+            if self._message_identity(item, "")[0] != message_id
+        ]
+        self._rebuild_rows()
+        if self.on_delete_messages is not None:
+            self.on_delete_messages([message_id])
+
+    def _on_delete_selected(self, e=None) -> None:
+        """Удаляет выбранные уведомления и выходит из режима выбора."""
+        ids = list(self._selected_ids)
+        if not ids:
+            return
+        self.cancel_selection()
+        self._current_messages = [
+            item
+            for item in self._current_messages
+            if self._message_identity(item, "")[0] not in ids
+        ]
+        self._rebuild_rows()
+        if self.on_delete_messages is not None:
+            self.on_delete_messages(ids)
+
+    def _on_delete_all(self, e=None) -> None:
+        """Очищает всю историю выбранного приложения."""
+        topic = self._selected_topic
+        if not topic:
+            return
+        self.cancel_selection()
+        self._current_messages = []
+        self._rebuild_rows()
+        if self.on_clear_topic is not None:
+            self.on_clear_topic(topic)
+
+    def _on_cancel_selection(self, e=None) -> None:
+        """Отменяет режим выбора."""
+        self.cancel_selection()
+
+    def cancel_selection(self) -> bool:
+        """Сбрасывает режим выбора; возвращает True, если он был активен."""
+        if not self._selection_mode:
+            return False
+        self._selection_mode = False
+        self._selected_ids.clear()
+        self._rebuild_rows()
+        return True
 
     def _reset_history(self) -> None:
         """Возвращает список сообщений к пустому состоянию."""
+        self._current_messages = []
+        self._selected_sender = ""
+        self._selection_mode = False
+        self._selected_ids.clear()
         self.messages_list.controls = []
+        self.selection_bar.visible = False
         self.history_panel.bgcolor = None
         self.history_panel.visible = False
         self.history_panel.margin = 0
         self.history_panel.border_radius = 8
 
-    def _prepend_row(self, row: ft.Container) -> None:
+    def _prepend_row(self, row: ft.Control) -> None:
         """Вставляет сообщение первым, сохраняя заголовок выбранного канала."""
         index = (
             1
@@ -433,15 +700,12 @@ class NotificationsView(ft.Column):
     def _select_channel(self, topic: str) -> None:
         """Раскрывает историю приложения или сворачивает её при повторном нажатии."""
         if topic == self._selected_topic:
-            self._read_topics.add(topic)
             self._selected_topic = ""
-            self.unsubscribe_button.visible = False
+            self._set_unsubscribe_visible(False)
             self._reset_history()
             self.set_channels(self.channels)
             self._safe_update()
             return
-        if self._selected_topic:
-            self._read_topics.add(self._selected_topic)
         if self.on_select_channel is not None:
             self.on_select_channel(topic)
 

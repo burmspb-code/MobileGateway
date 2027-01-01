@@ -152,11 +152,6 @@ class CameraView(ft.Column):
                     self.camera_indicator,
                 ]
             ),
-            ft.Text(
-                "Статус, события и управление профилем.",
-                size=13,
-                color=ft.Colors.ON_SURFACE_VARIANT,
-            ),
             ft.Row(
                 wrap=True,
                 controls=[

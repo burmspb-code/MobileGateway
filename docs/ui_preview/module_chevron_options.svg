@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1180" viewBox="0 0 1500 1180" font-family="Segoe UI, Roboto, Arial, sans-serif">
+  <rect width="1500" height="1180" fill="#F5F7F8"/>
+  <text x="40" y="46" font-size="26" font-weight="600" fill="#212121">Панели модулей: варианты иконки раскрытия</text>
+  <text x="40" y="74" font-size="14" fill="#546E7A">Иконка ставится сразу после названия модуля; правая часть шапки — кнопка документации (книжка)</text>
+
+  <!-- Вариант 1 -->
+  <g transform="translate(40,100)">
+    <rect width="340" height="240" rx="12" fill="#FFFFFF" stroke="#CFD8DC"/>
+    <rect x="0" y="0" width="340" height="40" rx="12" fill="#E0F2F1"/>
+    <text x="16" y="27" font-size="16" font-weight="600" fill="#00695C">1. EXPAND_MORE / EXPAND_LESS</text>
+    <text x="16" y="64" font-size="13" fill="#455A64">Рекомендуемый · как у уведомлений</text>
+    <circle cx="90" cy="145" r="36" fill="#FFFFFF" stroke="#B2DFDB"/>
+    <g transform="translate(66,121) scale(2)"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z" fill="#212121"/></g>
+    <circle cx="250" cy="145" r="36" fill="#FFFFFF" stroke="#B2DFDB"/>
+    <g transform="translate(226,121) scale(2)"><path d="M12 8 6 14l1.41 1.41L12 10.83l4.59 4.58L18 14z" fill="#212121"/></g>
+    <text x="90" y="207" font-size="13" text-anchor="middle" fill="#37474F">раскрыто</text>
+    <text x="250" y="207" font-size="13" text-anchor="middle" fill="#37474F">свёрнуто</text>
+    <text x="16" y="228" font-size="11" fill="#78909C">двойной шеврон в круглой подложке 22×22</text>
+  </g>
+
+  <!-- Вариант 2 -->
+  <g transform="translate(400,100)">
+    <rect width="340" height="240" rx="12" fill="#FFFFFF" stroke="#CFD8DC"/>
+    <rect x="0" y="0" width="340" height="40" rx="12" fill="#E0F2F1"/>
+    <text x="16" y="27" font-size="16" font-weight="600" fill="#00695C">2. KEYBOARD_ARROW_DOWN / UP</text>
+    <text x="16" y="64" font-size="13" fill="#455A64">Одиночная тонкая стрелка</text>
+    <circle cx="90" cy="145" r="36" fill="#FAFAFA" stroke="#E0E0E0"/>
+    <g transform="translate(66,121) scale(2)"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z" fill="#212121"/></g>
+    <circle cx="250" cy="145" r="36" fill="#FAFAFA" stroke="#E0E0E0"/>
+    <g transform="translate(226,121) scale(2)"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z" fill="#212121"/></g>
+    <text x="90" y="207" font-size="13" text-anchor="middle" fill="#37474F">раскрыто</text>
+    <text x="250" y="207" font-size="13" text-anchor="middle" fill="#37474F">свёрнуто</text>
+    <text x="16" y="228" font-size="11" fill="#78909C">легче визуально, отличается от уведомлений</text>
+  </g>
+
+  <!-- Вариант 3 -->
+  <g transform="translate(760,100)">
+    <rect width="340" height="240" rx="12" fill="#FFFFFF" stroke="#CFD8DC"/>
+    <rect x="0" y="0" width="340" height="40" rx="12" fill="#E0F2F1"/>
+    <text x="16" y="27" font-size="16" font-weight="600" fill="#00695C">3. ARROW_DROP_DOWN / UP</text>
+    <text x="16" y="64" font-size="13" fill="#455A64">Залитая стрелка</text>
+    <circle cx="90" cy="145" r="36" fill="#FAFAFA" stroke="#E0E0E0"/>
+    <g transform="translate(66,121) scale(2)"><path d="M7 10l5 5 5-5z" fill="#212121"/></g>
+    <circle cx="250" cy="145" r="36" fill="#FAFAFA" stroke="#E0E0E0"/>
+    <g transform="translate(226,121) scale(2)"><path d="M7 14l5-5 5 5z" fill="#212121"/></g>
+    <text x="90" y="207" font-size="13" text-anchor="middle" fill="#37474F">раскрыто</text>
+    <text x="250" y="207" font-size="13" text-anchor="middle" fill="#37474F">свёрнуто</text>
+    <text x="16" y="228" font-size="11" fill="#78909C">заметнее, но тяжелее и не совпадает с уведомлениями</text>
+  </g>
+
+  <!-- Вариант 4 -->
+  <g transform="translate(1120,100)">
+    <rect width="340" height="240" rx="12" fill="#FFFFFF" stroke="#CFD8DC"/>
+    <rect x="0" y="0" width="340" height="40" rx="12" fill="#E0F2F1"/>
+    <text x="16" y="27" font-size="16" font-weight="600" fill="#00695C">4. CHEVRON_RIGHT / BOTTOM</text>
+    <text x="16" y="64" font-size="13" fill="#455A64">Поворот на 90° (аккордеон)</text>
+    <circle cx="90" cy="145" r="36" fill="#FAFAFA" stroke="#E0E0E0"/>
+    <g transform="translate(66,121) scale(2)"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" fill="#212121"/></g>
+    <circle cx="250" cy="145" r="36" fill="#FAFAFA" stroke="#E0E0E0"/>
+    <polyline points="238,139 250,151 262,139" fill="none" stroke="#212121" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="90" y="207" font-size="13" text-anchor="middle" fill="#37474F">раскрыто (вниз)</text>
+    <text x="250" y="207" font-size="13" text-anchor="middle" fill="#37474F">свёрнуто (вправо)</text>
+    <text x="16" y="228" font-size="11" fill="#78909C">классика, но рядом с вертикальными шевронами уведомлений</text>
+  </g>
+
+  <text x="40" y="398" font-size="26" font-weight="600" fill="#212121">Что скрывать при свёрнутой панели</text>
+  <text x="40" y="424" font-size="14" fill="#546E7A">Показаны состояния «Свёрнуто» и «Раскрыто» для каждого варианта</text>
+
+  <!-- Вариант A -->
+  <g transform="translate(40,452)">
+    <rect width="450" height="680" rx="12" fill="#FFFFFF" stroke="#CFD8DC"/>
+    <rect x="0" y="0" width="450" height="40" rx="12" fill="#E0F2F1"/>
+    <text x="16" y="27" font-size="16" font-weight="600" fill="#00695C">A. Скрывать всё тело (рекомендуется)</text>
+
+    <text x="16" y="68" font-size="12" font-weight="600" fill="#78909C">СВЁРНУТО</text>
+    <rect x="16" y="80" width="418" height="58" rx="8" fill="#80CBC4"/>
+    <text x="30" y="116" font-size="14" font-weight="600" fill="#212121">Здоровье сервера</text>
+    <g transform="translate(206,100) scale(1)"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z" fill="#212121"/></g>
+    <circle cx="402" cy="109" r="16" fill="#E0F2F1"/>
+    <text x="402" y="115" font-size="14" text-anchor="middle" fill="#006400">📖</text>
+
+    <text x="16" y="176" font-size="12" font-weight="600" fill="#78909C">РАСКРЫТО</text>
+    <rect x="16" y="188" width="418" height="250" rx="8" fill="#80CBC4"/>
+    <text x="30" y="222" font-size="14" font-weight="600" fill="#212121">Здоровье сервера</text>
+    <g transform="translate(206,206) scale(1)"><path d="M12 8 6 14l1.41 1.41L12 10.83l4.59 4.58L18 14z" fill="#212121"/></g>
+    <circle cx="402" cy="215" r="16" fill="#E0F2F1"/>
+    <text x="402" y="221" font-size="14" text-anchor="middle" fill="#006400">📖</text>
+    <text x="30" y="250" font-size="12" fill="#212121">Проверки сервера и отчёт безопасности</text>
+    <rect x="30" y="266" width="390" height="44" rx="10" fill="#00897B"/>
+    <text x="225" y="294" font-size="13" font-weight="600" text-anchor="middle" fill="#FFFFFF">Открыть модуль</text>
+    <rect x="30" y="326" width="390" height="94" rx="8" fill="#E0F2F1"/>
+    <text x="42" y="348" font-size="12" font-weight="600" fill="#212121">Документация</text>
+    <text x="42" y="370" font-size="11" fill="#37474F">Инструкция по модулю…</text>
+
+    <text x="16" y="480" font-size="12" fill="#546E7A">Плюс: компактный список модулей,</text>
+    <text x="16" y="500" font-size="12" fill="#546E7A">правило раскрытия как у уведомлений.</text>
+    <text x="16" y="530" font-size="12" fill="#546E7A">Минус: кнопка действия требует</text>
+    <text x="16" y="550" font-size="12" fill="#546E7A">дополнительного нажатия на шапку.</text>
+  </g>
+
+  <!-- Вариант B -->
+  <g transform="translate(510,452)">
+    <rect width="450" height="680" rx="12" fill="#FFFFFF" stroke="#CFD8DC"/>
+    <rect x="0" y="0" width="450" height="40" rx="12" fill="#E0F2F1"/>
+    <text x="16" y="27" font-size="16" font-weight="600" fill="#00695C">B. Кнопка действия остаётся</text>
+
+    <text x="16" y="68" font-size="12" font-weight="600" fill="#78909C">СВЁРНУТО</text>
+    <rect x="16" y="80" width="418" height="132" rx="8" fill="#80CBC4"/>
+    <text x="30" y="116" font-size="14" font-weight="600" fill="#212121">Здоровье сервера</text>
+    <g transform="translate(206,100) scale(1)"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z" fill="#212121"/></g>
+    <circle cx="402" cy="109" r="16" fill="#E0F2F1"/>
+    <text x="402" y="115" font-size="14" text-anchor="middle" fill="#006400">📖</text>
+    <rect x="30" y="136" width="390" height="44" rx="10" fill="#00897B"/>
+    <text x="225" y="164" font-size="13" font-weight="600" text-anchor="middle" fill="#FFFFFF">Открыть модуль</text>
+
+    <text x="16" y="250" font-size="12" font-weight="600" fill="#78909C">РАСКРЫТО</text>
+    <rect x="16" y="262" width="418" height="250" rx="8" fill="#80CBC4"/>
+    <text x="30" y="296" font-size="14" font-weight="600" fill="#212121">Здоровье сервера</text>
+    <g transform="translate(206,280) scale(1)"><path d="M12 8 6 14l1.41 1.41L12 10.83l4.59 4.58L18 14z" fill="#212121"/></g>
+    <circle cx="402" cy="289" r="16" fill="#E0F2F1"/>
+    <text x="402" y="295" font-size="14" text-anchor="middle" fill="#006400">📖</text>
+    <text x="30" y="324" font-size="12" fill="#212121">Проверки сервера и отчёт безопасности</text>
+    <rect x="30" y="340" width="390" height="44" rx="10" fill="#00897B"/>
+    <text x="225" y="368" font-size="13" font-weight="600" text-anchor="middle" fill="#FFFFFF">Открыть модуль</text>
+    <rect x="30" y="400" width="390" height="94" rx="8" fill="#E0F2F1"/>
+    <text x="42" y="422" font-size="12" font-weight="600" fill="#212121">Документация</text>
+    <text x="42" y="444" font-size="11" fill="#37474F">Инструкция по модулю…</text>
+
+    <text x="16" y="554" font-size="12" fill="#546E7A">Плюс: открыть модуль можно в одно</text>
+    <text x="16" y="574" font-size="12" fill="#546E7A">касание даже при свёрнутой панели.</text>
+    <text x="16" y="604" font-size="12" fill="#546E7A">Минус: панель остаётся высокой,</text>
+    <text x="16" y="624" font-size="12" fill="#546E7A">экономия места меньше.</text>
+  </g>
+
+  <!-- Вариант C -->
+  <g transform="translate(980,452)">
+    <rect width="480" height="680" rx="12" fill="#FFFFFF" stroke="#CFD8DC"/>
+    <rect x="0" y="0" width="480" height="40" rx="12" fill="#E0F2F1"/>
+    <text x="16" y="27" font-size="16" font-weight="600" fill="#00695C">C. Скрывать только документацию</text>
+
+    <text x="16" y="68" font-size="12" font-weight="600" fill="#78909C">СВЁРНУТО</text>
+    <rect x="16" y="80" width="448" height="174" rx="8" fill="#80CBC4"/>
+    <text x="30" y="116" font-size="14" font-weight="600" fill="#212121">Здоровье сервера</text>
+    <g transform="translate(206,100) scale(1)"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z" fill="#212121"/></g>
+    <circle cx="432" cy="109" r="16" fill="#E0F2F1"/>
+    <text x="432" y="115" font-size="14" text-anchor="middle" fill="#006400">📖</text>
+    <text x="30" y="150" font-size="12" fill="#212121">Проверки сервера и отчёт безопасности</text>
+    <rect x="30" y="176" width="420" height="44" rx="10" fill="#00897B"/>
+    <text x="240" y="204" font-size="13" font-weight="600" text-anchor="middle" fill="#FFFFFF">Открыть модуль</text>
+
+    <text x="16" y="292" font-size="12" font-weight="600" fill="#78909C">РАСКРЫТО</text>
+    <rect x="16" y="304" width="448" height="268" rx="8" fill="#80CBC4"/>
+    <text x="30" y="338" font-size="14" font-weight="600" fill="#212121">Здоровье сервера</text>
+    <g transform="translate(206,322) scale(1)"><path d="M12 8 6 14l1.41 1.41L12 10.83l4.59 4.58L18 14z" fill="#212121"/></g>
+    <circle cx="432" cy="331" r="16" fill="#E0F2F1"/>
+    <text x="432" y="337" font-size="14" text-anchor="middle" fill="#006400">📖</text>
+    <text x="30" y="372" font-size="12" fill="#212121">Проверки сервера и отчёт безопасности</text>
+    <rect x="30" y="398" width="420" height="44" rx="10" fill="#00897B"/>
+    <text x="240" y="426" font-size="13" font-weight="600" text-anchor="middle" fill="#FFFFFF">Открыть модуль</text>
+    <rect x="30" y="458" width="420" height="94" rx="8" fill="#E0F2F1"/>
+    <text x="42" y="480" font-size="12" font-weight="600" fill="#212121">Документация</text>
+    <text x="42" y="502" font-size="11" fill="#37474F">Инструкция по модулю…</text>
+
+    <text x="16" y="612" font-size="12" fill="#546E7A">Плюс: описание и действие всегда видны;</text>
+    <text x="16" y="632" font-size="12" fill="#546E7A">шеврон дублирует кнопку книжки.</text>
+    <text x="16" y="662" font-size="12" fill="#546E7A">Минус: почти не экономит место и</text>
+    <text x="16" y="682" font-size="12" fill="#546E7A">создаёт два разных переключателя.</text>
+  </g>
+</svg>

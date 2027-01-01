@@ -3,8 +3,13 @@
 
 import flet as ft
 
+from src.core.app_log import LOGGER
 from src.ui.styles import (
     CARD_BUTTON_STYLE,
+    CHANNEL_ARROW_BG_HAS_MESSAGES,
+    CHANNEL_ARROW_ICON,
+    CHEVRON_COLLAPSED,
+    CHEVRON_EXPANDED,
     MODULE_BUTTON_STYLE,
     MODULE_DOCS_BG,
     MODULE_PANEL_BG,
@@ -22,7 +27,9 @@ class HomeView(ft.Column):
                  on_camera_status=None, on_camera_events=None, on_camera_control=None,
                  on_open_module=None, on_connect_module=None,
                  on_push_connect=None, on_push_connect_link=None,
-                 on_push_select_channel=None, on_push_disconnect=None):
+                 on_push_select_channel=None, on_push_disconnect=None,
+                 on_push_open_message=None, on_push_delete_messages=None,
+                 on_push_clear_topic=None):
         """Собирает карточку подключения и динамические модули."""
         super().__init__()
         self.on_open_settings = on_open_settings
@@ -56,6 +63,17 @@ class HomeView(ft.Column):
             content=self.status_dot,
             padding=0,
         )
+        self.notification_dot = ft.Container(
+            width=14,
+            height=14,
+            border_radius=7,
+            bgcolor=ft.Colors.GREY_400,
+            tooltip="Нет непрочитанных уведомлений",
+        )
+        self.notification_badge = ft.Container(
+            content=self.notification_dot,
+            padding=0,
+        )
 
         self.connection_details = ft.Text(
             "Адрес сервера не задан. Откройте настройки для подключения.",
@@ -75,6 +93,10 @@ class HomeView(ft.Column):
             on_connect_link=on_push_connect_link,
             on_select_channel=on_push_select_channel,
             on_disconnect=on_push_disconnect,
+            on_open_message=on_push_open_message,
+            on_delete_messages=on_push_delete_messages,
+            on_clear_topic=on_push_clear_topic,
+            on_unread_change=self._update_notification_badge,
         )
 
         self.modules_container = ft.Column(spacing=16)
@@ -94,37 +116,57 @@ class HomeView(ft.Column):
         # Изначально показываем загрузку
         self.controls = [
             self._build_connection_card(),
-            self.notifications_view,
-            ft.Card(
-                elevation=0,
-                bgcolor=ft.Colors.SURFACE,
-                shape=ft.RoundedRectangleBorder(
-                    radius=16,
-                    side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
-                ),
-                content=ft.Container(
-                    padding=16,
-                    content=ft.Column(
-                        spacing=8,
-                        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-                        controls=[
-                            ft.Text(
-                                "Модули",
-                                size=18,
-                                weight=ft.FontWeight.W_600,
-                            ),
-                            self.refresh_button,
-                            self.loading_text,
-                            self.modules_container,
-                            self.module_panels,
-                        ],
-                    ),
+            self._build_section_card(
+                "Уведомления", self.notifications_view, header_extra=self.notification_badge
+            ),
+            self._build_section_card(
+                "Модули",
+                ft.Column(
+                    spacing=8,
+                    horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                    controls=[
+                        self.refresh_button,
+                        self.loading_text,
+                        self.modules_container,
+                        self.module_panels,
+                    ],
                 ),
             ),
         ]
 
-    def _build_connection_card(self):
-        """Строит карточку подключения."""
+    def _build_section_card(self, title: str, body: ft.Control, *, header_extra=None):
+        """Строит свёрнутую по умолчанию карточку раздела с двойным шевроном."""
+        body.visible = False
+        chevron = ft.IconButton(
+            icon=CHEVRON_COLLAPSED,
+            icon_size=18,
+            icon_color=CHANNEL_ARROW_ICON,
+            tooltip="Развернуть раздел",
+            visual_density=ft.VisualDensity.COMPACT,
+            padding=ft.Padding(left=0, top=0, right=0, bottom=0),
+            on_click=lambda e: self._toggle_section(body, chevron),
+        )
+        title_button = ft.TextButton(
+            content=ft.Text(
+                title,
+                size=18,
+                weight=ft.FontWeight.W_600,
+                color=ft.Colors.ON_SURFACE,
+            ),
+            style=ft.ButtonStyle(
+                shape=ft.RoundedRectangleBorder(radius=8),
+                padding=ft.Padding(left=4, top=8, right=0, bottom=8),
+            ),
+            on_click=lambda e: self._toggle_section(body, chevron),
+        )
+        title_row = ft.Row(
+            spacing=0,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[title_button, chevron],
+        )
+        header_controls = (
+            [title_row, header_extra] if header_extra is not None else [title_row]
+        )
         return ft.Card(
             elevation=0,
             bgcolor=ft.Colors.SURFACE,
@@ -141,28 +183,53 @@ class HomeView(ft.Column):
                         ft.Row(
                             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                             vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                            controls=[
-                                ft.Text(
-                                    "Подключение к серверу",
-                                    size=18,
-                                    weight=ft.FontWeight.W_600,
-                                    expand=True,
-                                    no_wrap=False,
-                                ),
-                                self.status_badge,
-                            ],
+                            controls=header_controls,
                         ),
-                        self.connection_details,
-                        self.action_result_text,
-                        ft.FilledButton(
-                            "Открыть настройки",
-                            icon=ft.Icons.SETTINGS,
-                            on_click=self._open_settings,
-                            style=CARD_BUTTON_STYLE,
-                        ),
+                        body,
                     ],
                 ),
             ),
+        )
+
+    def _toggle_section(self, body: ft.Control, chevron: ft.IconButton):
+        """Раскрывает или сворачивает раздел главного экрана."""
+        expanded = not body.visible
+        body.visible = expanded
+        chevron.icon = CHEVRON_EXPANDED if expanded else CHEVRON_COLLAPSED
+        chevron.tooltip = "Свернуть раздел" if expanded else "Развернуть раздел"
+        LOGGER.debug("section_toggled", expanded=expanded)
+        self._safe_update()
+
+    def _update_notification_badge(self, has_unread: bool):
+        """Показывает жёлтый кружок при непрочитанных уведомлениях, иначе серый."""
+        self.notification_dot.bgcolor = (
+            CHANNEL_ARROW_BG_HAS_MESSAGES if has_unread else ft.Colors.GREY_400
+        )
+        self.notification_dot.tooltip = (
+            "Есть непрочитанные уведомления"
+            if has_unread
+            else "Нет непрочитанных уведомлений"
+        )
+        self._safe_update()
+
+    def _build_connection_card(self):
+        """Строит карточку подключения со статусом и раскрытием."""
+        body = ft.Column(
+            spacing=12,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            controls=[
+                self.connection_details,
+                self.action_result_text,
+                ft.FilledButton(
+                    "Открыть настройки",
+                    icon=ft.Icons.SETTINGS,
+                    on_click=self._open_settings,
+                    style=CARD_BUTTON_STYLE,
+                ),
+            ],
+        )
+        return self._build_section_card(
+            "Подключение к серверу", body, header_extra=self.status_badge
         )
 
     def set_capabilities(self, capabilities: list, modules_info: dict | None = None):
@@ -293,36 +360,20 @@ class HomeView(ft.Column):
                 ],
             ),
         )
-        docs_button = ft.IconButton(
-            icon=ft.Icons.BOOK,
-            icon_color="#006400",
-            tooltip="Документация",
-            visible=connected,
-            on_click=lambda e, section=docs_section, button=None: self._toggle_module_docs(
-                section, button or docs_button
-            ),
-        )
         return ft.Container(
             padding=12,
             bgcolor=panel_bg,
             border_radius=8,
             content=ft.Column(
                 spacing=8,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
                 controls=[
-                    ft.Row(
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        controls=[
-                            ft.Text(
-                                panel_title,
-                                size=14,
-                                weight=ft.FontWeight.W_600,
-                                color=panel_text,
-                                expand=True,
-                                no_wrap=False,
-                            ),
-                            docs_button,
-                        ],
+                    ft.Text(
+                        panel_title,
+                        size=14,
+                        weight=ft.FontWeight.W_600,
+                        color=panel_text,
+                        no_wrap=False,
                     ),
                     ft.Text(
                         user_description,
@@ -355,14 +406,6 @@ class HomeView(ft.Column):
                 ],
             ),
         )
-
-    def _toggle_module_docs(self, section: ft.Container, button: ft.IconButton):
-        """Раскрывает документацию и меняет закрытую книгу на раскрытую."""
-        expanded = not section.visible
-        section.visible = expanded
-        button.icon = ft.Icons.MENU_BOOK if expanded else ft.Icons.BOOK
-        button.tooltip = "Скрыть документацию" if expanded else "Документация"
-        self._safe_update()
 
     def _build_capability_card(self, capability):
         """Строит карточку возможности модуля."""

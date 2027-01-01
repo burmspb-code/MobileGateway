@@ -25,6 +25,7 @@ from src.core.storage_paths import (
     using_system_directory,
 )
 from src.ui.app_shell import AppShell
+from src.ui.styles import APP_BG
 
 PUSH_SERVICE: Push | None = None
 """Ссылка на сервис, чтобы Flet не удалил его сборщиком мусора."""
@@ -106,7 +107,7 @@ async def main(page: ft.Page):
     )
     page.title = settings.app_title
     page.theme_mode = ft.ThemeMode.SYSTEM
-    page.bgcolor = ft.Colors.SURFACE_CONTAINER_LOW
+    page.bgcolor = APP_BG
 
     shell: AppShell | None = None
     pending: list[tuple[str, object]] = []

@@ -11,12 +11,67 @@ from src.core.api_client import Capability, ModuleInfo, ModuleStatus
 from src.core.config import ConnectionSettings
 from src.core.settings_store import SettingsStore
 from src.ui.app_shell import AppShell
+from src.ui.styles import (
+    CHANNEL_ARROW_BG_HAS_MESSAGES,
+    CHEVRON_COLLAPSED,
+    CHEVRON_EXPANDED,
+)
 from src.ui.views.home_view import HomeView
 
 
 def _home() -> HomeView:
     """Создаёт главный экран с безопасными колбэками."""
     return HomeView(on_open_settings=lambda: None, on_check_health=lambda: None)
+
+
+def test_home_sections_collapse_by_title_and_chevron():
+    """Три верхних раздела главного экрана раскрываются и сворачиваются."""
+    home = _home()
+    assert len(home.controls) == 3
+    for card, title in zip(
+        home.controls, ("Подключение к серверу", "Уведомления", "Модули")
+    ):
+        column = card.content.content
+        title_row = column.controls[0].controls[0]
+        title_button, chevron = title_row.controls
+        body = column.controls[1]
+        assert isinstance(title_button, ft.TextButton)
+        assert title_button.content.value == title
+        assert isinstance(chevron, ft.IconButton)
+        assert chevron.style is None or chevron.style.bgcolor is None
+        assert chevron.icon == CHEVRON_COLLAPSED
+        assert title_row.spacing == 0
+        assert body.visible is False
+
+        title_button.on_click(None)
+        assert body.visible is True
+        assert chevron.icon == CHEVRON_EXPANDED
+
+        chevron.on_click(None)
+        assert body.visible is False
+        assert chevron.icon == CHEVRON_COLLAPSED
+
+
+def test_notification_badge_tracks_unread_messages():
+    """Кружок раздела «Уведомления» жёлтый при непрочитанных и серый после чтения."""
+    home = _home()
+    badge = home.notification_dot
+    assert badge.width == home.status_dot.width
+    assert badge.height == home.status_dot.height
+    assert badge.bgcolor == ft.Colors.GREY_400
+    assert home.notification_badge.content is badge
+
+    view = home.notifications_view
+    view.set_channels([{"sender": "Daily Journal", "topic": "dj_1", "status": "active"}])
+    view.add_channel_message({"topic": "dj_1", "title": "Новое", "body": "Текст"})
+    assert badge.bgcolor == CHANNEL_ARROW_BG_HAS_MESSAGES
+
+    view.show_channel_history("dj_1", "Daily Journal", [{"title": "Новое", "body": "Текст"}])
+    assert badge.bgcolor == ft.Colors.GREY_400
+
+    # При открытой истории новое уведомление не подсвечивает кружок
+    view.add_channel_message({"topic": "dj_1", "title": "Ещё", "body": "Текст"})
+    assert badge.bgcolor == ft.Colors.GREY_400
 
 
 def test_default_timeout_is_20_seconds():
@@ -41,8 +96,8 @@ def test_invalid_stored_timeout_falls_back_to_20(tmp_path):
     assert store.load().timeout == 20.0
 
 
-def test_module_panels_build_and_toggle_docs():
-    """Панели модулей показывают рабочее действие и иконку описания в заголовке."""
+def test_module_panels_show_action_without_expansion():
+    """Панели модулей не раскрываются и сразу показывают описание и действие."""
     check_health = AsyncMock()
     open_module = MagicMock()
     home = HomeView(
@@ -78,8 +133,9 @@ def test_module_panels_build_and_toggle_docs():
     assert home.module_panels.controls[0].bgcolor == ft.Colors.TEAL_200
 
     panel = home.module_panels.controls[0].content.controls
-    title_row = panel[0]
-    docs_button = title_row.controls[1]
+    assert isinstance(panel[0], ft.Text)
+    assert panel[0].value == "Здоровье сервера"
+    assert panel[1].value == "Проверки"
     action_button = panel[2].controls[0]
     docs_section = panel[3]
     assert docs_section.bgcolor == ft.Colors.TEAL_50
@@ -88,27 +144,14 @@ def test_module_panels_build_and_toggle_docs():
     assert not action_button.disabled
     assert action_button.content == "Диагностика"
     assert action_button.expand is True
-    assert title_row.controls[0].value == "Здоровье сервера"
     assert action_button.bgcolor is None
-    camera_panel = home.module_panels.controls[1].content.controls
-    assert camera_panel[2].controls[0].content == "Работа с камерой"
-    assert isinstance(docs_button, ft.IconButton)
-    assert docs_button.icon == ft.Icons.BOOK
-    assert docs_button.icon_color == "#006400"
-    assert docs_button.tooltip == "Документация"
+    assert not any(isinstance(control, ft.IconButton) for control in panel)
     assert not docs_section.visible
     assert docs_text.value == "Документация health"
     assert docs_text.selectable
 
-    docs_button.on_click(None)
-    assert docs_section.visible
-    assert docs_button.icon == ft.Icons.MENU_BOOK
-    assert docs_button.tooltip == "Скрыть документацию"
-
-    docs_button.on_click(None)
-    assert not docs_section.visible
-    assert docs_button.icon == ft.Icons.BOOK
-    assert docs_button.tooltip == "Документация"
+    camera_panel = home.module_panels.controls[1].content.controls
+    assert camera_panel[2].controls[0].content == "Работа с камерой"
 
     asyncio.run(action_button.on_click(None))
     asyncio.run(camera_panel[2].controls[0].on_click(None))
@@ -138,7 +181,6 @@ def test_click_handlers_are_awaitable():
     action = panel[2].controls[0]
 
     assert inspect.iscoroutinefunction(action.on_click)
-    assert callable(panel[0].controls[1].on_click)
 
 
 def test_home_shows_only_module_panels_without_endpoint_buttons():
@@ -197,7 +239,7 @@ def test_inactive_module_panel_has_single_connect_button():
     panel = home.module_panels.controls[0]
     controls = panel.content.controls
     assert panel.bgcolor == ft.Colors.GREY_300
-    assert not controls[0].controls[1].visible
+    assert not controls[3].visible
     action_button = controls[2].controls[0]
     assert not action_button.disabled
     assert action_button.content == "Подключить"

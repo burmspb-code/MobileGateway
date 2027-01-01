@@ -4,15 +4,44 @@ import asyncio
 
 import flet as ft
 
+from src.ui.styles import APP_BG, CHEVRON_COLLAPSED, CHEVRON_EXPANDED
 from src.ui.views.settings_view import SettingsView
 
 
-def test_device_id_is_shown_and_selectable():
-    """ID устройства показывается в настройках как выделяемый текст."""
-    view = SettingsView()
-    view.set_device_id("dev_" + "a" * 32)
-    assert view.device_id_text.value == "dev_" + "a" * 32
-    assert view.device_id_text.selectable
+def test_device_id_field_copies_to_clipboard():
+    """ID устройства показывается в поле с кнопкой копирования и подсказкой."""
+    copied: list[str] = []
+
+    async def copy(device_id: str):
+        """Имитирует копирование ID устройства."""
+        copied.append(device_id)
+
+    view = SettingsView(on_copy_device_id=copy)
+    device_id = "dev_" + "a" * 32
+    view.set_device_id(device_id)
+    assert view.device_id_field.value == device_id
+    assert view.device_id_field.read_only
+    assert view.device_id_field.border_radius == 10
+    assert view.device_id_field.height == view.password_field.height
+    assert view.device_id_field.height == view.username_field.height
+    assert view.device_id_field.content_padding.right == 0
+    copy_button = view.device_id_field.suffix
+    assert isinstance(copy_button, ft.IconButton)
+    assert copy_button.icon == ft.Icons.COPY
+    assert copy_button.padding.right == 0
+    form = view.controls[0].content.content.controls
+    assert not any(
+        isinstance(control, ft.Text)
+        and control.value
+        in ("Данные для входа", "Укажите адрес сервера без пути API — путь входа добавится автоматически.")
+        for control in form
+    )
+
+    assert not view.device_id_status.visible  # не создаёт пустой пробел
+    asyncio.run(copy_button.on_click(None))
+    assert copied == [device_id]
+    assert view.device_id_status.visible
+    assert view.device_id_status.value == "ID устройства скопирован в буфер обмена"
 
 
 def test_module_info_uses_installed_indicator():
@@ -59,59 +88,51 @@ def test_service_buttons_call_callbacks():
         """Имитирует открытие просмотра логов."""
         shown.append("logs")
 
-    copied: list[str] = []
-
-    async def copy(device_id: str):
-        """Имитирует копирование ID устройства."""
-        copied.append(device_id)
-
     view = SettingsView(
         on_clear_credentials=clear,
         on_delete_storage=delete,
         on_show_logs=show,
-        on_copy_device_id=copy,
     )
     buttons = [
         control
         for control in view.controls[-1].content.content.controls
-        if isinstance(control, ft.OutlinedButton)
+        if isinstance(control, ft.FilledTonalButton)
     ]
     assert [button.content for button in buttons] == [
         "Удалить учетные данные",
         "Удалить папку приложения",
         "Посмотреть логи",
-        "Скопировать ID устройства",
     ]
     assert buttons[0].icon == ft.Icons.DELETE
     assert buttons[1].icon == ft.Icons.DELETE
     assert buttons[2].icon == ft.Icons.FOLDER
+    assert all(button.style == view.login_button.style for button in buttons)
+    assert all(button.expand is True for button in buttons)
 
-    view.set_device_id("dev_" + "a" * 32)
     asyncio.run(buttons[0].on_click(None))
     asyncio.run(buttons[1].on_click(None))
     asyncio.run(buttons[2].on_click(None))
-    asyncio.run(buttons[3].on_click(None))
     assert cleared == ["credentials"]
     assert deleted == ["storage"]
     assert shown == ["logs"]
-    assert copied == ["dev_" + "a" * 32]
 
 
-def test_save_button_tracks_unsaved_changes():
-    """Кнопка сохранения активна только при изменениях в форме."""
+def test_unsaved_changes_and_save_settings():
+    """Форма отслеживает изменения и сохраняет их через save_settings()."""
     view = SettingsView()
-    assert view.save_button.disabled
+    assert not view.has_unsaved_changes()
+    assert not hasattr(view, "save_button")
 
     view.api_url.value = "https://example.test"
     view._on_field_changed()
-    assert not view.save_button.disabled
+    assert view.has_unsaved_changes()
 
     assert view.save_settings()
-    assert view.save_button.disabled
+    assert not view.has_unsaved_changes()
 
 
-def test_saved_username_is_prefilled_and_save_stays_disabled():
-    """Сохранённый логин подставляется в поле, кнопка сохранения не активна."""
+def test_saved_username_is_prefilled():
+    """Сохранённый логин подставляется в поле без признака изменений."""
     from src.core.config import ConnectionSettings
 
     view = SettingsView(
@@ -122,7 +143,38 @@ def test_saved_username_is_prefilled_and_save_stays_disabled():
 
     assert view.username_field.value == "operator"
     assert not view.has_unsaved_changes()
-    assert view.save_button.disabled
+
+
+def test_token_status_and_advanced_toggle():
+    """Индикатор токена красный/зелёный, «Дополнительно» раскрывает поля."""
+    view = SettingsView()
+    form = view.controls[0].content.content.controls
+    assert form.index(view.token_status_row) > form.index(view.device_id_field)
+    assert view.token_status_row.controls[0].value == "Токен получен"
+    assert view.token_status_circle.bgcolor == ft.Colors.RED_500
+
+    view.api_token.value = "token"
+    view._on_field_changed()
+    assert view.token_status_circle.bgcolor == ft.Colors.GREEN_500
+
+    assert view.advanced_content.bgcolor == ft.Colors.GREY_200
+    assert view.advanced_content.margin.top == -4
+    assert view.advanced_button.content.alignment == ft.MainAxisAlignment.CENTER
+    assert view.advanced_button.content.controls[0].value == "Дополнительно"
+    assert view.advanced_button.content.controls[1] is view.advanced_chevron
+    assert view.api_token.bgcolor == ft.Colors.WHITE
+    assert view.timeout.bgcolor == ft.Colors.WHITE
+    assert view.advanced_chevron.icon == CHEVRON_COLLAPSED
+    assert not view.advanced_content.visible
+    view.advanced_button.on_click(None)
+    assert view.advanced_content.visible
+    assert view.advanced_chevron.icon == CHEVRON_EXPANDED
+    view.advanced_button.on_click(None)
+    assert not view.advanced_content.visible
+    assert view.advanced_chevron.icon == CHEVRON_COLLAPSED
+    assert APP_BG == "#008080"
+    assert view.bgcolor == APP_BG
+    assert view.refresh_modules_button.style == view.login_button.style
 
 
 def test_destructive_buttons_can_be_disabled():

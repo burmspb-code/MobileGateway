@@ -15,6 +15,9 @@ APP_FOLDER = "MobileGateway"
 SERVICE_LOGS_FOLDER = ".logs"
 """Скрытая папка служебных логов внутри папки приложения."""
 
+PUSH_DB_FOLDER = ".push_db"
+"""Скрытая папка SQLite-истории уведомлений, сохраняемая при переустановке."""
+
 KINDS = frozenset({"video", "photo", "logs", "events"})
 """Типы данных, которые модуль может зарегистрировать."""
 
@@ -116,7 +119,16 @@ def _handle_reinstall_cleanup() -> None:
     reinstalled = private_id is None and public_id is not None
     if reinstalled:
         old_folder = public_root() / APP_FOLDER
-        shutil.rmtree(old_folder, ignore_errors=True)
+        try:
+            for child in old_folder.iterdir():
+                if child.name == PUSH_DB_FOLDER:
+                    continue
+                if child.is_dir():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink(missing_ok=True)
+        except OSError:
+            pass
     install_id = (
         secrets.token_hex(8)
         if reinstalled
@@ -172,6 +184,13 @@ def _ensure_in_root(relatives: tuple[str, ...]) -> Path:
     except OSError:
         _, _root = _select_root(relatives)
         return _root
+
+
+def push_db_dir() -> Path:
+    """Возвращает папку базы истории уведомлений в рабочей директории."""
+    path = selected_directory() / PUSH_DB_FOLDER
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def service_logs_dir() -> Path:

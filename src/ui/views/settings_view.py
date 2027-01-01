@@ -3,7 +3,13 @@
 
 import flet as ft
 
-from src.core.config import LOGIN_ENDPOINT, ConnectionSettings
+from src.core.config import ConnectionSettings
+from src.ui.styles import (
+    APP_BG,
+    CHEVRON_COLLAPSED,
+    CHEVRON_EXPANDED,
+    TONAL_BUTTON_STYLE,
+)
 
 
 class SettingsView(ft.Column):
@@ -23,6 +29,7 @@ class SettingsView(ft.Column):
         self.on_copy_device_id = on_copy_device_id
         self._installed_modules: frozenset[str] = frozenset()
         self.expand = True
+        self.bgcolor = APP_BG
         self.spacing = 16
         self.scroll = ft.ScrollMode.AUTO
         self.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
@@ -42,10 +49,11 @@ class SettingsView(ft.Column):
             color=ft.Colors.ON_SURFACE_VARIANT,
         )
         self.modules_list = ft.Column(spacing=8)
-        self.refresh_modules_button = ft.OutlinedButton(
+        self.refresh_modules_button = ft.FilledTonalButton(
             "Обновить информацию",
             icon=ft.Icons.REFRESH,
             on_click=self._on_refresh_modules,
+            style=TONAL_BUTTON_STYLE,
         )
         
         self.modules_card = ft.Card(
@@ -84,17 +92,13 @@ class SettingsView(ft.Column):
             on_change=self._on_field_changed,
             border_radius=10,
         )
-        self.login_url_hint = ft.Text(
-            "",
-            size=12,
-            color=ft.Colors.ON_SURFACE_VARIANT,
-        )
         self.username_field = ft.TextField(
             label="Логин",
             hint_text="Логин для входа в API",
             value=initial.username,
             on_change=self._on_field_changed,
             border_radius=10,
+            height=56,
         )
         self.password_field = ft.TextField(
             label="Пароль",
@@ -102,6 +106,7 @@ class SettingsView(ft.Column):
             can_reveal_password=True,
             on_change=self._on_field_changed,
             border_radius=10,
+            height=56,
         )
         self.api_token = ft.TextField(
             label="Токен",
@@ -111,6 +116,7 @@ class SettingsView(ft.Column):
             can_reveal_password=True,
             on_change=self._on_field_changed,
             border_radius=10,
+            bgcolor=ft.Colors.WHITE,
         )
         self.timeout = ft.TextField(
             label="Таймаут",
@@ -119,48 +125,95 @@ class SettingsView(ft.Column):
             keyboard_type=ft.KeyboardType.NUMBER,
             on_change=self._on_field_changed,
             border_radius=10,
+            bgcolor=ft.Colors.WHITE,
         )
         self.save_session_checkbox = ft.Checkbox(
             label="Сохранить настройки сессии",
             value=initial.save_session,
             on_change=self._on_field_changed,
         )
-        self.advanced_tile = ft.ExpansionTile(
-            title=ft.Text("Дополнительно", size=14),
-            subtitle=ft.Text("Токен и таймаут", size=12),
-            controls=[
-                ft.Column(
-                    spacing=16,
-                    horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-                    controls=[self.api_token, self.timeout, self.save_session_checkbox],
+        self.advanced_chevron = ft.Icon(
+            CHEVRON_COLLAPSED,
+            size=16,
+            color=ft.Colors.ON_SURFACE,
+        )
+        advanced_style = ft.ButtonStyle(
+            shape=ft.RoundedRectangleBorder(
+                radius=ft.BorderRadius(
+                    top_left=10, top_right=10, bottom_left=0, bottom_right=0
                 )
+            ),
+            padding=ft.Padding.symmetric(vertical=14),
+        )
+        self.advanced_button = ft.FilledTonalButton(
+            content=ft.Row(
+                spacing=8,
+                alignment=ft.MainAxisAlignment.CENTER,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[ft.Text("Дополнительно"), self.advanced_chevron],
+            ),
+            on_click=self._toggle_advanced,
+            style=advanced_style,
+        )
+        self.advanced_content = ft.Container(
+            visible=False,
+            margin=ft.Margin(top=-4),
+            padding=12,
+            bgcolor=ft.Colors.GREY_200,
+            border_radius=ft.BorderRadius(
+                top_left=0, top_right=0, bottom_left=10, bottom_right=10
+            ),
+            content=ft.Column(
+                spacing=12,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                controls=[self.api_token, self.timeout, self.save_session_checkbox],
+            ),
+        )
+        self.advanced_tile = ft.Column(
+            spacing=0,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            controls=[self.advanced_button, self.advanced_content],
+        )
+
+        self.token_status_circle = ft.Container(
+            width=10,
+            height=10,
+            border_radius=5,
+            bgcolor=ft.Colors.RED_500,
+        )
+        self.token_status_row = ft.Row(
+            spacing=8,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                ft.Text(
+                    "Токен получен",
+                    size=13,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
+                ),
+                self.token_status_circle,
             ],
-            controls_padding=ft.Padding.symmetric(horizontal=16, vertical=12),
         )
-
-        self.token_status_text = ft.Text(
-            "Токен не получен — нажмите «Войти и получить токен».",
-            size=13,
-            color=ft.Colors.ON_SURFACE_VARIANT,
-        )
-
-        self.save_button = ft.FilledButton(
-            "Сохранить",
-            icon=ft.Icons.SAVE,
-            on_click=self._save,
-            style=ft.ButtonStyle(
-                shape=ft.RoundedRectangleBorder(radius=10),
-                padding=ft.Padding.symmetric(vertical=14),
+        self.device_id_status = ft.Text("", size=12, visible=False)
+        self.device_id_field = ft.TextField(
+            label="ID устройства",
+            value="",
+            read_only=True,
+            border_radius=10,
+            height=56,
+            content_padding=ft.Padding(left=12, top=12, right=0, bottom=12),
+            suffix=ft.IconButton(
+                icon=ft.Icons.COPY,
+                tooltip="Скопировать ID устройства",
+                on_click=self._on_copy_device_id,
+                padding=ft.Padding(left=0, top=0, right=0, bottom=0),
+                visual_density=ft.VisualDensity.COMPACT,
             ),
         )
         self.login_button = ft.FilledTonalButton(
             "Войти и получить токен",
             icon=ft.Icons.LOGIN,
             on_click=self._login,
-            style=ft.ButtonStyle(
-                shape=ft.RoundedRectangleBorder(radius=10),
-                padding=ft.Padding.symmetric(vertical=14),
-            ),
+            style=TONAL_BUTTON_STYLE,
         )
 
         form_card = ft.Card(
@@ -182,37 +235,39 @@ class SettingsView(ft.Column):
                             weight=ft.FontWeight.W_600,
                         ),
                         self.api_url,
-                        self.login_url_hint,
-                        ft.Text("Данные для входа", size=14, color=ft.Colors.ON_SURFACE_VARIANT),
                         self.username_field,
                         self.password_field,
-                        self.save_button,
+                        self.device_id_field,
+                        self.device_id_status,
+                        self.token_status_row,
                         self.login_button,
-                        self.token_status_text,
                         self.advanced_tile,
                     ],
                 ),
             ),
         )
 
-        self.clear_credentials_button = ft.OutlinedButton(
+        self.clear_credentials_button = ft.FilledTonalButton(
             "Удалить учетные данные",
             icon=ft.Icons.DELETE,
             on_click=self._on_clear_credentials,
+            style=TONAL_BUTTON_STYLE,
+            expand=True,
         )
-        self.delete_storage_button = ft.OutlinedButton(
+        self.delete_storage_button = ft.FilledTonalButton(
             "Удалить папку приложения",
             icon=ft.Icons.DELETE,
             on_click=self._on_delete_storage,
+            style=TONAL_BUTTON_STYLE,
+            expand=True,
         )
-
-        self.copy_device_id_button = ft.OutlinedButton(
-            "Скопировать ID устройства",
-            icon=ft.Icons.COPY,
-            on_click=self._on_copy_device_id,
+        self.show_logs_button = ft.FilledTonalButton(
+            "Посмотреть логи",
+            icon=ft.Icons.FOLDER,
+            on_click=self._on_show_logs,
+            style=TONAL_BUTTON_STYLE,
+            expand=True,
         )
-        self.device_id_text = ft.Text("", size=12, selectable=True)
-        self.identity_status = ft.Text("", size=12)
 
         service_card = ft.Card(
             elevation=0,
@@ -225,6 +280,7 @@ class SettingsView(ft.Column):
                 padding=16,
                 content=ft.Column(
                     spacing=8,
+                    horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
                     controls=[
                         ft.Text(
                             "Служебные действия",
@@ -233,20 +289,7 @@ class SettingsView(ft.Column):
                         ),
                         self.clear_credentials_button,
                         self.delete_storage_button,
-                        ft.OutlinedButton(
-                            "Посмотреть логи",
-                            icon=ft.Icons.FOLDER,
-                            on_click=self._on_show_logs,
-                        ),
-                        ft.Text("ID устройства", size=12, weight=ft.FontWeight.W_600),
-                        self.device_id_text,
-                        self.copy_device_id_button,
-                        ft.Text(
-                            "Укажите этот ID в Daily Journal, которое запрашивает push-канал",
-                            size=11,
-                            color=ft.Colors.ON_SURFACE_VARIANT,
-                        ),
-                        self.identity_status,
+                        self.show_logs_button,
                     ],
                 ),
             ),
@@ -257,9 +300,7 @@ class SettingsView(ft.Column):
             self.modules_card,
             service_card,
         ]
-        self._update_login_hint()
         self._update_token_status()
-        self.save_button.disabled = not self.has_unsaved_changes()
 
     def update_destructive_buttons(
         self, *, credentials_present: bool, folder_present: bool
@@ -279,7 +320,6 @@ class SettingsView(ft.Column):
         """Очищает поля формы после удаления сохранённых учётных данных."""
         self._saved = ConnectionSettings()
         self._apply_normalized(self._saved)
-        self.save_button.disabled = True
         self.update_connection_state(False)
 
     async def _on_clear_credentials(self, e=None):
@@ -298,24 +338,26 @@ class SettingsView(ft.Column):
             await self.on_show_logs()
 
     def set_identity_status(self, text: str) -> None:
-        """Показывает результат операций с удостоверением устройства."""
-        self.identity_status.value = text
+        """Показывает подсказку о копировании ID устройства без лишнего пробела."""
+        self.device_id_status.value = text
+        self.device_id_status.visible = bool(text)
         self._safe_update()
 
     def set_device_id(self, device_id: str) -> None:
-        """Показывает ID устройства для ручного ввода в Daily Journal."""
-        self.device_id_text.value = device_id
+        """Показывает ID устройства в поле для копирования."""
+        self.device_id_field.value = device_id
         self._safe_update()
 
     async def _on_copy_device_id(self, e=None):
         """Копирует ID устройства в буфер через нативный сервис."""
-        device_id = self.device_id_text.value or ""
+        device_id = self.device_id_field.value or ""
         if not device_id:
             self.set_identity_status("ID устройства ещё не получен")
             return
         if self.on_copy_device_id is not None:
-            await self.on_copy_device_id(device_id)
-            self.set_identity_status("ID устройства скопирован")
+            result = await self.on_copy_device_id(device_id)
+            if result is not False:
+                self.set_identity_status("ID устройства скопирован в буфер обмена")
 
     def has_unsaved_changes(self) -> bool:
         """Возвращает True, если форма отличается от сохранённых настроек."""
@@ -332,7 +374,6 @@ class SettingsView(ft.Column):
     def revert(self):
         """Возвращает поля формы к сохранённым значениям."""
         self._apply_normalized(self._saved)
-        self.save_button.disabled = True
 
     def _parse_timeout(self) -> float:
         """Разбирает таймаут из поля ввода, при ошибке возвращает сохранённый."""
@@ -368,7 +409,6 @@ class SettingsView(ft.Column):
     def _apply_normalized(self, settings: ConnectionSettings):
         """Заполняет поля формы нормализованными значениями."""
         self.api_url.value = settings.api_url
-        self._update_login_hint()
         self.api_token.value = settings.api_token
         self.timeout.value = (
             str(int(settings.timeout)) if settings.timeout.is_integer() else str(settings.timeout)
@@ -379,29 +419,26 @@ class SettingsView(ft.Column):
         self._update_token_status()
 
     def _update_token_status(self):
-        """Показывает факт наличия токена, не выводя само его значение."""
-        if (self.api_token.value or "").strip():
-            self.token_status_text.value = "Токен получен, действует 30 дней."
-            self.token_status_text.color = ft.Colors.ON_SURFACE
-        else:
-            self.token_status_text.value = "Токен не получен — нажмите «Войти и получить токен»."
-            self.token_status_text.color = ft.Colors.ON_SURFACE_VARIANT
+        """Меняет цвет кружка индикатора по наличию токена."""
+        self.token_status_circle.bgcolor = (
+            ft.Colors.GREEN_500
+            if (self.api_token.value or "").strip()
+            else ft.Colors.RED_500
+        )
 
-    def _on_field_changed(self, e=None):
-        """Обновляет подсказку и состояние кнопки сохранения после ввода."""
-        self._update_login_hint()
-        self.save_button.disabled = not self.has_unsaved_changes()
+    def _toggle_advanced(self, e=None):
+        """Раскрывает или скрывает дополнительные поля настроек."""
+        expanded = not self.advanced_content.visible
+        self.advanced_content.visible = expanded
+        self.advanced_chevron.icon = (
+            CHEVRON_EXPANDED if expanded else CHEVRON_COLLAPSED
+        )
         self._safe_update()
 
-    def _update_login_hint(self):
-        """Показывает итоговый адрес входа, который получится из адреса сервера."""
-        base = ConnectionSettings(api_url=self.api_url.value or "").normalized().api_url
-        if base:
-            self.login_url_hint.value = f"Адрес входа: {base}{LOGIN_ENDPOINT}"
-        else:
-            self.login_url_hint.value = (
-                "Укажите адрес сервера без пути API — путь входа добавится автоматически."
-            )
+    def _on_field_changed(self, e=None):
+        """Обновляет индикатор токена после ввода."""
+        self._update_token_status()
+        self._safe_update()
 
     def save_settings(self) -> bool:
         """Валидирует и сохраняет настройки. Возвращает True при успехе."""
@@ -411,15 +448,10 @@ class SettingsView(ft.Column):
 
         self._apply_normalized(settings)
         self._saved = settings
-        self.save_button.disabled = True
         self._safe_update()
         if self.on_save:
             self.on_save(settings)
         return True
-
-    def _save(self, e):
-        """Обработчик кнопки сохранения настроек."""
-        self.save_settings()
 
     async def _login(self, e):
         """Получает токен по логину и паролю и сохраняет его в настройках."""

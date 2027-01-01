@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1000" viewBox="0 0 1280 1000" font-family="Segoe UI, Roboto, Arial, sans-serif">
+  <rect width="1280" height="1000" fill="#FAFAFA"/>
+  <text x="30" y="42" font-size="24" font-weight="600" fill="#212121">Варианты цвета фона главного окна и настроек</text>
+  <text x="30" y="68" font-size="14" fill="#546E7A">Светлая тема: белые карточки, двойной шеврон без пробела, иконка MG в шапке</text>
+
+  <!-- #008080 -->
+  <g transform="translate(30,95)">
+    <rect width="595" height="430" rx="14" fill="#008080" stroke="#B0BEC5"/>
+    <text x="16" y="28" font-size="16" font-weight="600" fill="#FFFFFF">#008080 · Teal (тёмно-бирюзовый)</text>
+    <rect x="16" y="44" width="563" height="40" rx="6" fill="#2C2C2C"/>
+    <rect x="28" y="50" width="28" height="28" rx="6" fill="#008080"/>
+    <text x="42" y="69" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">MG</text>
+    <text x="66" y="70" font-size="14" font-weight="600" fill="#FFFFFF">Приложение</text>
+    <g transform="translate(16,102)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Подключение к серверу</text>
+      <polyline points="232,37 239,44 246,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="232,43 239,50 246,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="535" cy="36" r="7" fill="#BDBDBD"/>
+    </g>
+    <g transform="translate(16,190)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Уведомления</text>
+      <polyline points="136,37 143,44 150,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="136,43 143,50 150,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(16,278)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Модули</text>
+      <polyline points="94,37 101,44 108,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="94,43 101,50 108,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <text x="16" y="400" font-size="12" fill="#E0F2F1">Контраст с белыми карточками высокий; фон довольно насыщенный и тёмный</text>
+  </g>
+
+  <!-- #7FFFD4 -->
+  <g transform="translate(655,95)">
+    <rect width="595" height="430" rx="14" fill="#7FFFD4" stroke="#B0BEC5"/>
+    <text x="16" y="28" font-size="16" font-weight="600" fill="#212121">#7FFFD4 · Aquamarine (аквамарин)</text>
+    <rect x="16" y="44" width="563" height="40" rx="6" fill="#2C2C2C"/>
+    <rect x="28" y="50" width="28" height="28" rx="6" fill="#008080"/>
+    <text x="42" y="69" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">MG</text>
+    <text x="66" y="70" font-size="14" font-weight="600" fill="#FFFFFF">Приложение</text>
+    <g transform="translate(16,102)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Подключение к серверу</text>
+      <polyline points="232,37 239,44 246,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="232,43 239,50 246,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="535" cy="36" r="7" fill="#BDBDBD"/>
+    </g>
+    <g transform="translate(16,190)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Уведомления</text>
+      <polyline points="136,37 143,44 150,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="136,43 143,50 150,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(16,278)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Модули</text>
+      <polyline points="94,37 101,44 108,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="94,43 101,50 108,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <text x="16" y="400" font-size="12" fill="#004D40">Светлый мятно-аквамариновый, близок к текущей бирюзовой палитре</text>
+  </g>
+
+  <!-- #40E0D0 -->
+  <g transform="translate(30,545)">
+    <rect width="595" height="430" rx="14" fill="#40E0D0" stroke="#B0BEC5"/>
+    <text x="16" y="28" font-size="16" font-weight="600" fill="#212121">#40E0D0 · Turquoise (ярко-бирюзовый)</text>
+    <rect x="16" y="44" width="563" height="40" rx="6" fill="#2C2C2C"/>
+    <rect x="28" y="50" width="28" height="28" rx="6" fill="#008080"/>
+    <text x="42" y="69" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">MG</text>
+    <text x="66" y="70" font-size="14" font-weight="600" fill="#FFFFFF">Приложение</text>
+    <g transform="translate(16,102)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Подключение к серверу</text>
+      <polyline points="232,37 239,44 246,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="232,43 239,50 246,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="535" cy="36" r="7" fill="#BDBDBD"/>
+    </g>
+    <g transform="translate(16,190)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Уведомления</text>
+      <polyline points="136,37 143,44 150,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="136,43 143,50 150,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(16,278)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Модули</text>
+      <polyline points="94,37 101,44 108,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="94,43 101,50 108,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <text x="16" y="400" font-size="12" fill="#004D40">Яркий насыщенный бирюзовый, заметно ярче текущего фона</text>
+  </g>
+
+  <!-- #F5DEB3 -->
+  <g transform="translate(655,545)">
+    <rect width="595" height="430" rx="14" fill="#F5DEB3" stroke="#B0BEC5"/>
+    <text x="16" y="28" font-size="16" font-weight="600" fill="#212121">#F5DEB3 · Wheat (пшеничный, бежевый)</text>
+    <rect x="16" y="44" width="563" height="40" rx="6" fill="#2C2C2C"/>
+    <rect x="28" y="50" width="28" height="28" rx="6" fill="#008080"/>
+    <text x="42" y="69" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">MG</text>
+    <text x="66" y="70" font-size="14" font-weight="600" fill="#FFFFFF">Приложение</text>
+    <g transform="translate(16,102)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Подключение к серверу</text>
+      <polyline points="232,37 239,44 246,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="232,43 239,50 246,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="535" cy="36" r="7" fill="#BDBDBD"/>
+    </g>
+    <g transform="translate(16,190)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Уведомления</text>
+      <polyline points="136,37 143,44 150,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="136,43 143,50 150,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(16,278)">
+      <rect width="563" height="72" rx="14" fill="#FFFFFF" stroke="#E0E0E0"/>
+      <text x="20" y="43" font-size="15" font-weight="600" fill="#212121">Модули</text>
+      <polyline points="94,37 101,44 108,37" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="94,43 101,50 108,43" fill="none" stroke="#212121" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <text x="16" y="400" font-size="12" fill="#5D4037">Тёплый бежевый, выходит за рамки бирюзовой палитры приложения</text>
+  </g>
+</svg>

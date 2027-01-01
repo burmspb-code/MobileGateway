@@ -412,6 +412,20 @@ def test_start_without_connection_does_not_poll_modules():
     )
 
 
+def test_appbar_shows_app_icon_without_settings_gear():
+    """В шапке иконка приложения перед названием, шестерёнки настроек нет."""
+    from src.ui.styles import APP_BG
+
+    shell = _shell(ConnectionSettings())
+    title_row = shell._page.appbar.title
+    assert isinstance(title_row, ft.Row)
+    assert isinstance(title_row.controls[0], ft.Image)
+    assert title_row.controls[0].src == "icon.png"
+    assert title_row.controls[1] is shell.title
+    assert not shell._page.appbar.actions
+    assert shell.content_host.bgcolor == APP_BG
+
+
 def test_open_camera_module_view_and_back():
     """Кнопка панели открывает окно камеры, «Назад» возвращает домой."""
     shell = _shell(ConnectionSettings(api_url="https://example.test", api_token="token"))
@@ -423,14 +437,14 @@ def test_open_camera_module_view_and_back():
     assert shell.content_host.content is shell.camera_view
     assert shell.title.value == "Камера"
     assert shell.back_button.visible
-    assert not shell.settings_button.visible
+    assert not shell._page.appbar.actions
 
     shell._go_back(None)
 
     assert shell.current_view == "home"
     assert shell.content_host.content is shell.home_view
     assert not shell.back_button.visible
-    assert shell.settings_button.visible
+    assert not shell._page.appbar.actions
 
 
 def test_open_health_module_hides_settings_button():
@@ -442,7 +456,7 @@ def test_open_health_module_hides_settings_button():
 
     assert shell.current_view == "module:health"
     assert shell.back_button.visible
-    assert not shell.settings_button.visible
+    assert not shell._page.appbar.actions
 
 
 class _TaskPage(_Page):
@@ -821,6 +835,51 @@ def test_notification_banner_opens_system_settings(monkeypatch, tmp_path):
 
     asyncio.run(shell._open_notification_settings())
     assert service.calls == ["openNotificationSettings"]
+
+
+def test_fullscreen_message_view_and_back():
+    """Сообщение открывается на весь экран, «ОК» и «Назад» возвращают домой."""
+    shell = _shell(ConnectionSettings())
+    home = shell.content_host.content
+
+    shell._open_fullscreen_message({"title": "Тревога", "body": "Полный текст"})
+    assert shell.content_host.content is shell._message_read_view
+    assert shell.content_host.content.content.controls[0].value == "Тревога"
+
+    asyncio.run(shell.handle_system_back(None))
+    assert shell.content_host.content is home
+    assert shell._message_read_view is None
+
+    shell._open_fullscreen_message({"title": "Ещё", "body": "Текст"})
+    shell.content_host.content.content.controls[2].on_click(None)
+    assert shell.content_host.content is home
+
+
+def test_system_back_cancels_selection_first():
+    """В режиме выбора «Назад» сбрасывает выбор, не сворачивая приложение."""
+    shell = _shell(ConnectionSettings())
+    calls: list[str] = []
+
+    class _AppSettings:
+        """Фиктивный сервис системных действий."""
+
+        async def background_app(self) -> None:
+            """Запоминает уход в фон."""
+            calls.append("background")
+
+    shell.app_settings = _AppSettings()
+    view = shell.home_view.notifications_view
+    view.set_channels([{"sender": "Daily Journal", "topic": "dj_1", "status": "active"}])
+    view.show_channel_history(
+        "dj_1", "Daily Journal", [{"id": "m1", "topic": "dj_1", "title": "Первое"}]
+    )
+    view.messages_list.controls[1].content.on_long_press(None)
+    assert view._selection_mode is True
+
+    asyncio.run(shell.handle_system_back(None))
+    assert view._selection_mode is False
+    assert calls == []
+    assert shell._page.views[0].confirmations == [False]
 
 
 def test_incoming_push_does_not_open_overlay():

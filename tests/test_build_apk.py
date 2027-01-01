@@ -53,7 +53,9 @@ def test_patch_main_activity_adds_permission_methods(monkeypatch, tmp_path):
     assert "class MgForegroundService : Service()" in first
     assert "NotificationManager.IMPORTANCE_HIGH" in first
     assert "Notification.VISIBILITY_PUBLIC" in first
-    assert "NotificationManager.IMPORTANCE_MIN" in first
+    assert "NotificationManager.IMPORTANCE_NONE" in first
+    assert "manager.deleteNotificationChannel(CHANNEL_ID)" in first
+    assert "setShowBadge(false)" in first
     assert "onRequestPermissionsResult" in first
 
     prepare_push.patch_main_activity()

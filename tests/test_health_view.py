@@ -66,7 +66,7 @@ def test_health_view_handles_errors_and_empty_checks():
 def test_health_buttons_and_clear_state():
     """Кнопки одного стиля, «Очистить» активна только при наличии данных."""
     view = _view([], {})
-    buttons_row = view.controls[2]
+    buttons_row = view.controls[1]
     buttons = buttons_row.controls
     assert [button.content for button in buttons] == [
         "Список проверок",
